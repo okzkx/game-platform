@@ -4,8 +4,8 @@ kind: step
 id: 4
 title: 游戏大厅战绩画廊键盘流与发布终验
 milestone: M4
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 补齐「游戏大厅」分组网格与合集管理、「运行与战绩」活跃 WebGL 实例监控与截图画廊、Ctrl+K 全局秒搜、历史导航、托盘常驻、SHA-256 增量 Release 构建与全场景真机 3D 渲染终验
 updated_at: "2026-12-24"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 4：游戏大厅、战绩画廊、键盘流与发布终验
 
-> 状态：**🚧 施工中（4.1 与 4.2 已完成，待合回主干）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-24）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 把 `game-platform` 从「能玩内置和导入 3D 小游戏」打磨成「每天随时点开、收藏归类顺手、键盘秒达、战绩与截图一目了然」的完整桌面平台，并以增量 Release 构建与全场景多视角真机审图（含 3D 画面连续变化连拍验证）画上收官句号。
 
@@ -39,7 +39,10 @@ docs:
 
 ## 结果
 
-施工中：分段 `4.1`（游戏大厅、自定义游单合集、运行与战绩总控台、截图画廊与游戏库管理中心）已于 2026-12-24 收官合入 `step/4`，即将推进收官段 `4.2`。
+步骤 4 已于 2026-12-24 全段验收通过并收官合入主干：
+- 交付「游戏大厅（HallView）」「自定义游单合集（CollectionModal）」「运行与战绩总控台（MonitorStatsView）」「游戏截图画廊（ScreenshotGallery，支持灯箱预览与回收站安全删除）」与「游戏库管理中心（ManageLibraryView）」；
+- 交付 `Ctrl+K` 全局秒搜启动器、`Alt+←/→` 访问历史栈、`Ctrl+/` 快捷键速查表、可选系统托盘常驻、SHA-256 内容指纹增量 Release 构建脚本（`scripts/build-release.ps1`）及完备 `README.md` / `AGENTS.md`；
+- 全量门禁零警告全绿（`check:arch`、`tsc --noEmit`、`vitest` 5 文件 11 项、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 18/18），真实 Release 产物 `target/release/game-platform.exe`（11.08 MB）通过全场景多视角审图、4 款内置 Three.js 3D 游戏实跑与双帧动态像素哈希验证及 `WM_CLOSE` <75ms `ExitCode=0` 终验。
 
 ## 施工顺序
 
