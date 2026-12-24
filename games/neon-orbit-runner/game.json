@@ -1,0 +1,20 @@
+{
+  "id": "neon-orbit-runner",
+  "name": "霓虹轨道冲刺",
+  "subtitle": "Three.js 3D 赛博光轨高速跑酷，三车道闪避、跃过激光栅栏与连击拾晶",
+  "description": "驾驶发光穿梭艇在星际霓虹轨道上全速疾驰：灵活切换三车道躲避高耸光柱、起跳越过能量矮栅、收集晶石叠加最高 5 倍连击，并拾取护盾抵挡致命撞击。",
+  "category": "动作跑酷",
+  "tags": ["Three.js", "3D 跑酷", "赛博光轨", "WebAudio"],
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "author": "游戏创意中心",
+  "version": "1.0.0",
+  "accentColor": "#0ea5e9",
+  "engine": "Three.js",
+  "controls": [
+    { "key": "← / → / A / D", "action": "切换三车道" },
+    { "key": "Space / W / ↑", "action": "跳跃越障 / 开始" },
+    { "key": "S / ↓", "action": "快速下坠" },
+    { "key": "R", "action": "快速重开" }
+  ]
+}

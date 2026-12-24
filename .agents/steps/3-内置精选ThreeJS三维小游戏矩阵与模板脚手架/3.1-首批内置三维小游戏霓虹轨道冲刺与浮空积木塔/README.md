@@ -4,15 +4,15 @@ kind: segment
 id: "3.1"
 step: 3
 title: 首批内置三维小游戏霓虹轨道冲刺与浮空积木塔
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 实现内置游戏编译期离线内嵌与自动清册同步，交付《霓虹轨道冲刺》与《浮空积木塔》两款纯 Web Three.js 3D 小游戏及完整元数据/封面/README
 plan_doc: ../施工计划：四款内置ThreeJS小游戏与模板脚手架.md
 ---
 
 # 3.1 首批内置三维小游戏：霓虹轨道冲刺与浮空积木塔
 
-> 状态：**⬜ 待开工（2026-12-24 已立案）** ｜ 上级：[步骤 3：内置精选 Three.js 三维小游戏矩阵与模板脚手架](../README.md)
+> 状态：**✅ 收官（2026-12-24 已验收）** ｜ 上级：[步骤 3：内置精选 Three.js 三维小游戏矩阵与模板脚手架](../README.md)
 
 ## 计划
 
@@ -32,15 +32,15 @@ plan_doc: ../施工计划：四款内置ThreeJS小游戏与模板脚手架.md
 
 ## 结果
 
-尚未开工（2026-12-24 已立案）。
+已于 2026-12-24 完成全部 3 个小步骤并通过整段回归：落地内置游戏清册自动同步与内置 README/封面直读器（严格保留用户收藏与历史成绩）；交付首批两款 100% 纯 Web Three.js 离线 3D 小游戏《霓虹轨道冲刺（`neon-orbit-runner`）》与《浮空积木塔（`sky-stacker-3d`）》，均配齐矢量 SVG 封面、中文 `README.md`、WebAudio 程序化音效与完整 `GP_GAME_SDK v1` 接入。`node --check`、`check:arch`、`cargo clippy` 零警告与 `cargo test -p game-platform`（17/17）全绿。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 | 记录 |
 |---|---|---|---|
-| 3.1.1 | 实现 `build.rs` 内置游戏与离线 `three` 双源打包机制及清册自动同步（保留用户收藏与统计），补齐单测 | 尚未开工 | - |
-| 3.1.2 | 开发内置 Three.js 3D 小游戏《霓虹轨道冲刺（Neon Orbit Runner）》并配齐封面、README 与 SDK 全接入 | 尚未开工 | - |
-| 3.1.3 | 开发内置 Three.js 3D 小游戏《浮空积木塔（Sky Stacker 3D）》并配齐封面、README 与 SDK 全接入，完成整段回归 | 尚未开工 | - |
+| 3.1.1 | 实现 `build.rs` 内置游戏与离线 `three` 双源打包机制及清册自动同步（保留用户收藏与统计），补齐单测 | 已完成：内置游戏清册自动同步与内置 README/封面加载器落地，保留用户收藏与成绩 | `bf52158` |
+| 3.1.2 | 开发内置 Three.js 3D 小游戏《霓虹轨道冲刺（Neon Orbit Runner）》并配齐封面、README 与 SDK 全接入 | 已完成：赛博三车道 3D 光轨跑酷、晶石 5 倍连击、护盾与 WebAudio 音效全落地 | `16ffa87` |
+| 3.1.3 | 开发内置 Three.js 3D 小游戏《浮空积木塔（Sky Stacker 3D）》并配齐封面、README 与 SDK 全接入，完成整段回归 | 已完成：暖色调等距 3D 精准裁切堆叠、完美光环与主题联动全落地，17 项 Rust 单测全绿 | `ab97940` |
 
 ## 详细材料
 
