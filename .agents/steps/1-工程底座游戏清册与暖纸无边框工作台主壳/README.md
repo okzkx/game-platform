@@ -4,8 +4,8 @@ kind: step
 id: 1
 title: 工程底座游戏清册与暖纸无边框工作台主壳
 milestone: M1
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 搭建 Tauri v2 + 纯 Rust 核心分层骨架、原子游戏清册与纯 Web/Three.js 探测引擎，并参考 app-platform 与 projects-mgr 落地暖纸浮卡三主题、无边框集成标题栏、原生缩放、左侧游戏监控栏与独立设置面板
 updated_at: "2026-12-24"
 docs:
