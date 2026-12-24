@@ -4,8 +4,8 @@ kind: step
 id: 1
 title: 工程底座游戏清册与暖纸无边框工作台主壳
 milestone: M1
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 搭建 Tauri v2 + 纯 Rust 核心分层骨架、原子游戏清册与纯 Web/Three.js 探测引擎，并参考 app-platform 与 projects-mgr 落地暖纸浮卡三主题、无边框集成标题栏、原生缩放、左侧游戏监控栏与独立设置面板
 updated_at: "2026-12-24"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 1：工程底座、游戏清册与暖纸无边框工作台主壳
 
-> 状态：**🚧 施工中（1.1 已收官，1.2 待开工）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-24 已验收）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 先把整个小游戏聚合平台的地基与视觉主壳一次性立稳：后端坚持「纯 Rust 核心库（零 `tauri::*` 耦合）+ 薄壳 Tauri v2 命令」的清晰分层，把游戏清册、存档/高分榜、游玩统计、偏好设置与纯 Web/Three.js 目录探测全放在可独立单测的纯 Rust 层；前端完整对齐 [app-platform](file:///F:/okzkx/app-platform) 与 [projects-mgr](file:///F:/okzkx/projects-mgr) 的暖纸浮卡三主题、无边框自定义集成标题栏、`80%–150%` 原生缩放、左侧扁平贴纸监控栏与右侧独立设置面板，并跑通 M1 首次 Windows 真机审图与点 `X` 关闭闭环。
 
@@ -41,7 +41,7 @@ docs:
 
 ## 结果
 
-施工中：分段 `1.1`（纯 Rust 核心底座、游戏清册与纯 Web 探测引擎）已于 2026-12-24 验收收官，即将开工分段 `1.2`。
+已于 2026-12-24 完成 `1.1` 与 `1.2` 全段目标并合并收官：建成零 `tauri::*` 耦合纯 Rust 核心库、私有目录原子清册/偏好/存档存储（含 `.bak` 自愈）、纯 Web/Three.js 游戏探测引擎与安全 README 读取器，以及暖纸/深色/羊皮纸三主题、88.8 KB 离线可变字体、无边框集成标题栏（「game-platform · 游戏创意中心」）、`80%–150%` 无闪烁原生缩放、左侧扁平贴纸游戏监控栏与右侧独立设置面板。全仓 `check:arch`、`tsc`、Vitest（4/4）、`cargo clippy` 零警告、`cargo test`（12/12）与 Release `game-platform.exe` 三视角审图及 `WM_CLOSE` 全部通过。
 
 ## 施工顺序
 
