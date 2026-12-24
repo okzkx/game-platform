@@ -114,6 +114,7 @@ pub fn run(opts: CliOptions) {
             commands::game_list_screenshots,
             commands::game_read_screenshot,
             commands::game_delete_screenshot,
+            commands::game_create_template,
         ])
         .run(tauri::generate_context!())
         .expect("运行 game-platform Tauri 应用失败");

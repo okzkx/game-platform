@@ -1,0 +1,18 @@
+{
+  "id": "sky-stacker-3d",
+  "name": "浮空积木塔",
+  "subtitle": "暖色调等距 Three.js 3D 节奏堆叠，精准裁切物理坠落与完美连击光环",
+  "description": "极简上头的 3D 节奏建筑挑战：滑行积木交替从 X / Z 轴掠过塔顶，把握瞬间落块精准裁切；连续完美对齐将奏响递增五声音阶、点亮金色光环并略微拓宽塔面。",
+  "category": "节奏堆叠",
+  "tags": ["Three.js", "等距 3D", "解压休闲", "节奏"],
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "author": "游戏创意中心",
+  "version": "1.0.0",
+  "accentColor": "#d97706",
+  "engine": "Three.js",
+  "controls": [
+    { "key": "Space / 鼠标左键", "action": "精准落块 / 开始" },
+    { "key": "R", "action": "重开堆叠" }
+  ]
+}

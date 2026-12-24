@@ -1,0 +1,19 @@
+{
+  "id": "prism-breaker-3d",
+  "name": "星际棱镜弹球",
+  "subtitle": "Three.js 3D 立体晶砖打砖块，动态光源弹球、宽板与三球分裂道具",
+  "description": "在金属光棱 3D 球场中操控能量挡板反弹光球击碎多波次晶体砖阵：击破加固棱镜可触发连击加分并掉落「宽板」「三球分裂」能量胶囊，搭配动态点光源与碎晶粒子。",
+  "category": "弹球街机",
+  "tags": ["Three.js", "打砖块", "多球道具", "街机"],
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "author": "游戏创意中心",
+  "version": "1.0.0",
+  "accentColor": "#8b5cf6",
+  "engine": "Three.js",
+  "controls": [
+    { "key": "鼠标移动 / ← →", "action": "移动能量挡板" },
+    { "key": "Space / 左键", "action": "发射弹球 / 开始" },
+    { "key": "R", "action": "重新开始" }
+  ]
+}

@@ -1,8 +1,14 @@
-//! 纯 Web 游戏运行时支持：离线嵌入资源、安全 `game-asset` 路由与内存流 SDK 垫片注入。
+//! 纯 Web 游戏运行时支持：离线嵌入资源、内置游戏清册同步、模板脚手架、安全 `game-asset` 路由与内存流 SDK 垫片注入。
 
 pub mod asset_server;
+pub mod builtin_sync;
 pub mod embedded;
+pub mod template;
 
 pub use asset_server::{
     AssetResponse, mime_for_path, prepare_game_html_memory_stream, resolve_game_asset_request,
 };
+pub use builtin_sync::{
+    read_builtin_readme, read_builtin_readme_asset, sync_builtin_games_into_registry,
+};
+pub use template::scaffold_threejs_game_template;

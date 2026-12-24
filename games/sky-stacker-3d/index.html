@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>浮空积木塔 · Sky Stacker 3D</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap"></div>
+
+    <div class="hud">
+      <div class="score-block">
+        <span class="sub">当前高度 / 得分</span>
+        <strong id="layers">0</strong>
+        <span class="sub" id="score-sub">0 分 · 最高 0 层</span>
+      </div>
+      <div class="perfect-toast" id="perfect-toast">PERFECT ×2</div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <div class="tag">THREE.JS 等距 3D · 节奏堆叠</div>
+        <h1 id="title">浮空积木塔</h1>
+        <p id="desc">点击屏幕或按 Space 精准落块，连续完美对齐可奏响升调和弦并拓宽塔面。</p>
+        <div class="result" id="result" style="display:none"></div>
+        <button id="play-btn" type="button">▶ 开始搭塔 (Space)</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

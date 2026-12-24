@@ -8,7 +8,7 @@ import {
 } from '../types';
 import { IconFolder, IconPlus, IconSearch, IconX } from './Icons';
 
-type ImportTab = 'local' | 'batch' | 'url';
+type ImportTab = 'local' | 'batch' | 'url' | 'template';
 
 interface ImportGameModalProps {
   categories: string[];
@@ -43,6 +43,11 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
   // 在线 / 开发服 URL
   const [urlInput, setUrlInput] = useState('');
   const [urlName, setUrlName] = useState('');
+
+  // 新建 Three.js 模板
+  const [tplParentDir, setTplParentDir] = useState('');
+  const [tplName, setTplName] = useState('');
+  const [tplSlug, setTplSlug] = useState('');
 
   const runDetectPath = async (raw: string) => {
     const trimmed = raw.trim();
@@ -161,6 +166,26 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
     }
   };
 
+  const handleCreateTemplate = async () => {
+    if (!tplParentDir.trim() || !tplName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await transport.createGameTemplate(
+        tplParentDir.trim(),
+        tplName.trim(),
+        tplSlug.trim() || null,
+      );
+      onImported(res.registry, res.game.id);
+      onNotify(`已生成 Three.js 游戏模板「${res.game.name}」并自动入库！`, 'ok');
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="gp-modal-backdrop" onClick={onClose}>
       <div
@@ -213,6 +238,18 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
             }}
           >
             开发服 / 在线 URL
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'template'}
+            className={`gp-settings-tab ${tab === 'template' ? 'is-active' : ''}`}
+            onClick={() => {
+              setTab('template');
+              setError(null);
+            }}
+          >
+            新建 Three.js 模板
           </button>
         </div>
 
@@ -431,6 +468,61 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
             </>
           )}
 
+          {tab === 'template' && (
+            <>
+              <div className="gp-field">
+                <label htmlFor="gp-tpl-dir">生成位置（父文件夹）</label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    id="gp-tpl-dir"
+                    className="gp-input gp-mono"
+                    value={tplParentDir}
+                    onChange={(e) => setTplParentDir(e.target.value)}
+                    placeholder="例如 F:\my-games"
+                  />
+                  {hostBridge.canPickFiles && (
+                    <button
+                      type="button"
+                      className="gp-btn"
+                      onClick={async () => {
+                        const chosen = await hostBridge.pickDirectory('选择新建游戏模板的父文件夹');
+                        if (chosen) setTplParentDir(chosen);
+                      }}
+                    >
+                      <IconFolder size={12} />
+                      <span>选目录</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="gp-form-grid-2">
+                <div className="gp-field">
+                  <label htmlFor="gp-tpl-name">新游戏名称</label>
+                  <input
+                    id="gp-tpl-name"
+                    className="gp-input"
+                    value={tplName}
+                    onChange={(e) => setTplName(e.target.value)}
+                    placeholder="例如 星际旋转魔方"
+                  />
+                </div>
+                <div className="gp-field">
+                  <label htmlFor="gp-tpl-slug">目录英文标识（可选）</label>
+                  <input
+                    id="gp-tpl-slug"
+                    className="gp-input gp-mono"
+                    value={tplSlug}
+                    onChange={(e) => setTplSlug(e.target.value)}
+                    placeholder="例如 star-cube-demo"
+                  />
+                </div>
+              </div>
+              <span className="gp-settings-hint">
+                一键生成包含 `game.json`、`index.html`、`game.js`、`cover.svg` 与 `README.md` 的离线可运行 Three.js 3D 模板并直接加入平台，绝不覆盖非空目录。
+              </span>
+            </>
+          )}
+
           {error && (
             <div
               style={{
@@ -480,6 +572,17 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
               >
                 <IconPlus size={12} />
                 <span>添加 Web 游戏</span>
+              </button>
+            )}
+            {tab === 'template' && (
+              <button
+                type="button"
+                className="gp-btn gp-btn-primary"
+                disabled={busy || !tplParentDir.trim() || !tplName.trim()}
+                onClick={() => void handleCreateTemplate()}
+              >
+                <IconPlus size={12} />
+                <span>{busy ? '生成中...' : '生成模板并入库'}</span>
               </button>
             )}
           </div>
