@@ -4,8 +4,8 @@ kind: step
 id: 3
 title: 内置精选ThreeJS三维小游戏矩阵与模板脚手架
 milestone: M3
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 打造 4 款不同玩法、100% 纯 Web Three.js 离线即玩且深度接入 SDK 的精致 3D 小游戏（霓虹轨道冲刺、浮空积木塔、星际棱镜弹球、重力迷宫滚球），配编译期离线打包与一键新建 Three.js 游戏模板向导
 updated_at: "2026-12-24"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 3：内置精选 Three.js 三维小游戏矩阵与模板脚手架
 
-> 状态：**🚧 施工中（3.1 与 3.2 已完成，待合回主干）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-24）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 本步骤让小游戏聚合平台真正「打开就上头」：内置 4 款各自独立存放于 `games/<id>/`、与用户外部游戏走同一套 `game-asset://` 协议与 `GP_GAME_SDK v1` 的纯 Web Three.js 3D 小游戏，零外网依赖、60 FPS 丝滑运行、支持高分排行/存档续关/WebAudio 合成音效/暂停静音/高清截图；同时提供一键「新建 Three.js 游戏模板」导出工具与中文接入规范文档，让平台既是游乐场也是自研 3D 小游戏孵化器。
 
@@ -40,7 +40,11 @@ docs:
 
 ## 结果
 
-分段 `3.1` 与 `3.2` 已全部完成（4 款离线纯 Web Three.js 3D 小游戏 + 编译期离线打包双源同步 + 一键新建 Three.js 模板脚手架 + 中文最小接入指南），即将进行步骤 3 全段收官合回主干。
+步骤 3 已于 2026-12-24 完成全段验收并收官合入主干：
+- 落地内置游戏 `dev` 直读磁盘、`release` 编译期离线内嵌双源加载与启动自动同步机制，完整保留用户的置顶、收藏、游玩时长与高分榜数据；
+- 内置 4 款不同玩法、零外网依赖、100% 纯 Web Three.js 3D 小游戏：《霓虹轨道冲刺（Neon Orbit Runner）》《浮空积木塔（Sky Stacker 3D）》《星际棱镜弹球（Prism Breaker 3D）》《重力迷宫滚球（Tilt Labyrinth 3D）》，均配齐矢量封面、中文 README、WebAudio 程序化音效与 `GP_GAME_SDK v1` 双向接入；
+- 交付一键「新建 Three.js 模板」导出向导（拒绝覆盖非空目录，生成即自动入库可玩）与《纯 Web Three.js 小游戏最小接入指南》（`docs/threejs-game-sdk-guide.md`）；
+- 全量回归通过：`check:arch`、`tsc --noEmit`、`vitest`（4 文件 8 项）、`vite build`、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace` 18/18 全绿。
 
 ## 施工顺序
 
