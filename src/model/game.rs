@@ -1,0 +1,257 @@
+//! 纯 Web（Three.js）小游戏清册、合集、存档、排行榜、截图与探测候选模型。
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GameSourceKind {
+    #[default]
+    Builtin,
+    LocalDir,
+    LocalHtml,
+    WebUrl,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ControlHint {
+    pub key: String,
+    pub action: String,
+}
+
+/// 纯 Web 游戏目录可选 `game.json` 清单。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameManifest {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub subtitle: Option<String>,
+    pub description: Option<String>,
+    pub category: Option<String>,
+    pub tags: Vec<String>,
+    pub entry: Option<String>,
+    pub cover: Option<String>,
+    pub author: Option<String>,
+    pub version: Option<String>,
+    pub accent_color: Option<String>,
+    pub engine: Option<String>,
+    pub controls: Vec<ControlHint>,
+}
+
+/// 平台纳管的单款纯 Web 小游戏档案。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameEntry {
+    pub id: String,
+    pub name: String,
+    pub subtitle: String,
+    pub description: String,
+    pub source_kind: GameSourceKind,
+    pub category: String,
+    pub tags: Vec<String>,
+    pub engine_tags: Vec<String>,
+    /// 内置游戏为 slug（如 `neon-orbit-runner`）；本地目录/单文件为规范化路径；在线/开发服为 URL。
+    pub root_path: String,
+    /// 相对入口文件（如 `index.html`、`dist/index.html`）；URL 来源时为完整 URL。
+    pub entry_file: String,
+    /// 可选封面相对路径（相对 `root_path`）。
+    pub cover_path: Option<String>,
+    /// 可选封面内联 data URL（SVG/PNG 轻量封面展示）。
+    pub cover_data_url: Option<String>,
+    pub author: String,
+    pub version: String,
+    pub accent_color: String,
+    pub controls: Vec<ControlHint>,
+    pub pinned: bool,
+    pub favorite: bool,
+    pub added_at: i64,
+    pub last_played_at: Option<i64>,
+    pub play_count: u64,
+    pub total_play_seconds: u64,
+    pub best_score: Option<i64>,
+}
+
+impl Default for GameEntry {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            subtitle: String::new(),
+            description: String::new(),
+            source_kind: GameSourceKind::LocalDir,
+            category: "3D 创意".to_string(),
+            tags: Vec::new(),
+            engine_tags: Vec::new(),
+            root_path: String::new(),
+            entry_file: "index.html".to_string(),
+            cover_path: None,
+            cover_data_url: None,
+            author: String::new(),
+            version: "1.0.0".to_string(),
+            accent_color: "#1b568e".to_string(),
+            controls: Vec::new(),
+            pinned: false,
+            favorite: false,
+            added_at: 0,
+            last_played_at: None,
+            play_count: 0,
+            total_play_seconds: 0,
+            best_score: None,
+        }
+    }
+}
+
+/// 自定义游戏合集 / 游单。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameCollection {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub game_ids: Vec<String>,
+    pub created_at: i64,
+}
+
+/// 平台持久化清册总文件（`registry.json`）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameRegistryData {
+    pub version: u32,
+    pub categories: Vec<String>,
+    pub games: Vec<GameEntry>,
+    pub collections: Vec<GameCollection>,
+}
+
+impl Default for GameRegistryData {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            categories: default_categories(),
+            games: Vec::new(),
+            collections: Vec::new(),
+        }
+    }
+}
+
+pub fn default_categories() -> Vec<String> {
+    vec![
+        "动作跑酷".to_string(),
+        "节奏堆叠".to_string(),
+        "弹球街机".to_string(),
+        "物理益智".to_string(),
+        "3D 创意".to_string(),
+        "自研本地".to_string(),
+    ]
+}
+
+/// 单条高分排行榜记录。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScoreRecord {
+    pub id: String,
+    pub score: i64,
+    pub label: String,
+    pub meta: serde_json::Value,
+    pub achieved_at: i64,
+}
+
+/// 单款游戏的独立存档与高分榜封套（`saves/<game_id>.json`）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameSaveEnvelope {
+    pub game_id: String,
+    pub updated_at: i64,
+    pub state: serde_json::Value,
+    pub high_scores: Vec<ScoreRecord>,
+}
+
+/// 游戏截图画廊条目。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScreenshotEntry {
+    pub id: String,
+    pub game_id: String,
+    pub game_name: String,
+    pub file_name: String,
+    pub file_path: String,
+    pub created_at: i64,
+    pub size_bytes: u64,
+}
+
+/// 游戏 README 介绍文档 DTO。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameReadmeDto {
+    pub found: bool,
+    pub file_name: Option<String>,
+    pub file_path: Option<String>,
+    pub content: String,
+    pub truncated: bool,
+    pub modified_at: Option<i64>,
+    pub is_plain_text: bool,
+}
+
+/// README 相对图片安全加载 DTO。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameReadmeAssetDto {
+    pub found: bool,
+    pub mime: String,
+    pub data_url: String,
+}
+
+/// 本地目录 / 单文件 / URL 探测候选结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DetectedGameCandidate {
+    pub name: String,
+    pub subtitle: String,
+    pub description: String,
+    pub source_kind: GameSourceKind,
+    pub category: String,
+    pub tags: Vec<String>,
+    pub engine_tags: Vec<String>,
+    pub root_path: String,
+    pub entry_file: String,
+    pub cover_path: Option<String>,
+    pub has_manifest: bool,
+    pub has_readme: bool,
+    pub author: String,
+    pub version: String,
+    pub accent_color: String,
+    pub controls: Vec<ControlHint>,
+    pub warnings: Vec<String>,
+}
+
+/// 添加游戏返回结构。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddGameResult {
+    pub game: GameEntry,
+    pub registry: GameRegistryData,
+    pub deduplicated: bool,
+}
+
+/// 批量导入返回结构。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchAddGamesResult {
+    pub added_count: usize,
+    pub skipped_count: usize,
+    pub failed: Vec<String>,
+    pub registry: GameRegistryData,
+}
+
+/// 前端启动一次性初始化载荷。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapPayload {
+    pub version: String,
+    pub data_dir: String,
+    pub registry: GameRegistryData,
+    pub preferences: crate::model::GamePreferences,
+    pub recovered_from_backup: bool,
+    pub open_settings_on_boot: bool,
+    pub auto_play_game_id: Option<String>,
+    pub initial_view: Option<String>,
+}

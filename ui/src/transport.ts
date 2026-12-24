@@ -1,0 +1,518 @@
+import { invoke } from '@tauri-apps/api/core';
+import {
+  DEFAULT_PREFERENCES,
+  type AddGameResult,
+  type BatchAddGamesResult,
+  type BootstrapPayload,
+  type DetectedGameCandidate,
+  type GameCollection,
+  type GameEntry,
+  type GamePreferences,
+  type GameReadmeAssetDto,
+  type GameReadmeDto,
+  type GameRegistryData,
+  type GameSaveEnvelope,
+} from './types';
+
+function isTauriRuntime(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
+  );
+}
+
+/**
+ * 统一跨端通信收口层（前端唯一允许调用 `@tauri-apps/api/core` 的业务入口）。
+ */
+export interface GamePlatformTransport {
+  bootstrap(): Promise<BootstrapPayload>;
+  listRegistry(): Promise<GameRegistryData>;
+  detectPath(path: string): Promise<DetectedGameCandidate>;
+  detectUrl(url: string, customName?: string | null): Promise<DetectedGameCandidate>;
+  scanParentDir(parentDir: string): Promise<DetectedGameCandidate[]>;
+  addGameFromPath(
+    path: string,
+    customName?: string | null,
+    category?: string | null,
+  ): Promise<AddGameResult>;
+  addGameFromUrl(
+    url: string,
+    customName?: string | null,
+    category?: string | null,
+  ): Promise<AddGameResult>;
+  addGamesBatch(paths: string[], category?: string | null): Promise<BatchAddGamesResult>;
+  updateGame(entry: GameEntry): Promise<GameRegistryData>;
+  removeGame(gameId: string): Promise<GameRegistryData>;
+  togglePin(gameId: string): Promise<GameRegistryData>;
+  toggleFavorite(gameId: string): Promise<GameRegistryData>;
+  addCategory(categoryName: string): Promise<GameRegistryData>;
+  upsertCollection(collection: GameCollection): Promise<GameRegistryData>;
+  removeCollection(collectionId: string): Promise<GameRegistryData>;
+  getGameReadme(gameId: string): Promise<GameReadmeDto>;
+  readGameReadmeAsset(gameId: string, relativeSrc: string): Promise<GameReadmeAssetDto>;
+  getPreferences(): Promise<GamePreferences>;
+  savePreferences(prefs: GamePreferences): Promise<GamePreferences>;
+  getGameSave(gameId: string): Promise<GameSaveEnvelope>;
+  saveGameState(gameId: string, data: unknown): Promise<GameSaveEnvelope>;
+  clearGameState(gameId: string): Promise<GameSaveEnvelope>;
+  submitScore(
+    gameId: string,
+    score: number,
+    label?: string,
+    meta?: unknown,
+  ): Promise<GameSaveEnvelope>;
+  recordPlaySession(
+    gameId: string,
+    addedSeconds: number,
+    incrementCount: boolean,
+  ): Promise<GameRegistryData>;
+  openInExplorer(path: string): Promise<void>;
+}
+
+class TauriGameTransport implements GamePlatformTransport {
+  bootstrap(): Promise<BootstrapPayload> {
+    return invoke<BootstrapPayload>('game_bootstrap');
+  }
+
+  listRegistry(): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_list_registry');
+  }
+
+  detectPath(path: string): Promise<DetectedGameCandidate> {
+    return invoke<DetectedGameCandidate>('game_detect_path', { path });
+  }
+
+  detectUrl(url: string, customName?: string | null): Promise<DetectedGameCandidate> {
+    return invoke<DetectedGameCandidate>('game_detect_url', {
+      url,
+      customName: customName ?? null,
+    });
+  }
+
+  scanParentDir(parentDir: string): Promise<DetectedGameCandidate[]> {
+    return invoke<DetectedGameCandidate[]>('game_scan_parent_dir', { parentDir });
+  }
+
+  addGameFromPath(
+    path: string,
+    customName?: string | null,
+    category?: string | null,
+  ): Promise<AddGameResult> {
+    return invoke<AddGameResult>('game_add_from_path', {
+      path,
+      customName: customName ?? null,
+      category: category ?? null,
+    });
+  }
+
+  addGameFromUrl(
+    url: string,
+    customName?: string | null,
+    category?: string | null,
+  ): Promise<AddGameResult> {
+    return invoke<AddGameResult>('game_add_from_url', {
+      url,
+      customName: customName ?? null,
+      category: category ?? null,
+    });
+  }
+
+  addGamesBatch(paths: string[], category?: string | null): Promise<BatchAddGamesResult> {
+    return invoke<BatchAddGamesResult>('game_add_batch', {
+      paths,
+      category: category ?? null,
+    });
+  }
+
+  updateGame(entry: GameEntry): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_update', { entry });
+  }
+
+  removeGame(gameId: string): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_remove', { gameId });
+  }
+
+  togglePin(gameId: string): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_toggle_pin', { gameId });
+  }
+
+  toggleFavorite(gameId: string): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_toggle_favorite', { gameId });
+  }
+
+  addCategory(categoryName: string): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_add_category', { categoryName });
+  }
+
+  upsertCollection(collection: GameCollection): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('collection_upsert', { collection });
+  }
+
+  removeCollection(collectionId: string): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('collection_remove', { collectionId });
+  }
+
+  getGameReadme(gameId: string): Promise<GameReadmeDto> {
+    return invoke<GameReadmeDto>('game_get_readme', { gameId });
+  }
+
+  readGameReadmeAsset(gameId: string, relativeSrc: string): Promise<GameReadmeAssetDto> {
+    return invoke<GameReadmeAssetDto>('game_read_readme_asset', { gameId, relativeSrc });
+  }
+
+  getPreferences(): Promise<GamePreferences> {
+    return invoke<GamePreferences>('game_get_preferences');
+  }
+
+  savePreferences(prefs: GamePreferences): Promise<GamePreferences> {
+    return invoke<GamePreferences>('game_save_preferences', { prefs });
+  }
+
+  getGameSave(gameId: string): Promise<GameSaveEnvelope> {
+    return invoke<GameSaveEnvelope>('game_get_save', { gameId });
+  }
+
+  saveGameState(gameId: string, data: unknown): Promise<GameSaveEnvelope> {
+    return invoke<GameSaveEnvelope>('game_save_state', { gameId, data });
+  }
+
+  clearGameState(gameId: string): Promise<GameSaveEnvelope> {
+    return invoke<GameSaveEnvelope>('game_clear_state', { gameId });
+  }
+
+  submitScore(
+    gameId: string,
+    score: number,
+    label?: string,
+    meta?: unknown,
+  ): Promise<GameSaveEnvelope> {
+    return invoke<GameSaveEnvelope>('game_submit_score', {
+      gameId,
+      score,
+      label: label ?? null,
+      meta: meta ?? null,
+    });
+  }
+
+  recordPlaySession(
+    gameId: string,
+    addedSeconds: number,
+    incrementCount: boolean,
+  ): Promise<GameRegistryData> {
+    return invoke<GameRegistryData>('game_record_play_session', {
+      gameId,
+      addedSeconds,
+      incrementCount,
+    });
+  }
+
+  openInExplorer(path: string): Promise<void> {
+    return invoke<void>('game_open_in_explorer', { path });
+  }
+}
+
+/** 浏览器/单测环境内存回退传输实现 */
+export class MockGameTransport implements GamePlatformTransport {
+  private registry: GameRegistryData = {
+    version: 1,
+    categories: ['动作跑酷', '节奏堆叠', '弹球街机', '物理益智', '3D 创意', '自研本地'],
+    games: [],
+    collections: [],
+  };
+  private prefs: GamePreferences = { ...DEFAULT_PREFERENCES };
+  private saves = new Map<string, GameSaveEnvelope>();
+
+  async bootstrap(): Promise<BootstrapPayload> {
+    return {
+      version: '0.1.0',
+      dataDir: '%LOCALAPPDATA%\\game-platform',
+      registry: structuredClone(this.registry),
+      preferences: { ...this.prefs },
+      recoveredFromBackup: false,
+      openSettingsOnBoot: false,
+      autoPlayGameId: null,
+      initialView: null,
+    };
+  }
+
+  async listRegistry(): Promise<GameRegistryData> {
+    return structuredClone(this.registry);
+  }
+
+  async detectPath(path: string): Promise<DetectedGameCandidate> {
+    const name = path.split(/[/\\]/).filter(Boolean).pop() || '演示 3D 游戏';
+    return {
+      name,
+      subtitle: '本地 Three.js 3D 小游戏',
+      description: `预览探测结果：${path}`,
+      sourceKind: path.toLowerCase().endsWith('.html') ? 'local_html' : 'local_dir',
+      category: '自研本地',
+      tags: ['Three.js'],
+      engineTags: ['Three.js', 'WebGL', 'ES Module'],
+      rootPath: path,
+      entryFile: 'index.html',
+      coverPath: null,
+      hasManifest: false,
+      hasReadme: false,
+      author: '本地自研',
+      version: '1.0.0',
+      accentColor: '#1b568e',
+      controls: [],
+      warnings: [],
+    };
+  }
+
+  async detectUrl(url: string, customName?: string | null): Promise<DetectedGameCandidate> {
+    return {
+      name: customName?.trim() || '在线 Web 游戏',
+      subtitle: '在线纯 Web 小游戏',
+      description: url,
+      sourceKind: 'web_url',
+      category: '3D 创意',
+      tags: ['Web URL'],
+      engineTags: ['Web URL'],
+      rootPath: url,
+      entryFile: url,
+      coverPath: null,
+      hasManifest: false,
+      hasReadme: false,
+      author: 'Web',
+      version: 'live',
+      accentColor: '#0c6b9a',
+      controls: [],
+      warnings: [],
+    };
+  }
+
+  async scanParentDir(): Promise<DetectedGameCandidate[]> {
+    return [];
+  }
+
+  async addGameFromPath(
+    path: string,
+    customName?: string | null,
+    category?: string | null,
+  ): Promise<AddGameResult> {
+    const cand = await this.detectPath(path);
+    const id = `game_${this.registry.games.length + 1}`;
+    const entry: GameEntry = {
+      id,
+      name: customName?.trim() || cand.name,
+      subtitle: cand.subtitle,
+      description: cand.description,
+      sourceKind: cand.sourceKind,
+      category: category?.trim() || cand.category,
+      tags: cand.tags,
+      engineTags: cand.engineTags,
+      rootPath: cand.rootPath,
+      entryFile: cand.entryFile,
+      coverPath: null,
+      coverDataUrl: null,
+      author: cand.author,
+      version: cand.version,
+      accentColor: cand.accentColor,
+      controls: cand.controls,
+      pinned: false,
+      favorite: false,
+      addedAt: Math.floor(Date.now() / 1000),
+      lastPlayedAt: null,
+      playCount: 0,
+      totalPlaySeconds: 0,
+      bestScore: null,
+    };
+    this.registry.games.push(entry);
+    return { game: entry, registry: structuredClone(this.registry), deduplicated: false };
+  }
+
+  async addGameFromUrl(
+    url: string,
+    customName?: string | null,
+    category?: string | null,
+  ): Promise<AddGameResult> {
+    const cand = await this.detectUrl(url, customName);
+    const id = `game_url_${this.registry.games.length + 1}`;
+    const entry: GameEntry = {
+      id,
+      name: customName?.trim() || cand.name,
+      subtitle: cand.subtitle,
+      description: cand.description,
+      sourceKind: 'web_url',
+      category: category?.trim() || cand.category,
+      tags: cand.tags,
+      engineTags: cand.engineTags,
+      rootPath: url,
+      entryFile: url,
+      coverPath: null,
+      coverDataUrl: null,
+      author: cand.author,
+      version: cand.version,
+      accentColor: cand.accentColor,
+      controls: [],
+      pinned: false,
+      favorite: false,
+      addedAt: Math.floor(Date.now() / 1000),
+      lastPlayedAt: null,
+      playCount: 0,
+      totalPlaySeconds: 0,
+      bestScore: null,
+    };
+    this.registry.games.push(entry);
+    return { game: entry, registry: structuredClone(this.registry), deduplicated: false };
+  }
+
+  async addGamesBatch(paths: string[], category?: string | null): Promise<BatchAddGamesResult> {
+    let addedCount = 0;
+    for (const p of paths) {
+      await this.addGameFromPath(p, null, category);
+      addedCount += 1;
+    }
+    return {
+      addedCount,
+      skippedCount: 0,
+      failed: [],
+      registry: structuredClone(this.registry),
+    };
+  }
+
+  async updateGame(entry: GameEntry): Promise<GameRegistryData> {
+    this.registry.games = this.registry.games.map((g) => (g.id === entry.id ? entry : g));
+    return structuredClone(this.registry);
+  }
+
+  async removeGame(gameId: string): Promise<GameRegistryData> {
+    this.registry.games = this.registry.games.filter((g) => g.id !== gameId);
+    return structuredClone(this.registry);
+  }
+
+  async togglePin(gameId: string): Promise<GameRegistryData> {
+    this.registry.games = this.registry.games.map((g) =>
+      g.id === gameId ? { ...g, pinned: !g.pinned } : g,
+    );
+    return structuredClone(this.registry);
+  }
+
+  async toggleFavorite(gameId: string): Promise<GameRegistryData> {
+    this.registry.games = this.registry.games.map((g) =>
+      g.id === gameId ? { ...g, favorite: !g.favorite } : g,
+    );
+    return structuredClone(this.registry);
+  }
+
+  async addCategory(categoryName: string): Promise<GameRegistryData> {
+    const trimmed = categoryName.trim();
+    if (trimmed && !this.registry.categories.includes(trimmed)) {
+      this.registry.categories.push(trimmed);
+    }
+    return structuredClone(this.registry);
+  }
+
+  async upsertCollection(collection: GameCollection): Promise<GameRegistryData> {
+    const idx = this.registry.collections.findIndex((c) => c.id === collection.id);
+    if (idx >= 0) {
+      this.registry.collections[idx] = collection;
+    } else {
+      this.registry.collections.push({
+        ...collection,
+        id: collection.id || `col_${Date.now()}`,
+      });
+    }
+    return structuredClone(this.registry);
+  }
+
+  async removeCollection(collectionId: string): Promise<GameRegistryData> {
+    this.registry.collections = this.registry.collections.filter((c) => c.id !== collectionId);
+    return structuredClone(this.registry);
+  }
+
+  async getGameReadme(): Promise<GameReadmeDto> {
+    return { found: false, content: '', truncated: false, isPlainText: false };
+  }
+
+  async readGameReadmeAsset(): Promise<GameReadmeAssetDto> {
+    return { found: false, mime: '', dataUrl: '' };
+  }
+
+  async getPreferences(): Promise<GamePreferences> {
+    return { ...this.prefs };
+  }
+
+  async savePreferences(prefs: GamePreferences): Promise<GamePreferences> {
+    this.prefs = { ...prefs };
+    return { ...this.prefs };
+  }
+
+  async getGameSave(gameId: string): Promise<GameSaveEnvelope> {
+    return (
+      this.saves.get(gameId) ?? {
+        gameId,
+        updatedAt: 0,
+        state: null,
+        highScores: [],
+      }
+    );
+  }
+
+  async saveGameState(gameId: string, data: unknown): Promise<GameSaveEnvelope> {
+    const prev = await this.getGameSave(gameId);
+    const next: GameSaveEnvelope = {
+      ...prev,
+      updatedAt: Math.floor(Date.now() / 1000),
+      state: data,
+    };
+    this.saves.set(gameId, next);
+    return next;
+  }
+
+  async clearGameState(gameId: string): Promise<GameSaveEnvelope> {
+    return this.saveGameState(gameId, null);
+  }
+
+  async submitScore(
+    gameId: string,
+    score: number,
+    label = '',
+    meta: unknown = null,
+  ): Promise<GameSaveEnvelope> {
+    const prev = await this.getGameSave(gameId);
+    const now = Math.floor(Date.now() / 1000);
+    const highScores = [
+      ...prev.highScores,
+      { id: `sc_${now}`, score, label, meta, achievedAt: now },
+    ]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 20);
+    const next: GameSaveEnvelope = { ...prev, updatedAt: now, highScores };
+    this.saves.set(gameId, next);
+    this.registry.games = this.registry.games.map((g) =>
+      g.id === gameId ? { ...g, bestScore: highScores[0]?.score ?? null } : g,
+    );
+    return next;
+  }
+
+  async recordPlaySession(
+    gameId: string,
+    addedSeconds: number,
+    incrementCount: boolean,
+  ): Promise<GameRegistryData> {
+    const now = Math.floor(Date.now() / 1000);
+    this.registry.games = this.registry.games.map((g) =>
+      g.id === gameId
+        ? {
+            ...g,
+            lastPlayedAt: now,
+            playCount: g.playCount + (incrementCount ? 1 : 0),
+            totalPlaySeconds: g.totalPlaySeconds + addedSeconds,
+          }
+        : g,
+    );
+    return structuredClone(this.registry);
+  }
+
+  async openInExplorer(): Promise<void> {
+    // 浏览器预览空实现
+  }
+}
+
+export const defaultTransport: GamePlatformTransport = isTauriRuntime()
+  ? new TauriGameTransport()
+  : new MockGameTransport();
