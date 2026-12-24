@@ -1,6 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EditGameModal } from './components/EditGameModal';
+import { GameDetailView } from './components/GameDetailView';
 import { GameSidebar } from './components/GameSidebar';
+import {
+  GameStageHostView,
+  type GameStageHostHandle,
+} from './components/GameStageHostView';
 import { IconCube, IconGamepad, IconPlus } from './components/Icons';
+import { ImportGameModal } from './components/ImportGameModal';
 import { SettingsPanel, type SettingsSection } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -13,8 +20,6 @@ import {
   UI_ZOOM_STEP,
   clampUiZoom,
   formatPlayDuration,
-  formatScore,
-  sourceKindLabel,
   type ActiveGameInstance,
   type GameEntry,
   type GamePreferences,
@@ -45,8 +50,15 @@ export const App: React.FC<AppProps> = ({
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('all');
-  const [activeInstances] = useState<Record<string, ActiveGameInstance>>({});
+  const [importOpen, setImportOpen] = useState(false);
+  const [editingGame, setEditingGame] = useState<GameEntry | null>(null);
+  const [stageGameId, setStageGameId] = useState<string | null>(null);
+  const [immersive, setImmersive] = useState(false);
+  const [saveVersion, setSaveVersion] = useState(0);
+  const [activeInstances, setActiveInstances] = useState<Record<string, ActiveGameInstance>>({});
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'ok' | 'error' } | null>(null);
+
+  const stageRef = useRef<GameStageHostHandle>(null);
 
   const notify = useCallback((msg: string, tone: 'info' | 'ok' | 'error' = 'info') => {
     setToast({ msg, tone });
@@ -58,6 +70,15 @@ export const App: React.FC<AppProps> = ({
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const refreshRegistry = useCallback(async () => {
+    try {
+      const reg = await transport.listRegistry();
+      setRegistry(reg);
+    } catch {
+      // 忽略静默刷新异常
+    }
+  }, [transport]);
+
   const bootstrap = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -65,11 +86,34 @@ export const App: React.FC<AppProps> = ({
       setRegistry(payload.registry);
       setDataDir(payload.dataDir);
       setVersion(payload.version);
-      setPrefs(payload.preferences);
+      let nextPrefs = payload.preferences;
+      if (
+        payload.initialView &&
+        ['workbench', 'manage', 'hall', 'monitor'].includes(payload.initialView)
+      ) {
+        nextPrefs = { ...nextPrefs, activeView: payload.initialView as MainView };
+      }
+      if (!nextPrefs.selectedGameId && payload.registry.games.length > 0 && nextPrefs.activeView === 'workbench') {
+        nextPrefs = { ...nextPrefs, selectedGameId: payload.registry.games[0].id };
+      }
+      setPrefs(nextPrefs);
       setPrefsLoaded(true);
+
       if (payload.openSettingsOnBoot) {
         setSettingsSection('all');
         setSettingsOpen(true);
+      }
+      if (payload.autoPlayGameId) {
+        const target = payload.registry.games.find(
+          (g) => g.id === payload.autoPlayGameId || g.rootPath === payload.autoPlayGameId,
+        );
+        if (target) {
+          setPrefs((p) => ({ ...p, activeView: 'workbench', selectedGameId: target.id }));
+          window.setTimeout(() => {
+            stageRef.current?.launchOrFocus(target);
+            setStageGameId(target.id);
+          }, 80);
+        }
       }
       if (payload.recoveredFromBackup) {
         notify('检测到清册损坏，已自动从 .bak 备份自愈恢复', 'info');
@@ -90,7 +134,6 @@ export const App: React.FC<AppProps> = ({
     document.documentElement.style.colorScheme = prefs.theme === 'dark' ? 'dark' : 'light';
   }, [prefs.theme]);
 
-  // 严格门控在 prefsLoaded 后同步原生缩放，杜绝启动阶段闪回 100%
   useEffect(() => {
     if (!prefsLoaded || !hostBridge.canZoomUi) return;
     void hostBridge.setUiZoom(clampUiZoom(prefs.uiZoom));
@@ -100,6 +143,27 @@ export const App: React.FC<AppProps> = ({
     if (!hostBridge.canControlWindow) return;
     return hostBridge.subscribeWindowMaximized(setWindowMaximized);
   }, [hostBridge]);
+
+  // 拖拽文件夹或 .html 到主窗口直接智能导入
+  useEffect(() => {
+    if (!hostBridge.canControlWindow) return;
+    return hostBridge.subscribeFileDrop((paths) => {
+      if (paths.length === 0) return;
+      void transport
+        .addGamesBatch(paths, null)
+        .then((res) => {
+          setRegistry(res.registry);
+          if (res.addedCount > 0) {
+            notify(`拖拽导入成功：新增 ${res.addedCount} 款纯 Web 小游戏`, 'ok');
+          } else if (res.skippedCount > 0) {
+            notify('拖入的游戏已存在于清册中', 'info');
+          } else if (res.failed.length > 0) {
+            notify(`拖入未能识别：${res.failed[0]}`, 'error');
+          }
+        })
+        .catch((e) => notify(`拖拽导入失败：${e instanceof Error ? e.message : String(e)}`, 'error'));
+    });
+  }, [hostBridge, transport, notify]);
 
   const updatePrefs = useCallback(
     (patch: Partial<GamePreferences>) => {
@@ -116,13 +180,42 @@ export const App: React.FC<AppProps> = ({
     [transport],
   );
 
-  // 全局基础快捷键（Ctrl+, 设置 / Ctrl+B 侧栏 / Ctrl+1-3 视图 / Ctrl+=-0 与 Ctrl+滚轮缩放 / Esc 关闭弹窗）
+  const toggleImmersive = useCallback(() => {
+    setImmersive((prev) => {
+      const next = !prev;
+      void hostBridge.setFullscreen(next);
+      return next;
+    });
+  }, [hostBridge]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && settingsOpen) {
+      if (e.key === 'F11' && stageGameId && prefs.activeView === 'workbench') {
         e.preventDefault();
-        setSettingsOpen(false);
+        toggleImmersive();
         return;
+      }
+      if (e.key === 'Escape') {
+        if (immersive) {
+          e.preventDefault();
+          toggleImmersive();
+          return;
+        }
+        if (importOpen) {
+          e.preventDefault();
+          setImportOpen(false);
+          return;
+        }
+        if (editingGame) {
+          e.preventDefault();
+          setEditingGame(null);
+          return;
+        }
+        if (settingsOpen) {
+          e.preventDefault();
+          setSettingsOpen(false);
+          return;
+        }
       }
 
       const mod = e.ctrlKey || e.metaKey;
@@ -181,7 +274,19 @@ export const App: React.FC<AppProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('wheel', onWheel);
     };
-  }, [settingsOpen, prefs.sidebarCollapsed, prefs.uiZoom, hostBridge.canZoomUi, updatePrefs]);
+  }, [
+    settingsOpen,
+    importOpen,
+    editingGame,
+    immersive,
+    stageGameId,
+    prefs.activeView,
+    prefs.sidebarCollapsed,
+    prefs.uiZoom,
+    hostBridge.canZoomUi,
+    updatePrefs,
+    toggleImmersive,
+  ]);
 
   const selectedGame: GameEntry | null = useMemo(() => {
     if (prefs.activeView === 'manage') return null;
@@ -199,35 +304,61 @@ export const App: React.FC<AppProps> = ({
     return { playingCount, pausedCount, totalPlaySeconds };
   }, [activeInstances, registry.games]);
 
+  const handleLaunchGame = useCallback(
+    (game: GameEntry) => {
+      updatePrefs({ activeView: 'workbench', selectedGameId: game.id });
+      stageRef.current?.launchOrFocus(game);
+      setStageGameId(game.id);
+    },
+    [updatePrefs],
+  );
+
   const handleSelectView = (view: MainView) => {
+    if (immersive) toggleImmersive();
     updatePrefs({ activeView: view });
   };
 
   const handleSelectManage = () => {
+    if (immersive) toggleImmersive();
+    setStageGameId(null);
     updatePrefs({ activeView: 'manage', selectedGameId: null });
   };
 
   const handleSelectGame = (gameId: string) => {
-    updatePrefs({ activeView: 'workbench', selectedGameId: gameId });
+    const target = registry.games.find((g) => g.id === gameId);
+    if (!target) return;
+    if (prefs.clickDirectPlay) {
+      handleLaunchGame(target);
+    } else {
+      setStageGameId(null);
+      updatePrefs({ activeView: 'workbench', selectedGameId: gameId });
+    }
   };
 
-  const handleTogglePin = async (gameId: string) => {
-    const next = await transport.togglePin(gameId);
+  const handleCloseInstance = (gameId: string) => {
+    stageRef.current?.closeGame(gameId);
+    if (stageGameId === gameId) {
+      setStageGameId(null);
+      if (immersive) toggleImmersive();
+    }
+    notify('已关闭游戏实例并释放 WebGL 显存', 'info');
+  };
+
+  const handleRemoveGame = async (game: GameEntry) => {
+    stageRef.current?.closeGame(game.id);
+    if (stageGameId === game.id) setStageGameId(null);
+    const next = await transport.removeGame(game.id);
     setRegistry(next);
+    if (prefs.selectedGameId === game.id) {
+      updatePrefs({ selectedGameId: next.games[0]?.id ?? null });
+    }
+    notify(`已从清册移出「${game.name}」（未删除原磁盘文件）`, 'ok');
   };
 
-  const handleToggleFavorite = async (gameId: string) => {
-    const next = await transport.toggleFavorite(gameId);
-    setRegistry(next);
-  };
-
-  const openSettings = (sec: SettingsSection = 'all') => {
-    setSettingsSection(sec);
-    setSettingsOpen(true);
-  };
+  const stageVisible = prefs.activeView === 'workbench' && stageGameId !== null;
 
   return (
-    <div className="gp-root" data-theme={prefs.theme}>
+    <div className={`gp-root ${immersive ? 'is-immersive' : ''}`} data-theme={prefs.theme}>
       <TopBar
         sidebarCollapsed={prefs.sidebarCollapsed}
         activeGame={selectedGame}
@@ -239,7 +370,7 @@ export const App: React.FC<AppProps> = ({
         onToggleSidebar={() => updatePrefs({ sidebarCollapsed: !prefs.sidebarCollapsed })}
         onSelectView={handleSelectView}
         onRefresh={() => void bootstrap()}
-        onOpenAddModal={() => notify('导入游戏弹窗将在步骤 2.2 接通', 'info')}
+        onOpenAddModal={() => setImportOpen(true)}
         onToggleSettings={() => {
           setSettingsSection('all');
           setSettingsOpen((v) => !v);
@@ -265,88 +396,136 @@ export const App: React.FC<AppProps> = ({
             onChangeSort={(sidebarSort) => updatePrefs({ sidebarSort })}
             onSelectManage={handleSelectManage}
             onSelectGame={handleSelectGame}
-            onTogglePin={(id) => void handleTogglePin(id)}
-            onToggleFavorite={(id) => void handleToggleFavorite(id)}
-            onOpenAddModal={() => notify('导入游戏弹窗将在步骤 2.2 接通', 'info')}
+            onQuickPlay={(id) => {
+              const g = registry.games.find((x) => x.id === id);
+              if (g) handleLaunchGame(g);
+            }}
+            onQuickCloseInstance={handleCloseInstance}
+            onTogglePin={(id) => void transport.togglePin(id).then(setRegistry)}
+            onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
+            onOpenAddModal={() => setImportOpen(true)}
           />
         )}
 
         <main className="gp-main">
-          <div className="gp-pane-scroll gp-scroll-col">
-            <section className="gp-hero-card">
-              <div className="gp-hero-top">
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <span className="gp-pill is-accent">
-                      <IconCube size={11} />
-                      <span>Three.js 纯 Web 聚合</span>
-                    </span>
-                    <span className="gp-pill">游戏创意中心</span>
-                  </div>
-                  <h1 className="gp-hero-title">
-                    {selectedGame
-                      ? selectedGame.name
-                      : prefs.activeView === 'hall'
+          {/* 3D 游戏隔离舞台始终常驻挂载以支持多实例保活秒切 */}
+          <GameStageHostView
+            ref={stageRef}
+            activeGameId={stageGameId}
+            visible={stageVisible}
+            themeId={prefs.theme}
+            keepaliveLimit={prefs.webglKeepaliveLimit}
+            autoPauseOnSwitch={prefs.autoPauseOnSwitch}
+            defaultVolume={prefs.defaultVolume}
+            defaultMuted={prefs.defaultMuted}
+            showFpsOverlay={prefs.showFpsOverlay}
+            immersive={immersive}
+            transport={transport}
+            onActiveInstancesChange={setActiveInstances}
+            onBackToDetail={() => {
+              if (immersive) toggleImmersive();
+              setStageGameId(null);
+            }}
+            onToggleImmersive={toggleImmersive}
+            onSaveChanged={() => setSaveVersion((v) => v + 1)}
+            onRegistryUpdated={() => void refreshRegistry()}
+            onNotify={notify}
+          />
+
+          {!stageVisible && prefs.activeView === 'workbench' && selectedGame && (
+            <GameDetailView
+              game={selectedGame}
+              activeInstance={activeInstances[selectedGame.id]}
+              transport={transport}
+              saveVersion={saveVersion}
+              onPlay={handleLaunchGame}
+              onCloseInstance={handleCloseInstance}
+              onTogglePin={(id) => void transport.togglePin(id).then(setRegistry)}
+              onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
+              onEdit={setEditingGame}
+              onRemove={(g) => void handleRemoveGame(g)}
+              onOpenFolder={(p) =>
+                void transport
+                  .openInExplorer(p)
+                  .catch((e) => notify(`打开目录失败：${e instanceof Error ? e.message : String(e)}`, 'error'))
+              }
+              onNotify={notify}
+            />
+          )}
+
+          {!stageVisible && (prefs.activeView !== 'workbench' || !selectedGame) && (
+            <div className="gp-pane-scroll gp-scroll-col">
+              <section className="gp-hero-card">
+                <div className="gp-hero-top">
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <span className="gp-pill is-accent">
+                        <IconCube size={11} />
+                        <span>Three.js 纯 Web 聚合</span>
+                      </span>
+                      <span className="gp-pill">游戏创意中心</span>
+                    </div>
+                    <h1 className="gp-hero-title">
+                      {prefs.activeView === 'hall'
                         ? '游戏大厅 · 发现与收藏'
                         : prefs.activeView === 'monitor'
                           ? '运行与战绩 · 实时控制塔'
                           : prefs.activeView === 'manage'
                             ? '游戏库管理中心'
                             : 'game-platform · 游戏创意中心'}
-                  </h1>
-                  <p className="gp-hero-sub">
-                    {selectedGame
-                      ? `${selectedGame.subtitle || selectedGame.description} · 来源：${sourceKindLabel(selectedGame.sourceKind)} · 最高分：${formatScore(selectedGame.bestScore)}`
-                      : '基于 Tauri v2 + 纯 Rust 核心打造的纯 Web（Three.js）小游戏桌面聚合平台。支持离线 3D 小游戏即开即玩、本地目录/单文件 HTML 与开发服 URL 聚合、独立存档排行及多实例保活秒切。'}
-                  </p>
+                    </h1>
+                    <p className="gp-hero-sub">
+                      基于 Tauri v2 + 纯 Rust 核心打造的纯 Web（Three.js）小游戏桌面聚合平台。支持离线 3D 小游戏即开即玩、本地目录/单文件 HTML 与开发服 URL 聚合、独立存档排行及多实例保活秒切。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="gp-btn gp-btn-primary"
+                    onClick={() => setImportOpen(true)}
+                  >
+                    <IconPlus size={12} />
+                    <span>导入 Three.js 游戏</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="gp-btn gp-btn-primary"
-                  onClick={() => notify('导入游戏弹窗将在步骤 2.2 接通', 'info')}
-                >
-                  <IconPlus size={12} />
-                  <span>导入 Three.js 游戏</span>
-                </button>
-              </div>
 
-              <div className="gp-kpi-grid">
-                <div className="gp-kpi-card">
-                  <span className="gp-kpi-label">已收录纯 Web 游戏</span>
-                  <strong className="gp-kpi-value gp-mono">{registry.games.length}</strong>
-                </div>
-                <div className="gp-kpi-card">
-                  <span className="gp-kpi-label">当前运行 / 后台保活</span>
-                  <strong className="gp-kpi-value gp-mono">
-                    {stats.playingCount} / {stats.pausedCount}
-                  </strong>
-                </div>
-                <div className="gp-kpi-card">
-                  <span className="gp-kpi-label">累计游玩时长</span>
-                  <strong className="gp-kpi-value gp-mono">
-                    {formatPlayDuration(stats.totalPlaySeconds)}
-                  </strong>
-                </div>
-                <div className="gp-kpi-card">
-                  <span className="gp-kpi-label">当前视图</span>
-                  <strong className="gp-kpi-value" style={{ fontSize: 15, paddingTop: 4 }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <IconGamepad size={14} />
-                      <span>
-                        {prefs.activeView === 'workbench'
-                          ? '游玩工作台'
-                          : prefs.activeView === 'hall'
-                            ? '游戏大厅'
-                            : prefs.activeView === 'monitor'
-                              ? '运行与战绩'
-                              : '游戏库管理'}
+                <div className="gp-kpi-grid">
+                  <div className="gp-kpi-card">
+                    <span className="gp-kpi-label">已收录纯 Web 游戏</span>
+                    <strong className="gp-kpi-value gp-mono">{registry.games.length}</strong>
+                  </div>
+                  <div className="gp-kpi-card">
+                    <span className="gp-kpi-label">当前运行 / 后台保活</span>
+                    <strong className="gp-kpi-value gp-mono">
+                      {stats.playingCount} / {stats.pausedCount}
+                    </strong>
+                  </div>
+                  <div className="gp-kpi-card">
+                    <span className="gp-kpi-label">累计游玩时长</span>
+                    <strong className="gp-kpi-value gp-mono">
+                      {formatPlayDuration(stats.totalPlaySeconds)}
+                    </strong>
+                  </div>
+                  <div className="gp-kpi-card">
+                    <span className="gp-kpi-label">当前视图</span>
+                    <strong className="gp-kpi-value" style={{ fontSize: 15, paddingTop: 4 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <IconGamepad size={14} />
+                        <span>
+                          {prefs.activeView === 'workbench'
+                            ? '游玩工作台'
+                            : prefs.activeView === 'hall'
+                              ? '游戏大厅'
+                              : prefs.activeView === 'monitor'
+                                ? '运行与战绩'
+                                : '游戏库管理'}
+                        </span>
                       </span>
-                    </span>
-                  </strong>
+                    </strong>
+                  </div>
                 </div>
-              </div>
-            </section>
-          </div>
+              </section>
+            </div>
+          )}
         </main>
       </div>
 
@@ -358,7 +537,10 @@ export const App: React.FC<AppProps> = ({
         theme={prefs.theme}
         uiZoom={prefs.uiZoom}
         dataDir={dataDir}
-        onOpenAppearanceSettings={() => openSettings('appearance')}
+        onOpenAppearanceSettings={() => {
+          setSettingsSection('appearance');
+          setSettingsOpen(true);
+        }}
       />
 
       {settingsOpen && (
@@ -379,6 +561,36 @@ export const App: React.FC<AppProps> = ({
             }
           }}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {importOpen && (
+        <ImportGameModal
+          categories={registry.categories}
+          transport={transport}
+          hostBridge={hostBridge}
+          onImported={(nextReg, focusId) => {
+            setRegistry(nextReg);
+            if (focusId) {
+              setStageGameId(null);
+              updatePrefs({ activeView: 'workbench', selectedGameId: focusId });
+            }
+          }}
+          onNotify={notify}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      {editingGame && (
+        <EditGameModal
+          game={editingGame}
+          categories={registry.categories}
+          onSave={async (updated) => {
+            const next = await transport.updateGame(updated);
+            setRegistry(next);
+            notify(`已更新「${updated.name}」档案`, 'ok');
+          }}
+          onClose={() => setEditingGame(null)}
         />
       )}
 
