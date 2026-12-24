@@ -186,6 +186,22 @@ export const App: React.FC<AppProps> = ({
     });
   }, [hostBridge, transport, notify]);
 
+  // 托盘右键快捷开玩某款游戏
+  useEffect(() => {
+    if (!hostBridge.canControlWindow || !hostBridge.subscribeTrayPlayGame) return;
+    return hostBridge.subscribeTrayPlayGame((gameId) => {
+      const target = registry.games.find((g) => g.id === gameId);
+      if (!target) return;
+      setPrefs((prev) => {
+        const next = { ...prev, activeView: 'workbench' as MainView, selectedGameId: target.id };
+        void transport.savePreferences(next).catch(() => {});
+        return next;
+      });
+      stageRef.current?.launchOrFocus(target);
+      setStageGameId(target.id);
+    });
+  }, [hostBridge, registry.games, transport]);
+
   const updatePrefs = useCallback(
     (patch: Partial<GamePreferences>) => {
       setPrefs((prev) => {
