@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>重力迷宫滚球 · Tilt Labyrinth 3D</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap"></div>
+
+    <div class="hud">
+      <div class="group">
+        <div class="pill"><span>关卡</span><strong id="level-label">第 1 / 5 关</strong></div>
+        <div class="pill"><span>用时</span><strong id="timer">0.0 s</strong></div>
+        <div class="pill"><span>总分</span><strong id="score">0</strong></div>
+      </div>
+      <div class="group level-pills" id="level-pills"></div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="panel">
+        <div class="tag">THREE.JS 3D · 物理倾板迷宫</div>
+        <h1 id="ov-title">重力迷宫滚球</h1>
+        <p id="ov-desc">使用 WASD / 方向键倾转胡桃木迷宫板，避开暗红陷阱洞，把钢珠稳稳滚入翡翠传送门。</p>
+        <div class="summary" id="ov-summary" style="display:none"></div>
+        <button id="start-btn" type="button">▶ 开始第 1 关 (Space)</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
