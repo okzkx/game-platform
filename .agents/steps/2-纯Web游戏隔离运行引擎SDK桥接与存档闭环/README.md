@@ -4,8 +4,8 @@ kind: step
 id: 2
 title: 纯Web游戏隔离运行引擎SDK桥接与存档闭环
 milestone: M2
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 落地纯 Rust game-asset 本地安全资源协议、离线共享 Three.js 底座与纯内存流 GP_GAME_SDK v1 桥接，打通游戏详情档案页、右侧 3D 游戏舞台、多游戏保活秒切、LRU 显存回收与本地/URL 游戏导入闭环
 updated_at: "2026-12-24"
 docs:
