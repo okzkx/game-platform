@@ -1,0 +1,250 @@
+export type ThemeId = 'light' | 'dark' | 'warm_beige';
+
+export type MainView = 'workbench' | 'manage' | 'hall' | 'monitor';
+
+export type GameSourceKind = 'builtin' | 'local_dir' | 'local_html' | 'web_url';
+
+export type SidebarFilter = 'all' | 'active' | 'favorite' | 'builtin' | 'local' | 'web_url';
+
+export type SidebarSort = 'default' | 'active_first' | 'recent' | 'play_time' | 'name_asc';
+
+export interface ControlHint {
+  key: string;
+  action: string;
+}
+
+export interface GameEntry {
+  id: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  sourceKind: GameSourceKind;
+  category: string;
+  tags: string[];
+  engineTags: string[];
+  rootPath: string;
+  entryFile: string;
+  coverPath?: string | null;
+  coverDataUrl?: string | null;
+  author: string;
+  version: string;
+  accentColor: string;
+  controls: ControlHint[];
+  pinned: boolean;
+  favorite: boolean;
+  addedAt: number;
+  lastPlayedAt?: number | null;
+  playCount: number;
+  totalPlaySeconds: number;
+  bestScore?: number | null;
+}
+
+export interface GameCollection {
+  id: string;
+  name: string;
+  description: string;
+  gameIds: string[];
+  createdAt: number;
+}
+
+export interface GameRegistryData {
+  version: number;
+  categories: string[];
+  games: GameEntry[];
+  collections: GameCollection[];
+}
+
+export interface ScoreRecord {
+  id: string;
+  score: number;
+  label: string;
+  meta: unknown;
+  achievedAt: number;
+}
+
+export interface GameSaveEnvelope {
+  gameId: string;
+  updatedAt: number;
+  state: unknown;
+  highScores: ScoreRecord[];
+}
+
+export interface ScreenshotEntry {
+  id: string;
+  gameId: string;
+  gameName: string;
+  fileName: string;
+  filePath: string;
+  createdAt: number;
+  sizeBytes: number;
+}
+
+export interface GameReadmeDto {
+  found: boolean;
+  fileName?: string | null;
+  filePath?: string | null;
+  content: string;
+  truncated: boolean;
+  modifiedAt?: number | null;
+  isPlainText: boolean;
+}
+
+export interface GameReadmeAssetDto {
+  found: boolean;
+  mime: string;
+  dataUrl: string;
+}
+
+export interface DetectedGameCandidate {
+  name: string;
+  subtitle: string;
+  description: string;
+  sourceKind: GameSourceKind;
+  category: string;
+  tags: string[];
+  engineTags: string[];
+  rootPath: string;
+  entryFile: string;
+  coverPath?: string | null;
+  hasManifest: boolean;
+  hasReadme: boolean;
+  author: string;
+  version: string;
+  accentColor: string;
+  controls: ControlHint[];
+  warnings: string[];
+}
+
+export interface AddGameResult {
+  game: GameEntry;
+  registry: GameRegistryData;
+  deduplicated: boolean;
+}
+
+export interface BatchAddGamesResult {
+  addedCount: number;
+  skippedCount: number;
+  failed: string[];
+  registry: GameRegistryData;
+}
+
+export interface GamePreferences {
+  theme: ThemeId;
+  uiZoom: number;
+  sidebarWidth: number;
+  sidebarCollapsed: boolean;
+  windowX?: number | null;
+  windowY?: number | null;
+  windowWidth: number;
+  windowHeight: number;
+  maximized: boolean;
+  activeView: MainView;
+  selectedGameId?: string | null;
+  sidebarFilter: SidebarFilter;
+  sidebarSort: SidebarSort;
+  clickDirectPlay: boolean;
+  autoPauseOnSwitch: boolean;
+  webglKeepaliveLimit: number;
+  defaultVolume: number;
+  defaultMuted: boolean;
+  showFpsOverlay: boolean;
+  minimizeToTray: boolean;
+}
+
+export interface BootstrapPayload {
+  version: string;
+  dataDir: string;
+  registry: GameRegistryData;
+  preferences: GamePreferences;
+  recoveredFromBackup: boolean;
+  openSettingsOnBoot: boolean;
+  autoPlayGameId?: string | null;
+  initialView?: string | null;
+}
+
+/** 单个活跃/保活 WebGL 游戏实例的前端运行态摘要 */
+export interface ActiveGameInstance {
+  gameId: string;
+  gameName: string;
+  status: 'playing' | 'paused';
+  fps: number;
+  frameMs: number;
+  drawCalls?: number;
+  startedAt: number;
+  lastActiveAt: number;
+  muted: boolean;
+  volume: number;
+}
+
+export const MIN_UI_ZOOM = 0.8;
+export const MAX_UI_ZOOM = 1.5;
+export const DEFAULT_UI_ZOOM = 1.0;
+export const UI_ZOOM_STEP = 0.1;
+export const UI_ZOOM_PRESETS = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5] as const;
+
+export const DEFAULT_PREFERENCES: GamePreferences = {
+  theme: 'light',
+  uiZoom: DEFAULT_UI_ZOOM,
+  sidebarWidth: 292,
+  sidebarCollapsed: false,
+  windowX: null,
+  windowY: null,
+  windowWidth: 1320,
+  windowHeight: 840,
+  maximized: false,
+  activeView: 'workbench',
+  selectedGameId: null,
+  sidebarFilter: 'all',
+  sidebarSort: 'default',
+  clickDirectPlay: false,
+  autoPauseOnSwitch: true,
+  webglKeepaliveLimit: 3,
+  defaultVolume: 0.75,
+  defaultMuted: false,
+  showFpsOverlay: true,
+  minimizeToTray: false,
+};
+
+export function clampUiZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return DEFAULT_UI_ZOOM;
+  return Math.round(Math.max(MIN_UI_ZOOM, Math.min(MAX_UI_ZOOM, zoom)) * 100) / 100;
+}
+
+export function themeLabel(theme: ThemeId): string {
+  switch (theme) {
+    case 'light':
+      return '暖纸浅色';
+    case 'dark':
+      return '深色模式';
+    case 'warm_beige':
+      return '米黄羊皮纸';
+  }
+}
+
+export function sourceKindLabel(kind: GameSourceKind): string {
+  switch (kind) {
+    case 'builtin':
+      return '内置 3D';
+    case 'local_dir':
+      return '本地目录';
+    case 'local_html':
+      return '单文件 HTML';
+    case 'web_url':
+      return 'Web URL';
+  }
+}
+
+export function formatPlayDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0 分钟';
+  if (seconds < 60) return `${Math.round(seconds)} 秒`;
+  const mins = Math.floor(seconds / 60);
+  if (mins < 60) return `${mins} 分钟`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hours} 小时 ${remMins} 分` : `${hours} 小时`;
+}
+
+export function formatScore(score?: number | null): string {
+  if (score === null || score === undefined || !Number.isFinite(score)) return '—';
+  return score.toLocaleString('zh-CN');
+}
