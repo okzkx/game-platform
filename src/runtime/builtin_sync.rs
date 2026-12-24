@@ -197,3 +197,38 @@ pub fn read_builtin_readme_asset(slug: &str, relative_src: &str) -> GameReadmeAs
         data_url: bytes_to_data_url(mime, &bytes),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::CliOptions;
+    use crate::runtime::resolve_game_asset_request;
+    use crate::service::GamePlatformService;
+    use tempfile::TempDir;
+
+    #[test]
+    fn syncs_builtin_threejs_games_with_cover_readme_and_asset_serving() {
+        let tmp = TempDir::new().unwrap();
+        let opts = CliOptions {
+            state_dir: Some(tmp.path().to_path_buf()),
+            ..Default::default()
+        };
+        let svc = GamePlatformService::new(&opts).unwrap();
+        let reg = svc.list_registry().unwrap();
+
+        assert!(reg.games.iter().any(|g| g.id == "neon-orbit-runner"));
+        assert!(reg.games.iter().any(|g| g.id == "sky-stacker-3d"));
+
+        for g in reg.games.iter().filter(|g| g.source_kind == GameSourceKind::Builtin) {
+            assert!(g.cover_data_url.as_deref().unwrap_or("").starts_with("data:image/svg+xml;base64,"));
+            let readme = svc.get_game_readme(&g.id).unwrap();
+            assert!(readme.found && !readme.content.is_empty());
+
+            let resp = resolve_game_asset_request(&svc, &format!("/game/{}/index.html", g.id));
+            assert_eq!(resp.status, 200);
+            let html = String::from_utf8_lossy(&resp.body);
+            assert!(html.contains("/__shared__/sdk/gp-sdk.js"));
+            assert!(html.contains("/__shared__/three/three.module.min.js"));
+        }
+    }
+}
