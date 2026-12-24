@@ -2,3 +2,5 @@
 
 pub mod cli;
 pub mod logging;
+pub mod model;
+pub mod storage;
