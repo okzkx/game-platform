@@ -4,8 +4,8 @@ kind: step
 id: 2
 title: 纯Web游戏隔离运行引擎SDK桥接与存档闭环
 milestone: M2
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 落地纯 Rust game-asset 本地安全资源协议、离线共享 Three.js 底座与纯内存流 GP_GAME_SDK v1 桥接，打通游戏详情档案页、右侧 3D 游戏舞台、多游戏保活秒切、LRU 显存回收与本地/URL 游戏导入闭环
 updated_at: "2026-12-24"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 2：纯 Web 游戏隔离运行引擎、SDK 桥接与存档闭环
 
-> 状态：**🚧 施工中（2.1 已收官，2.2 待开工）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-24 已验收）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 本步骤打通纯 Web / Three.js 小游戏的核心运行时底座：通过 Tauri 自定义协议 `game-asset://` 彻底解决本地 ES Module、纹理与模型的 CORS 限制；在不修改用户磁盘源码的前提下，经内存流注入轻量 `GP_GAME_SDK v1` 垫片打通独立存档、高分榜、实时 FPS 监测、暂停/静音控制与 Canvas 截图；同时落地「游戏详情档案页 ↔ 右侧即玩 3D 舞台」、多游戏隐藏保活秒切（LRU 显存上限治理）、沉浸全屏及本地目录/单文件 `.html`/开发服 URL 导入。
 
@@ -40,7 +40,7 @@ docs:
 
 ## 结果
 
-施工中：分段 `2.1`（`game-asset` 本地安全资源协议、离线共享 Three.js 与 `GP_GAME_SDK v1` 桥接）已于 2026-12-24 收官合入 `step/2`，即将推进分段 `2.2`。
+已于 2026-12-24 完成 `2.1` 与 `2.2` 全段目标并合并收官：落地纯 Rust `game-asset` 本地安全资源协议、离线共享 Three.js 双模块与内存流 `GP_GAME_SDK v1` 桥接（严格隔离 `__TAURI_INTERNALS__` 且零磁盘写入）；交付安全 Markdown 游戏档案详情页、右侧 3D 游戏隔离舞台、多游戏暂停保活与 LRU 显存回收、沉浸全屏（`F11`）、PNG 截图回收站安全删除与三合一/拖拽导入闭环。全仓 `check:arch`、`tsc`、Vitest（8/8）、`vite build`、`cargo clippy` 零警告与 `cargo test --workspace`（16/16）全绿通过。
 
 ## 施工顺序
 
