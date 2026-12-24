@@ -12,8 +12,10 @@ import { IconCube, IconGamepad, IconPlus } from './components/Icons';
 import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
 import { ManageLibraryView } from './components/ManageLibraryView';
 import { MonitorStatsView } from './components/MonitorStatsView';
+import { PaletteModal } from './components/PaletteModal';
 import { ScreenshotGallery } from './components/ScreenshotGallery';
 import { SettingsPanel, type SettingsSection } from './components/SettingsPanel';
+import { ShortcutsModal } from './components/ShortcutsModal';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { defaultHostBridge } from './host/tauriHostBridge';
@@ -56,6 +58,8 @@ export const App: React.FC<AppProps> = ({
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('all');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importInitialTab, setImportInitialTab] = useState<ImportTab>('local');
   const [editingGame, setEditingGame] = useState<GameEntry | null>(null);
@@ -69,6 +73,11 @@ export const App: React.FC<AppProps> = ({
   const [screenshotVersion, setScreenshotVersion] = useState(0);
   const [activeInstances, setActiveInstances] = useState<Record<string, ActiveGameInstance>>({});
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'ok' | 'error' } | null>(null);
+
+  // 访问历史栈（Alt+← / Alt+→）
+  const [navHistory, setNavHistory] = useState<{ view: MainView; gameId: string | null }[]>([]);
+  const [navIndex, setNavIndex] = useState(-1);
+  const navSkipPushRef = useRef(false);
 
   const stageRef = useRef<GameStageHostHandle>(null);
 
@@ -200,8 +209,64 @@ export const App: React.FC<AppProps> = ({
     });
   }, [hostBridge]);
 
+  // 自动记录主视图与所选游戏的访问历史栈
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    if (navSkipPushRef.current) {
+      navSkipPushRef.current = false;
+      return;
+    }
+    const snap = { view: prefs.activeView, gameId: prefs.selectedGameId ?? null };
+    setNavHistory((prev) => {
+      const base = navIndex >= 0 ? prev.slice(0, navIndex + 1) : prev;
+      const last = base[base.length - 1];
+      if (last && last.view === snap.view && last.gameId === snap.gameId) {
+        return prev;
+      }
+      const next = [...base, snap].slice(-40);
+      setNavIndex(next.length - 1);
+      return next;
+    });
+  }, [prefsLoaded, prefs.activeView, prefs.selectedGameId, navIndex]);
+
+  const canGoBack = navIndex > 0;
+  const canGoForward = navIndex >= 0 && navIndex < navHistory.length - 1;
+
+  const handleGoBack = useCallback(() => {
+    if (navIndex <= 0) return;
+    const target = navHistory[navIndex - 1];
+    if (!target) return;
+    navSkipPushRef.current = true;
+    setNavIndex(navIndex - 1);
+    setStageGameId(null);
+    updatePrefs({ activeView: target.view, selectedGameId: target.gameId });
+  }, [navHistory, navIndex, updatePrefs]);
+
+  const handleGoForward = useCallback(() => {
+    if (navIndex < 0 || navIndex >= navHistory.length - 1) return;
+    const target = navHistory[navIndex + 1];
+    if (!target) return;
+    navSkipPushRef.current = true;
+    setNavIndex(navIndex + 1);
+    setStageGameId(null);
+    updatePrefs({ activeView: target.view, selectedGameId: target.gameId });
+  }, [navHistory, navIndex, updatePrefs]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleGoBack();
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleGoForward();
+          return;
+        }
+      }
+
       if (e.key === 'F11' && stageGameId && prefs.activeView === 'workbench') {
         e.preventDefault();
         toggleImmersive();
@@ -211,6 +276,16 @@ export const App: React.FC<AppProps> = ({
         if (immersive) {
           e.preventDefault();
           toggleImmersive();
+          return;
+        }
+        if (paletteOpen) {
+          e.preventDefault();
+          setPaletteOpen(false);
+          return;
+        }
+        if (shortcutsOpen) {
+          e.preventDefault();
+          setShortcutsOpen(false);
           return;
         }
         if (collectionModalState.open) {
@@ -238,6 +313,16 @@ export const App: React.FC<AppProps> = ({
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
 
+      if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (e.key === '/' || e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
       if (e.key === ',') {
         e.preventDefault();
         setSettingsOpen((v) => !v);
@@ -293,6 +378,8 @@ export const App: React.FC<AppProps> = ({
     };
   }, [
     settingsOpen,
+    paletteOpen,
+    shortcutsOpen,
     importOpen,
     collectionModalState.open,
     editingGame,
@@ -304,6 +391,8 @@ export const App: React.FC<AppProps> = ({
     hostBridge.canZoomUi,
     updatePrefs,
     toggleImmersive,
+    handleGoBack,
+    handleGoForward,
   ]);
 
   const selectedGame: GameEntry | null = useMemo(() => {
@@ -385,6 +474,10 @@ export const App: React.FC<AppProps> = ({
         settingsOpen={settingsOpen}
         showWindowControls={hostBridge.canControlWindow}
         windowMaximized={windowMaximized}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        onGoBack={handleGoBack}
+        onGoForward={handleGoForward}
         onToggleSidebar={() => updatePrefs({ sidebarCollapsed: !prefs.sidebarCollapsed })}
         onSelectView={handleSelectView}
         onRefresh={() => void bootstrap()}
@@ -392,6 +485,7 @@ export const App: React.FC<AppProps> = ({
           setImportInitialTab('local');
           setImportOpen(true);
         }}
+        onOpenPalette={() => setPaletteOpen(true)}
         onToggleSettings={() => {
           setSettingsSection('all');
           setSettingsOpen((v) => !v);
@@ -661,9 +755,53 @@ export const App: React.FC<AppProps> = ({
                 );
             }
           }}
+          onOpenShortcuts={() => {
+            setSettingsOpen(false);
+            setShortcutsOpen(true);
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}
+
+      {paletteOpen && (
+        <PaletteModal
+          games={registry.games}
+          collections={registry.collections}
+          activeInstances={activeInstances}
+          clickDirectPlay={prefs.clickDirectPlay}
+          onInspectGame={(g) => {
+            setStageGameId(null);
+            updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
+          }}
+          onPlayGame={handleLaunchGame}
+          onSelectView={handleSelectView}
+          onOpenManage={handleSelectManage}
+          onOpenImport={() => {
+            setImportInitialTab('local');
+            setImportOpen(true);
+          }}
+          onOpenTemplate={() => {
+            setImportInitialTab('template');
+            setImportOpen(true);
+          }}
+          onOpenCreateCollection={() =>
+            setCollectionModalState({ open: true, collection: null })
+          }
+          onOpenSettings={() => {
+            setSettingsSection('all');
+            setSettingsOpen(true);
+          }}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onSwitchTheme={(theme) => updatePrefs({ theme })}
+          onCloseBackgroundGames={() => {
+            stageRef.current?.closeBackgroundGames(stageGameId);
+            notify('已释放全部后台保活 WebGL 实例', 'ok');
+          }}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
+
+      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
 
       {importOpen && (
         <ImportGameModal
