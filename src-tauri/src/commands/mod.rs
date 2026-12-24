@@ -1,0 +1,290 @@
+//! Tauri v2 薄命令转发层：全部业务逻辑委托给 `game_platform::service::GamePlatformService`。
+
+use game_platform::model::{
+    AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
+    GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
+    GameSaveEnvelope,
+};
+use tauri::State;
+
+use crate::AppState;
+
+#[tauri::command]
+pub async fn game_bootstrap(state: State<'_, AppState>) -> Result<BootstrapPayload, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.bootstrap())
+        .await
+        .map_err(|e| format!("初始化任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_list_registry(state: State<'_, AppState>) -> Result<GameRegistryData, String> {
+    state.service.list_registry().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_detect_path(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<DetectedGameCandidate, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.detect_single_path(&path))
+        .await
+        .map_err(|e| format!("探测游戏任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_detect_url(
+    state: State<'_, AppState>,
+    url: String,
+    custom_name: Option<String>,
+) -> Result<DetectedGameCandidate, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.detect_url(&url, custom_name.as_deref()))
+        .await
+        .map_err(|e| format!("URL 探测异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_scan_parent_dir(
+    state: State<'_, AppState>,
+    parent_dir: String,
+) -> Result<Vec<DetectedGameCandidate>, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.scan_parent_dir(&parent_dir))
+        .await
+        .map_err(|e| format!("批量扫描目录异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_add_from_path(
+    state: State<'_, AppState>,
+    path: String,
+    custom_name: Option<String>,
+    category: Option<String>,
+) -> Result<AddGameResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.add_game_from_path(&path, custom_name, category))
+        .await
+        .map_err(|e| format!("导入本地游戏异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_add_from_url(
+    state: State<'_, AppState>,
+    url: String,
+    custom_name: Option<String>,
+    category: Option<String>,
+) -> Result<AddGameResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.add_game_from_url(&url, custom_name, category))
+        .await
+        .map_err(|e| format!("添加 Web 游戏异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_add_batch(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    category: Option<String>,
+) -> Result<BatchAddGamesResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.add_games_batch(paths, category))
+        .await
+        .map_err(|e| format!("批量导入游戏异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_update(
+    state: State<'_, AppState>,
+    entry: GameEntry,
+) -> Result<GameRegistryData, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.update_game(entry))
+        .await
+        .map_err(|e| format!("更新游戏信息异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_remove(state: State<'_, AppState>, game_id: String) -> Result<GameRegistryData, String> {
+    state.service.remove_game(&game_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_toggle_pin(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameRegistryData, String> {
+    state.service.toggle_pin(&game_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_toggle_favorite(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameRegistryData, String> {
+    state
+        .service
+        .toggle_favorite(&game_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_add_category(
+    state: State<'_, AppState>,
+    category_name: String,
+) -> Result<GameRegistryData, String> {
+    state
+        .service
+        .add_category(&category_name)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn collection_upsert(
+    state: State<'_, AppState>,
+    collection: GameCollection,
+) -> Result<GameRegistryData, String> {
+    state
+        .service
+        .upsert_collection(collection)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn collection_remove(
+    state: State<'_, AppState>,
+    collection_id: String,
+) -> Result<GameRegistryData, String> {
+    state
+        .service
+        .remove_collection(&collection_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_get_readme(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameReadmeDto, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.get_game_readme(&game_id))
+        .await
+        .map_err(|e| format!("读取 README 异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_read_readme_asset(
+    state: State<'_, AppState>,
+    game_id: String,
+    relative_src: String,
+) -> Result<GameReadmeAssetDto, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.read_game_readme_asset(&game_id, &relative_src))
+        .await
+        .map_err(|e| format!("读取 README 图片异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_get_preferences(state: State<'_, AppState>) -> Result<GamePreferences, String> {
+    state.service.get_preferences().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_save_preferences(
+    state: State<'_, AppState>,
+    prefs: GamePreferences,
+) -> Result<GamePreferences, String> {
+    state
+        .service
+        .save_preferences(prefs)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_get_save(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameSaveEnvelope, String> {
+    state
+        .service
+        .get_game_save(&game_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_save_state(
+    state: State<'_, AppState>,
+    game_id: String,
+    data: serde_json::Value,
+) -> Result<GameSaveEnvelope, String> {
+    state
+        .service
+        .save_game_state(&game_id, data)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_clear_state(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameSaveEnvelope, String> {
+    state
+        .service
+        .clear_game_state(&game_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_submit_score(
+    state: State<'_, AppState>,
+    game_id: String,
+    score: i64,
+    label: Option<String>,
+    meta: Option<serde_json::Value>,
+) -> Result<GameSaveEnvelope, String> {
+    state
+        .service
+        .submit_score(
+            &game_id,
+            score,
+            label.unwrap_or_default(),
+            meta.unwrap_or(serde_json::Value::Null),
+        )
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn game_record_play_session(
+    state: State<'_, AppState>,
+    game_id: String,
+    added_seconds: u64,
+    increment_count: bool,
+) -> Result<GameRegistryData, String> {
+    state
+        .service
+        .record_play_session(&game_id, added_seconds, increment_count)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_open_in_explorer(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.open_in_explorer(&path))
+        .await
+        .map_err(|e| format!("打开目录任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
