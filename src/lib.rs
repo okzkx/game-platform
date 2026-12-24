@@ -4,4 +4,5 @@ pub mod cli;
 pub mod detector;
 pub mod logging;
 pub mod model;
+pub mod service;
 pub mod storage;
