@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "game-platform",
+  "version": "0.1.0",
+  "identifier": "com.okzkx.game-platform",
+  "mainBinaryName": "game-platform",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1428",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "game-platform · 游戏创意中心",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 880,
+        "minHeight": 560,
+        "visible": false,
+        "resizable": true,
+        "decorations": false,
+        "shadow": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: asset: http://asset.localhost https://asset.localhost http://game-asset.localhost https://game-asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'self' data: blob: http://game-asset.localhost https://game-asset.localhost game-asset: http://127.0.0.1:* http://localhost:* https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ]
+  }
+}
