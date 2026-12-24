@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { GameSidebar } from './components/GameSidebar';
 import { IconCube, IconGamepad, IconPlus } from './components/Icons';
+import { SettingsPanel, type SettingsSection } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
 import { defaultHostBridge } from './host/tauriHostBridge';
@@ -8,6 +9,8 @@ import type { HostBridge } from './host/types';
 import { defaultTransport, type GamePlatformTransport } from './transport';
 import {
   DEFAULT_PREFERENCES,
+  DEFAULT_UI_ZOOM,
+  UI_ZOOM_STEP,
   clampUiZoom,
   formatPlayDuration,
   formatScore,
@@ -36,9 +39,12 @@ export const App: React.FC<AppProps> = ({
   });
   const [prefs, setPrefs] = useState<GamePreferences>(DEFAULT_PREFERENCES);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [version, setVersion] = useState('0.1.0');
   const [dataDir, setDataDir] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('all');
   const [activeInstances] = useState<Record<string, ActiveGameInstance>>({});
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'ok' | 'error' } | null>(null);
 
@@ -58,8 +64,16 @@ export const App: React.FC<AppProps> = ({
       const payload = await transport.bootstrap();
       setRegistry(payload.registry);
       setDataDir(payload.dataDir);
+      setVersion(payload.version);
       setPrefs(payload.preferences);
       setPrefsLoaded(true);
+      if (payload.openSettingsOnBoot) {
+        setSettingsSection('all');
+        setSettingsOpen(true);
+      }
+      if (payload.recoveredFromBackup) {
+        notify('检测到清册损坏，已自动从 .bak 备份自愈恢复', 'info');
+      }
     } catch (e) {
       notify(`加载平台数据失败：${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
@@ -102,6 +116,73 @@ export const App: React.FC<AppProps> = ({
     [transport],
   );
 
+  // 全局基础快捷键（Ctrl+, 设置 / Ctrl+B 侧栏 / Ctrl+1-3 视图 / Ctrl+=-0 与 Ctrl+滚轮缩放 / Esc 关闭弹窗）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && settingsOpen) {
+        e.preventDefault();
+        setSettingsOpen(false);
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+
+      if (e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen((v) => !v);
+        return;
+      }
+      if (e.key.toLowerCase() === 'b' && !e.shiftKey) {
+        e.preventDefault();
+        updatePrefs({ sidebarCollapsed: !prefs.sidebarCollapsed });
+        return;
+      }
+      if (e.key === '1') {
+        e.preventDefault();
+        updatePrefs({ activeView: 'workbench' });
+        return;
+      }
+      if (e.key === '2') {
+        e.preventDefault();
+        updatePrefs({ activeView: 'hall' });
+        return;
+      }
+      if (e.key === '3') {
+        e.preventDefault();
+        updatePrefs({ activeView: 'monitor' });
+        return;
+      }
+
+      if (hostBridge.canZoomUi) {
+        if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') {
+          e.preventDefault();
+          updatePrefs({ uiZoom: clampUiZoom(prefs.uiZoom + UI_ZOOM_STEP) });
+        } else if (e.key === '-' || e.code === 'NumpadSubtract') {
+          e.preventDefault();
+          updatePrefs({ uiZoom: clampUiZoom(prefs.uiZoom - UI_ZOOM_STEP) });
+        } else if (e.key === '0' || e.code === 'Numpad0') {
+          e.preventDefault();
+          updatePrefs({ uiZoom: DEFAULT_UI_ZOOM });
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !hostBridge.canZoomUi) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? UI_ZOOM_STEP : -UI_ZOOM_STEP;
+      updatePrefs({ uiZoom: clampUiZoom(prefs.uiZoom + delta) });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, [settingsOpen, prefs.sidebarCollapsed, prefs.uiZoom, hostBridge.canZoomUi, updatePrefs]);
+
   const selectedGame: GameEntry | null = useMemo(() => {
     if (prefs.activeView === 'manage') return null;
     return registry.games.find((g) => g.id === prefs.selectedGameId) ?? null;
@@ -140,6 +221,11 @@ export const App: React.FC<AppProps> = ({
     setRegistry(next);
   };
 
+  const openSettings = (sec: SettingsSection = 'all') => {
+    setSettingsSection(sec);
+    setSettingsOpen(true);
+  };
+
   return (
     <div className="gp-root" data-theme={prefs.theme}>
       <TopBar
@@ -147,12 +233,17 @@ export const App: React.FC<AppProps> = ({
         activeGame={selectedGame}
         activeView={prefs.activeView}
         refreshing={refreshing}
+        settingsOpen={settingsOpen}
         showWindowControls={hostBridge.canControlWindow}
         windowMaximized={windowMaximized}
         onToggleSidebar={() => updatePrefs({ sidebarCollapsed: !prefs.sidebarCollapsed })}
         onSelectView={handleSelectView}
         onRefresh={() => void bootstrap()}
         onOpenAddModal={() => notify('导入游戏弹窗将在步骤 2.2 接通', 'info')}
+        onToggleSettings={() => {
+          setSettingsSection('all');
+          setSettingsOpen((v) => !v);
+        }}
         onMinimizeWindow={() => void hostBridge.minimizeWindow()}
         onToggleMaximizeWindow={() => void hostBridge.toggleMaximizeWindow()}
         onCloseWindow={() => void hostBridge.closeWindow()}
@@ -267,7 +358,29 @@ export const App: React.FC<AppProps> = ({
         theme={prefs.theme}
         uiZoom={prefs.uiZoom}
         dataDir={dataDir}
+        onOpenAppearanceSettings={() => openSettings('appearance')}
       />
+
+      {settingsOpen && (
+        <SettingsPanel
+          prefs={prefs}
+          dataDir={dataDir}
+          version={version}
+          canZoomUi={hostBridge.canZoomUi}
+          initialSection={settingsSection}
+          onUpdatePrefs={updatePrefs}
+          onOpenDataDir={() => {
+            if (dataDir) {
+              void transport
+                .openInExplorer(dataDir)
+                .catch((e) =>
+                  notify(`打开私有目录失败：${e instanceof Error ? e.message : String(e)}`, 'error'),
+                );
+            }
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
 
       {toast && (
         <div className={`gp-toast is-${toast.tone}`} role="status">
