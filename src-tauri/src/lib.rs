@@ -110,6 +110,10 @@ pub fn run(opts: CliOptions) {
             commands::game_submit_score,
             commands::game_record_play_session,
             commands::game_open_in_explorer,
+            commands::game_save_screenshot,
+            commands::game_list_screenshots,
+            commands::game_read_screenshot,
+            commands::game_delete_screenshot,
         ])
         .run(tauri::generate_context!())
         .expect("运行 game-platform Tauri 应用失败");
