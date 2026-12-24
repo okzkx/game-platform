@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CollectionModal } from './components/CollectionModal';
 import { EditGameModal } from './components/EditGameModal';
 import { GameDetailView } from './components/GameDetailView';
 import { GameSidebar } from './components/GameSidebar';
@@ -6,8 +7,9 @@ import {
   GameStageHostView,
   type GameStageHostHandle,
 } from './components/GameStageHostView';
+import { HallView } from './components/HallView';
 import { IconCube, IconGamepad, IconPlus } from './components/Icons';
-import { ImportGameModal } from './components/ImportGameModal';
+import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
 import { SettingsPanel, type SettingsSection } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -21,6 +23,7 @@ import {
   clampUiZoom,
   formatPlayDuration,
   type ActiveGameInstance,
+  type GameCollection,
   type GameEntry,
   type GamePreferences,
   type GameRegistryData,
@@ -51,7 +54,12 @@ export const App: React.FC<AppProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('all');
   const [importOpen, setImportOpen] = useState(false);
+  const [importInitialTab, setImportInitialTab] = useState<ImportTab>('local');
   const [editingGame, setEditingGame] = useState<GameEntry | null>(null);
+  const [collectionModalState, setCollectionModalState] = useState<{
+    open: boolean;
+    collection: GameCollection | null;
+  }>({ open: false, collection: null });
   const [stageGameId, setStageGameId] = useState<string | null>(null);
   const [immersive, setImmersive] = useState(false);
   const [saveVersion, setSaveVersion] = useState(0);
@@ -201,6 +209,11 @@ export const App: React.FC<AppProps> = ({
           toggleImmersive();
           return;
         }
+        if (collectionModalState.open) {
+          e.preventDefault();
+          setCollectionModalState({ open: false, collection: null });
+          return;
+        }
         if (importOpen) {
           e.preventDefault();
           setImportOpen(false);
@@ -277,6 +290,7 @@ export const App: React.FC<AppProps> = ({
   }, [
     settingsOpen,
     importOpen,
+    collectionModalState.open,
     editingGame,
     immersive,
     stageGameId,
@@ -370,7 +384,10 @@ export const App: React.FC<AppProps> = ({
         onToggleSidebar={() => updatePrefs({ sidebarCollapsed: !prefs.sidebarCollapsed })}
         onSelectView={handleSelectView}
         onRefresh={() => void bootstrap()}
-        onOpenAddModal={() => setImportOpen(true)}
+        onOpenAddModal={() => {
+          setImportInitialTab('local');
+          setImportOpen(true);
+        }}
         onToggleSettings={() => {
           setSettingsSection('all');
           setSettingsOpen((v) => !v);
@@ -403,7 +420,10 @@ export const App: React.FC<AppProps> = ({
             onQuickCloseInstance={handleCloseInstance}
             onTogglePin={(id) => void transport.togglePin(id).then(setRegistry)}
             onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
-            onOpenAddModal={() => setImportOpen(true)}
+            onOpenAddModal={() => {
+              setImportInitialTab('local');
+              setImportOpen(true);
+            }}
           />
         )}
 
@@ -453,7 +473,30 @@ export const App: React.FC<AppProps> = ({
             />
           )}
 
-          {!stageVisible && (prefs.activeView !== 'workbench' || !selectedGame) && (
+          {!stageVisible && prefs.activeView === 'hall' && (
+            <HallView
+              games={registry.games}
+              categories={registry.categories}
+              collections={registry.collections}
+              activeInstances={activeInstances}
+              onPlayGame={handleLaunchGame}
+              onInspectGame={(g) => {
+                setStageGameId(null);
+                updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
+              }}
+              onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
+              onOpenImport={() => {
+                setImportInitialTab('local');
+                setImportOpen(true);
+              }}
+              onCreateCollection={() => setCollectionModalState({ open: true, collection: null })}
+              onEditCollection={(col) => setCollectionModalState({ open: true, collection: col })}
+            />
+          )}
+
+          {!stageVisible &&
+            prefs.activeView !== 'hall' &&
+            (prefs.activeView !== 'workbench' || !selectedGame) && (
             <div className="gp-pane-scroll gp-scroll-col">
               <section className="gp-hero-card">
                 <div className="gp-hero-top">
@@ -466,13 +509,11 @@ export const App: React.FC<AppProps> = ({
                       <span className="gp-pill">游戏创意中心</span>
                     </div>
                     <h1 className="gp-hero-title">
-                      {prefs.activeView === 'hall'
-                        ? '游戏大厅 · 发现与收藏'
-                        : prefs.activeView === 'monitor'
-                          ? '运行与战绩 · 实时控制塔'
-                          : prefs.activeView === 'manage'
-                            ? '游戏库管理中心'
-                            : 'game-platform · 游戏创意中心'}
+                      {prefs.activeView === 'monitor'
+                        ? '运行与战绩 · 实时控制塔'
+                        : prefs.activeView === 'manage'
+                          ? '游戏库管理中心'
+                          : 'game-platform · 游戏创意中心'}
                     </h1>
                     <p className="gp-hero-sub">
                       基于 Tauri v2 + 纯 Rust 核心打造的纯 Web（Three.js）小游戏桌面聚合平台。支持离线 3D 小游戏即开即玩、本地目录/单文件 HTML 与开发服 URL 聚合、独立存档排行及多实例保活秒切。
@@ -513,11 +554,9 @@ export const App: React.FC<AppProps> = ({
                         <span>
                           {prefs.activeView === 'workbench'
                             ? '游玩工作台'
-                            : prefs.activeView === 'hall'
-                              ? '游戏大厅'
-                              : prefs.activeView === 'monitor'
-                                ? '运行与战绩'
-                                : '游戏库管理'}
+                            : prefs.activeView === 'monitor'
+                              ? '运行与战绩'
+                              : '游戏库管理'}
                         </span>
                       </span>
                     </strong>
@@ -569,6 +608,7 @@ export const App: React.FC<AppProps> = ({
           categories={registry.categories}
           transport={transport}
           hostBridge={hostBridge}
+          initialTab={importInitialTab}
           onImported={(nextReg, focusId) => {
             setRegistry(nextReg);
             if (focusId) {
@@ -578,6 +618,24 @@ export const App: React.FC<AppProps> = ({
           }}
           onNotify={notify}
           onClose={() => setImportOpen(false)}
+        />
+      )}
+
+      {collectionModalState.open && (
+        <CollectionModal
+          collection={collectionModalState.collection}
+          games={registry.games}
+          onSave={async (col) => {
+            const next = await transport.upsertCollection(col);
+            setRegistry(next);
+            notify(`已保存游戏合集「${col.name}」`, 'ok');
+          }}
+          onDelete={async (colId) => {
+            const next = await transport.removeCollection(colId);
+            setRegistry(next);
+            notify('已删除该游戏合集', 'info');
+          }}
+          onClose={() => setCollectionModalState({ open: false, collection: null })}
         />
       )}
 
