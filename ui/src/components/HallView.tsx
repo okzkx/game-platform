@@ -401,7 +401,6 @@ export const HallView: React.FC<HallViewProps> = ({
                     )}
 
                     <div className="gp-hall-cover-top">
-                      <span className="gp-hall-badge">{sourceKindLabel(game.sourceKind)}</span>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         {inst && (
                           <span
@@ -427,6 +426,10 @@ export const HallView: React.FC<HallViewProps> = ({
                       </div>
                     </div>
 
+                    <span className="gp-hall-badge gp-hall-badge-bl">
+                      {sourceKindLabel(game.sourceKind)}
+                    </span>
+
                     <div className="gp-hall-cover-play">
                       <span className="gp-btn gp-btn-sm gp-btn-primary">
                         <IconPlay size={11} />
@@ -448,15 +451,23 @@ export const HallView: React.FC<HallViewProps> = ({
 
                     <div className="gp-hall-card-tags">
                       {game.engineTags.slice(0, 2).map((tag) => (
-                        <span key={tag} className="gp-pill is-accent">
+                        <span key={`eng-${tag}`} className="gp-pill is-accent">
                           {tag}
                         </span>
                       ))}
-                      {game.tags.slice(0, 2).map((tag) => (
-                        <span key={tag} className="gp-pill">
-                          {tag}
-                        </span>
-                      ))}
+                      {game.tags
+                        .filter(
+                          (tag) =>
+                            !game.engineTags.some(
+                              (et) => et.toLowerCase() === tag.toLowerCase(),
+                            ),
+                        )
+                        .slice(0, 2)
+                        .map((tag) => (
+                          <span key={`tag-${tag}`} className="gp-pill">
+                            {tag}
+                          </span>
+                        ))}
                     </div>
 
                     <div className="gp-hall-card-foot">

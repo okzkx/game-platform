@@ -127,7 +127,11 @@ scene.add(new THREE.HemisphereLight(0xfffdf2, 0x8c7350, 0.95));
 const dir = new THREE.DirectionalLight(0xfff6dc, 1.3);
 dir.position.set(7, 16, 8);
 dir.castShadow = true;
-dir.shadowMap.enabled = true;
+dir.shadow.mapSize.set(1024, 1024);
+dir.shadow.camera.left = -9;
+dir.shadow.camera.right = 9;
+dir.shadow.camera.top = 9;
+dir.shadow.camera.bottom = -9;
 scene.add(dir);
 
 function applyTheme(t) {

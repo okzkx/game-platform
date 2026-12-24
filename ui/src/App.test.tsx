@@ -156,5 +156,26 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '实验原型' })).toBeInTheDocument();
     });
+
+    // 4. 验证 Ctrl+K 全局秒搜、Ctrl+/ 快捷键速查与 Alt+← 历史后退
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const palette = screen.getByRole('dialog', { name: '全局秒搜与快捷命令' });
+    expect(palette).toBeInTheDocument();
+    const searchInput = within(palette).getByPlaceholderText(/搜索游戏名称/);
+    fireEvent.change(searchInput, { target: { value: '深色' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('dark');
+    });
+
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+    expect(screen.getByRole('dialog', { name: '快捷键速查表' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // 从「游戏库管理」按 Alt+← 返回到上一个视图「运行与战绩」
+    fireEvent.keyDown(window, { key: 'ArrowLeft', altKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /活跃实例监控/ })).toBeInTheDocument();
+    });
   });
 });
