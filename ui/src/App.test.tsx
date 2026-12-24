@@ -27,39 +27,71 @@ function createMockHost(): HostBridge & { setUiZoom: ReturnType<typeof vi.fn> } 
   };
 }
 
-describe('App M1 shell', () => {
+describe('App workbench, settings, import and 3D stage flow', () => {
   it('renders 游戏创意中心 subtitle, switches themes and zoom via SettingsPanel', async () => {
     const transport = new MockGameTransport();
     const host = createMockHost();
 
     render(<App transport={transport} hostBridge={host} />);
 
-    // 先等待初始 bootstrap 完成再操作控件（防异步偏好回写竞态）
     await waitFor(() => {
       expect(host.setUiZoom).toHaveBeenCalledWith(1);
     });
 
     expect(screen.getAllByText('游戏创意中心').length).toBeGreaterThan(0);
 
-    // 打开设置面板
     fireEvent.click(screen.getByRole('button', { name: '设置面板' }));
     expect(screen.getByRole('dialog', { name: '设置面板' })).toBeInTheDocument();
 
-    // 切换深色主题
     fireEvent.click(screen.getByRole('radio', { name: /深色模式/ }));
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('dark');
     });
 
-    // 调整缩放至 130%
     fireEvent.click(screen.getByRole('radio', { name: '130%' }));
     await waitFor(() => {
       expect(host.setUiZoom).toHaveBeenCalledWith(1.3);
     });
 
-    // 关闭设置面板并点击左侧顶置「游戏库管理」
     fireEvent.click(screen.getByRole('button', { name: '关闭设置面板' }));
     fireEvent.click(screen.getByRole('button', { name: /游戏库管理/ }));
     expect(screen.getByRole('heading', { name: '游戏库管理中心' })).toBeInTheDocument();
+  });
+
+  it('imports a local Three.js game, opens detail page, launches stage and returns with keepalive', async () => {
+    const transport = new MockGameTransport();
+    const host = createMockHost();
+
+    render(<App transport={transport} hostBridge={host} />);
+
+    await waitFor(() => {
+      expect(host.setUiZoom).toHaveBeenCalledWith(1);
+    });
+
+    // 打开导入游戏弹窗并输入本地路径
+    fireEvent.click(screen.getByRole('button', { name: '导入游戏' }));
+    const dialog = screen.getByRole('dialog', { name: '导入纯 Web 小游戏' });
+    expect(dialog).toBeInTheDocument();
+
+    const pathInput = screen.getByLabelText(/游戏目录或单文件/);
+    fireEvent.change(pathInput, { target: { value: 'F:\\demo\\neon-cube' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
+
+    // 自动切到游戏详情档案页
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'neon-cube' })).toBeInTheDocument();
+    });
+
+    // 点击「立即开玩」进入 3D 舞台并展示控制条
+    fireEvent.click(screen.getByRole('button', { name: /立即开玩/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /返回档案/ })).toBeInTheDocument();
+    });
+
+    // 返回档案页后，实例仍在后台保活暂停
+    fireEvent.click(screen.getByRole('button', { name: /返回档案/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /返回 3D 游戏舞台/ })).toBeInTheDocument();
+    });
   });
 });
