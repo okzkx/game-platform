@@ -4,8 +4,8 @@ kind: step
 id: 3
 title: 内置精选ThreeJS三维小游戏矩阵与模板脚手架
 milestone: M3
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 打造 4 款不同玩法、100% 纯 Web Three.js 离线即玩且深度接入 SDK 的精致 3D 小游戏（霓虹轨道冲刺、浮空积木塔、星际棱镜弹球、重力迷宫滚球），配编译期离线打包与一键新建 Three.js 游戏模板向导
 updated_at: "2026-12-24"
 docs:
