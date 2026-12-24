@@ -12,6 +12,7 @@ import {
   type GameReadmeDto,
   type GameRegistryData,
   type GameSaveEnvelope,
+  type ScreenshotEntry,
 } from './types';
 
 function isTauriRuntime(): boolean {
@@ -67,6 +68,11 @@ export interface GamePlatformTransport {
     incrementCount: boolean,
   ): Promise<GameRegistryData>;
   openInExplorer(path: string): Promise<void>;
+  saveScreenshot(gameId: string, dataUrl: string): Promise<ScreenshotEntry>;
+  listScreenshots(): Promise<ScreenshotEntry[]>;
+  readScreenshotDataUrl(fileName: string): Promise<string>;
+  deleteScreenshot(screenshotId: string): Promise<ScreenshotEntry[]>;
+  getGameStageUrl(game: GameEntry, nonce: number): string;
 }
 
 class TauriGameTransport implements GamePlatformTransport {
@@ -209,6 +215,30 @@ class TauriGameTransport implements GamePlatformTransport {
   openInExplorer(path: string): Promise<void> {
     return invoke<void>('game_open_in_explorer', { path });
   }
+
+  saveScreenshot(gameId: string, dataUrl: string): Promise<ScreenshotEntry> {
+    return invoke<ScreenshotEntry>('game_save_screenshot', { gameId, dataUrl });
+  }
+
+  listScreenshots(): Promise<ScreenshotEntry[]> {
+    return invoke<ScreenshotEntry[]>('game_list_screenshots');
+  }
+
+  readScreenshotDataUrl(fileName: string): Promise<string> {
+    return invoke<string>('game_read_screenshot', { fileName });
+  }
+
+  deleteScreenshot(screenshotId: string): Promise<ScreenshotEntry[]> {
+    return invoke<ScreenshotEntry[]>('game_delete_screenshot', { screenshotId });
+  }
+
+  getGameStageUrl(game: GameEntry, nonce: number): string {
+    if (game.sourceKind === 'web_url') {
+      return game.entryFile;
+    }
+    const entry = (game.entryFile || 'index.html').replace(/^\/+/, '');
+    return `http://game-asset.localhost/game/${encodeURIComponent(game.id)}/${entry}?v=${nonce}`;
+  }
 }
 
 /** 浏览器/单测环境内存回退传输实现 */
@@ -221,6 +251,8 @@ export class MockGameTransport implements GamePlatformTransport {
   };
   private prefs: GamePreferences = { ...DEFAULT_PREFERENCES };
   private saves = new Map<string, GameSaveEnvelope>();
+  private screenshots: ScreenshotEntry[] = [];
+  private screenshotData = new Map<string, string>();
 
   async bootstrap(): Promise<BootstrapPayload> {
     return {
@@ -510,6 +542,42 @@ export class MockGameTransport implements GamePlatformTransport {
 
   async openInExplorer(): Promise<void> {
     // 浏览器预览空实现
+  }
+
+  async saveScreenshot(gameId: string, dataUrl: string): Promise<ScreenshotEntry> {
+    const game = this.registry.games.find((g) => g.id === gameId);
+    const id = `shot_${Date.now()}`;
+    const fileName = `${id}.png`;
+    const entry: ScreenshotEntry = {
+      id,
+      gameId,
+      gameName: game?.name ?? gameId,
+      fileName,
+      filePath: `%LOCALAPPDATA%\\game-platform\\screenshots\\${fileName}`,
+      createdAt: Math.floor(Date.now() / 1000),
+      sizeBytes: dataUrl.length,
+    };
+    this.screenshots.unshift(entry);
+    this.screenshotData.set(fileName, dataUrl);
+    return entry;
+  }
+
+  async listScreenshots(): Promise<ScreenshotEntry[]> {
+    return [...this.screenshots];
+  }
+
+  async readScreenshotDataUrl(fileName: string): Promise<string> {
+    return this.screenshotData.get(fileName) ?? '';
+  }
+
+  async deleteScreenshot(screenshotId: string): Promise<ScreenshotEntry[]> {
+    this.screenshots = this.screenshots.filter((s) => s.id !== screenshotId);
+    return [...this.screenshots];
+  }
+
+  getGameStageUrl(game: GameEntry, nonce: number): string {
+    if (game.sourceKind === 'web_url') return game.entryFile;
+    return `about:blank#${encodeURIComponent(game.id)}-${nonce}`;
   }
 }
 

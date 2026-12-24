@@ -4,15 +4,15 @@ kind: segment
 id: "2.1"
 step: 2
 title: 本地安全资源协议离线ThreeJS底座与SDK桥接
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 实现纯 Rust game-asset 安全资源协议、离线共享 Three.js 模块与纯内存 GP_GAME_SDK v1 垫片，打通游戏存档、高分榜、游玩时长与 Canvas 截图持久化服务
 plan_doc: ../施工计划：纯Web游戏隔离协议与ThreeJS舞台底座.md
 ---
 
 # 2.1 本地安全资源协议、离线 Three.js 底座与 SDK 桥接
 
-> 状态：**⬜ 待开工（2026-12-24 已立案）** ｜ 上级：[步骤 2：纯 Web 游戏隔离运行引擎、SDK 桥接与存档闭环](../README.md)
+> 状态：**✅ 收官（2026-12-24 已验收）** ｜ 上级：[步骤 2：纯 Web 游戏隔离运行引擎、SDK 桥接与存档闭环](../README.md)
 
 ## 计划
 
@@ -33,15 +33,15 @@ plan_doc: ../施工计划：纯Web游戏隔离协议与ThreeJS舞台底座.md
 
 ## 结果
 
-尚未开工（2026-12-24 已立案）。
+已于 2026-12-24 完成全部 3 个小步骤并通过整段回归：落地根 `build.rs` 编译期打包离线共享 Three.js（`three.module.min.js` + `three.core.min.js`）与 `shared/gp-sdk.js`；纯 Rust 层实现 `game-asset` 安全本地资源路由（3D/Web MIME 表、`../` 403 越界拦截与内存流 `__TAURI_INTERNALS__` 隔离 + SDK 幂等注入）；实现前端 `GP_GAME_SDK v1` 双向桥接器与 PNG 游戏截图原子落盘/系统回收站删除。`check:arch`、`tsc`、Vitest（6/6）、`cargo clippy` 零警告与 `cargo test --workspace`（16/16）全绿。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 | 记录 |
 |---|---|---|---|
-| 2.1.1 | 实现纯 Rust `asset_server`（安全路径映射、3D/Web MIME 表、离线 `three.module.min.js` 同步与内存 HTML 垫片注入）及 Tauri `game-asset` 协议注册 | 尚未开工 | - |
-| 2.1.2 | 实现纯 Web `gp-sdk.js`（`window.GamePlatform` API、被动 FPS 采样、静音与 Canvas 截图兜底）与前端 `gameBridge.ts` 协议桥接及单测 | 尚未开工 | - |
-| 2.1.3 | 实现纯 Rust 游戏存档、排行榜、游玩时长统计与 PNG 截图落盘/回收站删除服务及 Tauri 薄命令，补齐单元测试 | 尚未开工 | - |
+| 2.1.1 | 实现纯 Rust `asset_server`（安全路径映射、3D/Web MIME 表、离线 `three.module.min.js` 同步与内存 HTML 垫片注入）及 Tauri `game-asset` 协议注册 | 已完成：`build.rs` 双源离线打包与 `game-asset` 协议全落地，越界 403 与离线 Three.js 读取实测通过 | `044c61d` |
+| 2.1.2 | 实现纯 Web `gp-sdk.js`（`window.GamePlatform` API、被动 FPS 采样、静音与 Canvas 截图兜底）与前端 `gameBridge.ts` 协议桥接及单测 | 已完成：前端 `GP_GAME_SDK v1` 信封校验与存档/得分双向桥接单测全绿 | `1ed2458` |
+| 2.1.3 | 实现纯 Rust 游戏存档、排行榜、游玩时长统计与 PNG 截图落盘/回收站删除服务及 Tauri 薄命令，补齐单元测试 | 已完成：PNG 校验落盘、索引与 `trash` 回收站安全删除及舞台 URL 路由全落地 | `a57a608` |
 
 ## 详细材料
 
