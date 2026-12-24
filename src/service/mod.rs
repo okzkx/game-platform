@@ -15,6 +15,9 @@ use crate::model::{
     GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
     GameSaveEnvelope, GameSourceKind, ScreenshotEntry,
 };
+use crate::runtime::{
+    read_builtin_readme, read_builtin_readme_asset, sync_builtin_games_into_registry,
+};
 use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
 };
@@ -41,10 +44,13 @@ impl GamePlatformService {
     pub fn new(opts: &CliOptions) -> Result<Self> {
         let data_dir = resolve_app_data_dir(opts.state_dir.as_deref())?;
         let store = RegistryStore::new(data_dir);
-        let reg_outcome = store.load_registry()?;
+        let mut reg_outcome = store.load_registry()?;
         let prefs = store.load_preferences()?;
         if reg_outcome.recovered_from_backup {
             logging::warn("service", "检测到 registry.json 损坏，已从 .bak 自动自愈恢复");
+        }
+        if sync_builtin_games_into_registry(&mut reg_outcome.data) {
+            let _ = store.save_registry(&reg_outcome.data);
         }
         Ok(Self {
             inner: Arc::new(ServiceInner {
@@ -292,10 +298,13 @@ impl GamePlatformService {
 
     pub fn get_game_readme(&self, game_id: &str) -> Result<GameReadmeDto> {
         let game = self.get_game(game_id)?;
-        if matches!(game.source_kind, GameSourceKind::LocalDir | GameSourceKind::LocalHtml) {
-            return Ok(read_game_readme(Path::new(&game.root_path)));
+        match game.source_kind {
+            GameSourceKind::Builtin => Ok(read_builtin_readme(&game.root_path)),
+            GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
+                Ok(read_game_readme(Path::new(&game.root_path)))
+            }
+            GameSourceKind::WebUrl => Ok(GameReadmeDto::default()),
         }
-        Ok(GameReadmeDto::default())
     }
 
     pub fn read_game_readme_asset(
@@ -304,10 +313,13 @@ impl GamePlatformService {
         relative_src: &str,
     ) -> Result<GameReadmeAssetDto> {
         let game = self.get_game(game_id)?;
-        if matches!(game.source_kind, GameSourceKind::LocalDir | GameSourceKind::LocalHtml) {
-            return read_game_image_asset(Path::new(&game.root_path), relative_src);
+        match game.source_kind {
+            GameSourceKind::Builtin => Ok(read_builtin_readme_asset(&game.root_path, relative_src)),
+            GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
+                read_game_image_asset(Path::new(&game.root_path), relative_src)
+            }
+            GameSourceKind::WebUrl => Ok(GameReadmeAssetDto::default()),
         }
-        Ok(GameReadmeAssetDto::default())
     }
 
     pub fn get_preferences(&self) -> Result<GamePreferences> {
