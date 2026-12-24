@@ -16,7 +16,8 @@ use crate::model::{
     GameSaveEnvelope, GameSourceKind, ScreenshotEntry,
 };
 use crate::runtime::{
-    read_builtin_readme, read_builtin_readme_asset, sync_builtin_games_into_registry,
+    read_builtin_readme, read_builtin_readme_asset, scaffold_threejs_game_template,
+    sync_builtin_games_into_registry,
 };
 use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
@@ -450,6 +451,21 @@ impl GamePlatformService {
 
     pub fn delete_screenshot(&self, screenshot_id: &str) -> Result<Vec<ScreenshotEntry>> {
         delete_screenshot_to_trash(&self.inner.store.screenshots_dir(), screenshot_id)
+    }
+
+    /// 在指定父目录一键生成纯 Web Three.js 起点工程并自动导入清册。
+    pub fn create_game_template(
+        &self,
+        parent_dir: &str,
+        game_name: &str,
+        slug: Option<String>,
+    ) -> Result<AddGameResult> {
+        let created = scaffold_threejs_game_template(
+            Path::new(parent_dir.trim()),
+            game_name,
+            slug.as_deref(),
+        )?;
+        self.add_game_from_path(&created.to_string_lossy(), None, None)
     }
 
     fn add_candidate(

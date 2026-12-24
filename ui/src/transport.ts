@@ -72,6 +72,11 @@ export interface GamePlatformTransport {
   listScreenshots(): Promise<ScreenshotEntry[]>;
   readScreenshotDataUrl(fileName: string): Promise<string>;
   deleteScreenshot(screenshotId: string): Promise<ScreenshotEntry[]>;
+  createGameTemplate(
+    parentDir: string,
+    gameName: string,
+    slug?: string | null,
+  ): Promise<AddGameResult>;
   getGameStageUrl(game: GameEntry, nonce: number): string;
 }
 
@@ -230,6 +235,18 @@ class TauriGameTransport implements GamePlatformTransport {
 
   deleteScreenshot(screenshotId: string): Promise<ScreenshotEntry[]> {
     return invoke<ScreenshotEntry[]>('game_delete_screenshot', { screenshotId });
+  }
+
+  createGameTemplate(
+    parentDir: string,
+    gameName: string,
+    slug?: string | null,
+  ): Promise<AddGameResult> {
+    return invoke<AddGameResult>('game_create_template', {
+      parentDir,
+      gameName,
+      slug: slug ?? null,
+    });
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {
@@ -573,6 +590,15 @@ export class MockGameTransport implements GamePlatformTransport {
   async deleteScreenshot(screenshotId: string): Promise<ScreenshotEntry[]> {
     this.screenshots = this.screenshots.filter((s) => s.id !== screenshotId);
     return [...this.screenshots];
+  }
+
+  async createGameTemplate(
+    parentDir: string,
+    gameName: string,
+    slug?: string | null,
+  ): Promise<AddGameResult> {
+    const folder = slug?.trim() || 'starter-game';
+    return this.addGameFromPath(`${parentDir}\\${folder}`, gameName, '自研本地');
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {
