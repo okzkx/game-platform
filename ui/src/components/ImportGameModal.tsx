@@ -8,12 +8,13 @@ import {
 } from '../types';
 import { IconFolder, IconPlus, IconSearch, IconX } from './Icons';
 
-type ImportTab = 'local' | 'batch' | 'url' | 'template';
+export type ImportTab = 'local' | 'batch' | 'url' | 'template';
 
 interface ImportGameModalProps {
   categories: string[];
   transport: GamePlatformTransport;
   hostBridge: HostBridge;
+  initialTab?: ImportTab;
   onImported: (registry: GameRegistryData, focusGameId?: string) => void;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
   onClose: () => void;
@@ -23,11 +24,12 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
   categories,
   transport,
   hostBridge,
+  initialTab = 'local',
   onImported,
   onNotify,
   onClose,
 }) => {
-  const [tab, setTab] = useState<ImportTab>('local');
+  const [tab, setTab] = useState<ImportTab>(initialTab);
   const [pathInput, setPathInput] = useState('');
   const [customName, setCustomName] = useState('');
   const [category, setCategory] = useState(categories[0] || '自研本地');

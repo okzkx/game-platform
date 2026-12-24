@@ -18,4 +18,5 @@ export interface HostBridge {
   subscribeWindowMaximized(cb: (maximized: boolean) => void): () => void;
   subscribeWindowCloseRequested(onClose: () => Promise<boolean> | boolean): () => void;
   subscribeFileDrop(cb: (paths: string[]) => void): () => void;
+  subscribeTrayPlayGame?(cb: (gameId: string) => void): () => void;
 }

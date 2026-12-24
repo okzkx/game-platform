@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { HostBridge } from './host/types';
@@ -55,7 +55,9 @@ describe('App workbench, settings, import and 3D stage flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '关闭设置面板' }));
     fireEvent.click(screen.getByRole('button', { name: /游戏库管理/ }));
-    expect(screen.getByRole('heading', { name: '游戏库管理中心' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '全库分类归档、批量整理与模板孵化' }),
+    ).toBeInTheDocument();
   });
 
   it('imports a local Three.js game, opens detail page, launches stage and returns with keepalive', async () => {
@@ -92,6 +94,88 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     fireEvent.click(screen.getByRole('button', { name: /返回档案/ }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /返回 3D 游戏舞台/ })).toBeInTheDocument();
+    });
+  });
+
+  it('manages Hall collections, Monitor stats, Screenshot Gallery recycle delete, and Manage Library categories', async () => {
+    const transport = new MockGameTransport();
+    const host = createMockHost();
+    const added = await transport.addGameFromPath('F:\\demo\\orbit-3d', '轨道冲刺测试', '动作跑酷');
+    await transport.submitScore(added.game.id, 4280, 'S 级');
+    await transport.saveScreenshot(
+      added.game.id,
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=',
+    );
+
+    render(<App transport={transport} hostBridge={host} />);
+
+    await waitFor(() => {
+      expect(host.setUiZoom).toHaveBeenCalledWith(1);
+    });
+
+    // 1. 切换到「游戏大厅」并创建自定义合集
+    fireEvent.click(screen.getByRole('tab', { name: /游戏大厅/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /探索与收藏/ })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /新建合集/ })[0]);
+    const colDialog = screen.getByRole('dialog', { name: '新建游戏合集' });
+    expect(colDialog).toBeInTheDocument();
+    fireEvent.change(within(colDialog).getByLabelText('合集名称'), {
+      target: { value: '午休精品' },
+    });
+    fireEvent.click(within(colDialog).getByRole('button', { name: /轨道冲刺测试/ }));
+    fireEvent.click(within(colDialog).getByRole('button', { name: '创建合集' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /午休精品/ })).toBeInTheDocument();
+    });
+
+    // 2. 切换到「运行与战绩」，校验高分总榜与截图画廊灯箱及回收站删除
+    fireEvent.click(screen.getByRole('tab', { name: /运行与战绩/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /活跃实例监控/ })).toBeInTheDocument();
+      expect(screen.getByText('4,280')).toBeInTheDocument();
+      expect(screen.getByText('游戏截图画廊（1）')).toBeInTheDocument();
+    });
+
+    const delBtn = screen.getByRole('button', { name: /删除截图/ });
+    fireEvent.click(delBtn);
+    fireEvent.click(screen.getByRole('button', { name: '移入回收站' }));
+    await waitFor(() => {
+      expect(screen.getByText('游戏截图画廊（0）')).toBeInTheDocument();
+    });
+
+    // 3. 切换到「游戏库管理」，新增自定义分类
+    fireEvent.click(screen.getByRole('button', { name: /游戏库管理/ }));
+    fireEvent.change(screen.getByPlaceholderText('新增自定义分类...'), {
+      target: { value: '实验原型' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加分类' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '实验原型' })).toBeInTheDocument();
+    });
+
+    // 4. 验证 Ctrl+K 全局秒搜、Ctrl+/ 快捷键速查与 Alt+← 历史后退
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const palette = screen.getByRole('dialog', { name: '全局秒搜与快捷命令' });
+    expect(palette).toBeInTheDocument();
+    const searchInput = within(palette).getByPlaceholderText(/搜索游戏名称/);
+    fireEvent.change(searchInput, { target: { value: '深色' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('dark');
+    });
+
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+    expect(screen.getByRole('dialog', { name: '快捷键速查表' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // 从「游戏库管理」按 Alt+← 返回到上一个视图「运行与战绩」
+    fireEvent.keyDown(window, { key: 'ArrowLeft', altKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /活跃实例监控/ })).toBeInTheDocument();
     });
   });
 });

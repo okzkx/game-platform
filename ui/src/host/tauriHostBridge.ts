@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { HostBridge } from './types';
@@ -208,6 +209,32 @@ export class TauriHostBridge implements HostBridge {
           cb(event.payload.paths);
         }
       })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }
+
+  subscribeTrayPlayGame(cb: (gameId: string) => void): () => void {
+    if (!this.canControlWindow) return () => {};
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void listen<string>('gp://tray-play-game', (event) => {
+      if (disposed) return;
+      if (typeof event.payload === 'string' && event.payload.trim().length > 0) {
+        cb(event.payload);
+      }
+    })
       .then((fn) => {
         if (disposed) {
           fn();

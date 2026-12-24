@@ -9,7 +9,9 @@ use game_platform::cli::CliOptions;
 use game_platform::logging;
 use game_platform::model::{DisplayRect, clamp_ui_zoom, sanitize_window_bounds};
 use game_platform::service::GamePlatformService;
-use tauri::{LogicalPosition, LogicalSize, Manager, WindowEvent};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, WindowEvent};
 
 pub struct AppState {
     pub service: GamePlatformService,
@@ -42,6 +44,7 @@ pub fn run(opts: CliOptions) {
     let service = GamePlatformService::new(&opts).expect("初始化 game-platform 核心业务服务失败");
     let force_quit = Arc::new(AtomicBool::new(false));
     let svc_for_setup = service.clone();
+    let fq_for_setup = Arc::clone(&force_quit);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -64,16 +67,30 @@ pub fn run(opts: CliOptions) {
                 .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
         })
         .setup(move |app| {
+            setup_system_tray(app.handle(), &svc_for_setup, Arc::clone(&fq_for_setup));
+
             if let Some(window) = app.get_webview_window("main") {
                 restore_window_bounds(&window, &svc_for_setup);
                 let _ = window.show();
 
                 let svc_ev = svc_for_setup.clone();
                 let win_ev = window.clone();
+                let fq_ev = Arc::clone(&fq_for_setup);
                 window.on_window_event(move |event| match event {
-                    WindowEvent::CloseRequested { .. }
-                    | WindowEvent::Moved(_)
-                    | WindowEvent::Resized(_) => {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        let to_tray = !fq_ev.load(Ordering::SeqCst)
+                            && svc_ev
+                                .get_preferences()
+                                .map(|p| p.minimize_to_tray)
+                                .unwrap_or(false);
+                        if to_tray {
+                            api.prevent_close();
+                            let _ = win_ev.hide();
+                        } else {
+                            persist_window_bounds(&win_ev, &svc_ev);
+                        }
+                    }
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                         persist_window_bounds(&win_ev, &svc_ev);
                     }
                     _ => {}
@@ -184,4 +201,99 @@ fn persist_window_bounds(window: &tauri::WebviewWindow, svc: &GamePlatformServic
         }
     }
     let _ = svc.save_preferences(prefs);
+}
+
+fn show_and_focus_main(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn setup_system_tray(
+    app: &tauri::AppHandle,
+    svc: &GamePlatformService,
+    force_quit: Arc<AtomicBool>,
+) {
+    let mut builder = MenuBuilder::new(app);
+    if let Ok(show_item) = MenuItemBuilder::with_id("tray_show", "显示主窗口").build(app) {
+        builder = builder.item(&show_item);
+    }
+
+    if let Ok(reg) = svc.list_registry() {
+        if let Ok(status_item) = MenuItemBuilder::with_id(
+            "tray_status",
+            format!("游戏创意中心 · 已收录 {} 款纯 Web 游戏", reg.games.len()),
+        )
+        .enabled(false)
+        .build(app)
+        {
+            builder = builder.item(&status_item);
+        }
+
+        // 优先展示置顶游戏，否则取前 4 款精选游戏快捷开玩
+        let mut quick: Vec<_> = reg.games.iter().filter(|g| g.pinned).take(5).cloned().collect();
+        if quick.is_empty() {
+            quick = reg.games.into_iter().take(4).collect();
+        }
+        if !quick.is_empty() {
+            builder = builder.separator();
+            for game in quick {
+                let id = format!("tray_play::{}", game.id);
+                let label = format!("快捷开玩：{}", game.name);
+                if let Ok(item) = MenuItemBuilder::with_id(id, label).build(app) {
+                    builder = builder.item(&item);
+                }
+            }
+        }
+    }
+
+    builder = builder.separator();
+    if let Ok(quit_item) = MenuItemBuilder::with_id("tray_quit", "彻底退出").build(app) {
+        builder = builder.item(&quit_item);
+    }
+
+    let Ok(menu) = builder.build() else {
+        return;
+    };
+
+    let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+        .menu(&menu)
+        .tooltip("game-platform · 游戏创意中心")
+        .show_menu_on_left_click(false);
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        tray_builder = tray_builder.icon(icon);
+    }
+
+    let svc_menu = svc.clone();
+    let fq_menu = Arc::clone(&force_quit);
+    let _ = tray_builder
+        .on_tray_icon_event(move |tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_and_focus_main(tray.app_handle());
+            }
+        })
+        .on_menu_event(move |app_handle, event| {
+            let id = event.id().as_ref();
+            if id == "tray_show" {
+                show_and_focus_main(app_handle);
+            } else if id == "tray_quit" {
+                fq_menu.store(true, Ordering::SeqCst);
+                if let Some(win) = app_handle.get_webview_window("main") {
+                    persist_window_bounds(&win, &svc_menu);
+                }
+                app_handle.exit(0);
+            } else if let Some(game_id) = id.strip_prefix("tray_play::") {
+                show_and_focus_main(app_handle);
+                let _ = app_handle.emit("gp://tray-play-game", game_id.to_string());
+            }
+        })
+        .build(app);
 }
