@@ -10,7 +10,9 @@ import {
 import { HallView } from './components/HallView';
 import { IconCube, IconGamepad, IconPlus } from './components/Icons';
 import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
+import { ManageLibraryView } from './components/ManageLibraryView';
 import { MonitorStatsView } from './components/MonitorStatsView';
+import { ScreenshotGallery } from './components/ScreenshotGallery';
 import { SettingsPanel, type SettingsSection } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -64,6 +66,7 @@ export const App: React.FC<AppProps> = ({
   const [stageGameId, setStageGameId] = useState<string | null>(null);
   const [immersive, setImmersive] = useState(false);
   const [saveVersion, setSaveVersion] = useState(0);
+  const [screenshotVersion, setScreenshotVersion] = useState(0);
   const [activeInstances, setActiveInstances] = useState<Record<string, ActiveGameInstance>>({});
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'ok' | 'error' } | null>(null);
 
@@ -450,6 +453,7 @@ export const App: React.FC<AppProps> = ({
             onToggleImmersive={toggleImmersive}
             onSaveChanged={() => setSaveVersion((v) => v + 1)}
             onRegistryUpdated={() => void refreshRegistry()}
+            onScreenshotSaved={() => setScreenshotVersion((v) => v + 1)}
             onNotify={notify}
           />
 
@@ -517,13 +521,56 @@ export const App: React.FC<AppProps> = ({
                 setStageGameId(null);
                 notify('已关闭全部活跃游戏实例并释放显存', 'info');
               }}
+              gallerySection={
+                <ScreenshotGallery
+                  transport={transport}
+                  dataDir={dataDir}
+                  refreshToken={screenshotVersion}
+                  onNotify={notify}
+                />
+              }
             />
           )}
 
-          {!stageVisible &&
-            prefs.activeView !== 'hall' &&
-            prefs.activeView !== 'monitor' &&
-            (prefs.activeView !== 'workbench' || !selectedGame) && (
+          {!stageVisible && prefs.activeView === 'manage' && (
+            <ManageLibraryView
+              games={registry.games}
+              categories={registry.categories}
+              onPlayGame={handleLaunchGame}
+              onInspectGame={(g) => {
+                setStageGameId(null);
+                updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
+              }}
+              onEditGame={setEditingGame}
+              onUpdateGame={async (updated) => {
+                const next = await transport.updateGame(updated);
+                setRegistry(next);
+              }}
+              onRemoveGame={handleRemoveGame}
+              onTogglePin={(id) => void transport.togglePin(id).then(setRegistry)}
+              onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
+              onAddCategory={async (name) => {
+                const next = await transport.addCategory(name);
+                setRegistry(next);
+                notify(`已添加分类「${name}」`, 'ok');
+              }}
+              onOpenFolder={(p) =>
+                void transport
+                  .openInExplorer(p)
+                  .catch((e) => notify(`打开目录失败：${e instanceof Error ? e.message : String(e)}`, 'error'))
+              }
+              onOpenImport={() => {
+                setImportInitialTab('local');
+                setImportOpen(true);
+              }}
+              onOpenTemplate={() => {
+                setImportInitialTab('template');
+                setImportOpen(true);
+              }}
+            />
+          )}
+
+          {!stageVisible && prefs.activeView === 'workbench' && !selectedGame && (
             <div className="gp-pane-scroll gp-scroll-col">
               <section className="gp-hero-card">
                 <div className="gp-hero-top">
@@ -535,11 +582,7 @@ export const App: React.FC<AppProps> = ({
                       </span>
                       <span className="gp-pill">游戏创意中心</span>
                     </div>
-                    <h1 className="gp-hero-title">
-                      {prefs.activeView === 'manage'
-                        ? '游戏库管理中心'
-                        : 'game-platform · 游戏创意中心'}
-                    </h1>
+                    <h1 className="gp-hero-title">game-platform · 游戏创意中心</h1>
                     <p className="gp-hero-sub">
                       基于 Tauri v2 + 纯 Rust 核心打造的纯 Web（Three.js）小游戏桌面聚合平台。支持离线 3D 小游戏即开即玩、本地目录/单文件 HTML 与开发服 URL 聚合、独立存档排行及多实例保活秒切。
                     </p>
@@ -576,9 +619,7 @@ export const App: React.FC<AppProps> = ({
                     <strong className="gp-kpi-value" style={{ fontSize: 15, paddingTop: 4 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <IconGamepad size={14} />
-                        <span>
-                          {prefs.activeView === 'workbench' ? '游玩工作台' : '游戏库管理'}
-                        </span>
+                        <span>游玩工作台</span>
                       </span>
                     </strong>
                   </div>
