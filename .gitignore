@@ -1,0 +1,26 @@
+# Rust & Tauri
+/target/
+/src-tauri/target/
+**/*.rs.bk
+*.pdb
+
+# Node & Vite
+/node_modules/
+/ui/node_modules/
+/dist/
+/.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Generated shared vendor artifacts (copied at build/dev time)
+/src-tauri/gen/schemas/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.old
+*.old.*
+*.tmp
+.vscode/
+.idea/
