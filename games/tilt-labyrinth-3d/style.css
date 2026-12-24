@@ -64,8 +64,7 @@ html[data-gp-theme='dark'] .pill {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(44, 36, 20, 0.36);
-  backdrop-filter: blur(3px);
+  background: rgba(44, 36, 20, 0.16);
   z-index: 10;
   transition: opacity 0.2s;
 }

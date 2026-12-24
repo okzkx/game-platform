@@ -2483,8 +2483,15 @@
   right: 8px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 6px;
+}
+
+.gp-root .gp-hall-badge-bl {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
 }
 
 .gp-root .gp-hall-badge {
