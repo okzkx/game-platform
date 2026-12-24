@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>霓虹轨道冲刺 · Neon Orbit Runner</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap"></div>
+
+    <div class="hud">
+      <div class="hud-left">
+        <div class="stat-pill"><span class="label">得分</span><strong id="score">0</strong></div>
+        <div class="stat-pill"><span class="label">距离</span><strong id="dist">0 m</strong></div>
+        <div class="stat-pill accent"><span class="label">连击</span><strong id="combo">x1</strong></div>
+        <div class="stat-pill shield" id="shield-pill" style="display:none">🛡 护盾激活</div>
+      </div>
+      <div class="hud-right">
+        <div class="stat-pill"><span class="label">最高纪录</span><strong id="best">0</strong></div>
+        <div class="stat-pill"><span class="label">航速</span><strong id="speed">1.0x</strong></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="panel">
+        <div class="badge">THREE.JS 3D · 霓虹光轨</div>
+        <h1 id="overlay-title">霓虹轨道冲刺</h1>
+        <p id="overlay-desc">← / → 切道躲避红色光柱，Space 跃过琥珀矮栅，收集晶石叠加 5 倍连击。</p>
+        <div class="summary" id="overlay-summary" style="display:none"></div>
+        <button id="start-btn" type="button">▶ 开始冲刺 (Space)</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

@@ -584,6 +584,7 @@ mod tests {
             ..Default::default()
         };
         let svc = GamePlatformService::new(&opts).unwrap();
+        let builtin_count = svc.list_registry().unwrap().games.len();
 
         let added = svc
             .add_game_from_path(&sample.to_string_lossy(), None, None)
@@ -597,7 +598,7 @@ mod tests {
             .add_game_from_path(&sample.to_string_lossy(), None, None)
             .unwrap();
         assert!(dup.deduplicated);
-        assert_eq!(dup.registry.games.len(), 1);
+        assert_eq!(dup.registry.games.len(), builtin_count + 1);
 
         // README 读取
         let readme = svc.get_game_readme(&added.game.id).unwrap();
@@ -613,13 +614,14 @@ mod tests {
         )
         .unwrap();
         let reg = svc.record_play_session(&added.game.id, 125, true).unwrap();
-        assert_eq!(reg.games[0].best_score, Some(8800));
-        assert_eq!(reg.games[0].play_count, 1);
-        assert_eq!(reg.games[0].total_play_seconds, 125);
+        let synced = reg.games.iter().find(|g| g.id == added.game.id).unwrap();
+        assert_eq!(synced.best_score, Some(8800));
+        assert_eq!(synced.play_count, 1);
+        assert_eq!(synced.total_play_seconds, 125);
 
         // 移除清册绝不删除原目录
         let after_rm = svc.remove_game(&added.game.id).unwrap();
-        assert!(after_rm.games.is_empty());
+        assert_eq!(after_rm.games.len(), builtin_count);
         assert!(sample.join("index.html").is_file());
     }
 }
