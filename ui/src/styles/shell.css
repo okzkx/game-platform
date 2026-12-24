@@ -2702,4 +2702,167 @@
   font-size: 12px;
 }
 
+/* ===== 运行与战绩总控台（MonitorStatsView） ===== */
+.gp-root .gp-monitor-empty {
+  padding: 18px 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: var(--bg-canvas);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.gp-root .gp-monitor-empty p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+
+.gp-root .gp-monitor-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gp-root .gp-instance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gp-root .gp-instance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+}
+
+.gp-root .gp-instance-row.is-playing {
+  border-color: color-mix(in srgb, var(--st-ok) 40%, var(--border));
+  background: color-mix(in srgb, var(--st-ok) 5%, var(--bg-card));
+}
+
+.gp-root .gp-instance-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.gp-root .gp-instance-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gp-root .gp-instance-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.gp-root .gp-instance-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--fg-muted);
+}
+
+.gp-root .gp-instance-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gp-root .gp-pill.is-ok {
+  background: var(--st-ok-bg);
+  color: var(--st-ok);
+  border-color: color-mix(in srgb, var(--st-ok) 32%, transparent);
+}
+
+.gp-root .gp-pill.is-warn {
+  background: var(--st-warn-bg);
+  color: var(--st-warn);
+  border-color: color-mix(in srgb, var(--st-warn) 32%, transparent);
+}
+
+.gp-root .gp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.gp-root .gp-stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.gp-root .gp-stats-table th,
+.gp-root .gp-stats-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.gp-root .gp-stats-table th {
+  background: var(--bg-canvas);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.gp-root .gp-stats-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.gp-root .gp-stats-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--fg-primary) 3%, var(--bg-card));
+}
+
+.gp-root .gp-rank-cell {
+  font-weight: 700;
+  color: var(--fg-muted);
+}
+
+.gp-root .gp-stats-game-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.gp-root .gp-stats-game-names {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gp-root .gp-stats-score {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+
 

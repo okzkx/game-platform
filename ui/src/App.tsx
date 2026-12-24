@@ -10,6 +10,7 @@ import {
 import { HallView } from './components/HallView';
 import { IconCube, IconGamepad, IconPlus } from './components/Icons';
 import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
+import { MonitorStatsView } from './components/MonitorStatsView';
 import { SettingsPanel, type SettingsSection } from './components/SettingsPanel';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
@@ -494,8 +495,34 @@ export const App: React.FC<AppProps> = ({
             />
           )}
 
+          {!stageVisible && prefs.activeView === 'monitor' && (
+            <MonitorStatsView
+              games={registry.games}
+              activeInstances={activeInstances}
+              keepaliveLimit={prefs.webglKeepaliveLimit}
+              onFocusGame={handleLaunchGame}
+              onInspectGame={(g) => {
+                setStageGameId(null);
+                updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
+              }}
+              onPauseGame={(id) => stageRef.current?.pauseGame(id)}
+              onResumeGame={(id) => stageRef.current?.resumeGame(id)}
+              onCloseGame={handleCloseInstance}
+              onCloseBackgroundGames={() => {
+                stageRef.current?.closeBackgroundGames(stageGameId);
+                notify('已释放全部后台保活 WebGL 实例', 'ok');
+              }}
+              onCloseAllGames={() => {
+                stageRef.current?.closeAll();
+                setStageGameId(null);
+                notify('已关闭全部活跃游戏实例并释放显存', 'info');
+              }}
+            />
+          )}
+
           {!stageVisible &&
             prefs.activeView !== 'hall' &&
+            prefs.activeView !== 'monitor' &&
             (prefs.activeView !== 'workbench' || !selectedGame) && (
             <div className="gp-pane-scroll gp-scroll-col">
               <section className="gp-hero-card">
@@ -509,11 +536,9 @@ export const App: React.FC<AppProps> = ({
                       <span className="gp-pill">游戏创意中心</span>
                     </div>
                     <h1 className="gp-hero-title">
-                      {prefs.activeView === 'monitor'
-                        ? '运行与战绩 · 实时控制塔'
-                        : prefs.activeView === 'manage'
-                          ? '游戏库管理中心'
-                          : 'game-platform · 游戏创意中心'}
+                      {prefs.activeView === 'manage'
+                        ? '游戏库管理中心'
+                        : 'game-platform · 游戏创意中心'}
                     </h1>
                     <p className="gp-hero-sub">
                       基于 Tauri v2 + 纯 Rust 核心打造的纯 Web（Three.js）小游戏桌面聚合平台。支持离线 3D 小游戏即开即玩、本地目录/单文件 HTML 与开发服 URL 聚合、独立存档排行及多实例保活秒切。
@@ -552,11 +577,7 @@ export const App: React.FC<AppProps> = ({
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <IconGamepad size={14} />
                         <span>
-                          {prefs.activeView === 'workbench'
-                            ? '游玩工作台'
-                            : prefs.activeView === 'monitor'
-                              ? '运行与战绩'
-                              : '游戏库管理'}
+                          {prefs.activeView === 'workbench' ? '游玩工作台' : '游戏库管理'}
                         </span>
                       </span>
                     </strong>
