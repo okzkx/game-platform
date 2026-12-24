@@ -218,6 +218,8 @@ mod tests {
 
         assert!(reg.games.iter().any(|g| g.id == "neon-orbit-runner"));
         assert!(reg.games.iter().any(|g| g.id == "sky-stacker-3d"));
+        assert!(reg.games.iter().any(|g| g.id == "prism-breaker-3d"));
+        assert!(reg.games.iter().any(|g| g.id == "tilt-labyrinth-3d"));
 
         for g in reg.games.iter().filter(|g| g.source_kind == GameSourceKind::Builtin) {
             assert!(g.cover_data_url.as_deref().unwrap_or("").starts_with("data:image/svg+xml;base64,"));

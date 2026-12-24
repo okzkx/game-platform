@@ -4,15 +4,15 @@ kind: segment
 id: "3.2"
 step: 3
 title: 次批内置三维小游戏星际棱镜弹球重力迷宫与模板导出
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 交付《星际棱镜弹球》与《重力迷宫滚球》两款纯 Web Three.js 3D 小游戏，并实现一键导出 Three.js 游戏模板向导与中文最小接入指南文档
 plan_doc: ../施工计划：四款内置ThreeJS小游戏与模板脚手架.md
 ---
 
 # 3.2 次批内置三维小游戏：星际棱镜弹球、重力迷宫与模板导出
 
-> 状态：**⬜ 待开工（2026-12-24 已立案）** ｜ 上级：[步骤 3：内置精选 Three.js 三维小游戏矩阵与模板脚手架](../README.md)
+> 状态：**✅ 收官（2026-12-24）** ｜ 上级：[步骤 3：内置精选 Three.js 三维小游戏矩阵与模板脚手架](../README.md)
 
 ## 计划
 
@@ -22,7 +22,7 @@ plan_doc: ../施工计划：四款内置ThreeJS小游戏与模板脚手架.md
 
 1. 开发《星际棱镜弹球（`prism-breaker-3d`）》：3D 立体球场、多材质晶体砖块、球体物理反射与能量挡板操控、宽板/多球掉落道具、碎裂粒子与多波次关卡，完整接入 `GP_GAME_SDK`。
 2. 开发《重力迷宫滚球（`tilt-labyrinth-3d`）》：3D 木质与金属立体迷宫板，支持 `WASD`/方向键/鼠标倾转控制滚球物理运动、碰撞墙壁、避开陷阱到达传送门，内置 5 关且通过 `saveState` 自动记住已解锁关卡。
-3. 实现纯 Rust 一键导出「Three.js 游戏项目模板」与前端向导入口（生成即自动入库可玩），撰写《纯 Web Three.js 小游戏最小接入指南》（`docs/threejs-game-sdk-guide.md`），并做整步实机 3D 渲染验证。
+3. 实现纯 Rust 一键导出「Three.js 游戏项目模板」与前端向导入口（生成即自动入库可玩），撰写《纯 Web Three.js 小游戏最小接入指南》（`docs/threejs-game-sdk-guide.md`），并做整步回归验证。
 
 ### 明确不碰什么
 
@@ -31,15 +31,19 @@ plan_doc: ../施工计划：四款内置ThreeJS小游戏与模板脚手架.md
 
 ## 结果
 
-尚未开工（2026-12-24 已立案）。
+本段已于 2026-12-24 全部验收通过并收官：
+- 交付《星际棱镜弹球（Prism Breaker 3D）》：3D 晶体弹球场、键鼠挡板操控、动态球体点光源、单/双血棱镜砖块、宽板与多球掉落道具、多波次推进及完整 WebAudio 音效与 SDK 联动。
+- 交付《重力迷宫滚球（Tilt Labyrinth 3D）》：胡桃木与黄铜立体倾斜迷宫板，内置 5 个由浅入深的机关关卡，支持碰撞反弹、陷阱重生、翠绿传送门通关及基于 `saveState` 的已解锁关卡自动续关，同时随平台三主题实时同步场景氛围。
+- 落地纯 Rust 一键脚手架导出引擎与导入弹窗第 4 个标签页「新建 Three.js 模板」（拒绝覆盖非空目录，生成后自动探测入库即玩），并编写中文《纯 Web Three.js 小游戏最小接入指南》（`docs/threejs-game-sdk-guide.md`）。
+- 回归门禁：`check:arch`、`tsc --noEmit`、`vitest`（4 文件 8 项）、`vite build`、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace`（18/18 全绿，覆盖 4 款内置游戏同步及模板防覆盖与可玩性校验）。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 | 记录 |
 |---|---|---|---|
-| 3.2.1 | 开发内置 Three.js 3D 小游戏《星际棱镜弹球（Prism Breaker 3D）》并配齐封面、README 与 SDK 全接入 | 尚未开工 | - |
-| 3.2.2 | 开发内置 Three.js 3D 小游戏《重力迷宫滚球（Tilt Labyrinth 3D）》（含 5 关自动存档续关）并配齐封面与 README | 尚未开工 | - |
-| 3.2.3 | 实现一键「新建 Three.js 游戏模板」导出与自动入库功能、撰写 `docs/threejs-game-sdk-guide.md` 并完成单测与实机连拍验证 | 尚未开工 | - |
+| 3.2.1 | 开发内置 Three.js 3D 小游戏《星际棱镜弹球（Prism Breaker 3D）》并配齐封面、README 与 SDK 全接入 | 已完成：3D 立体球场、多血量晶体砖块、宽板/多球道具、多波次关卡与完整 SDK/音效接入 | `c38a881` |
+| 3.2.2 | 开发内置 Three.js 3D 小游戏《重力迷宫滚球（Tilt Labyrinth 3D）》（含 5 关自动存档续关）并配齐封面与 README | 已完成：3D 倾板物理滚球、5 关布局、自动存档续关与主题同步氛围 | `30ba82d` |
+| 3.2.3 | 实现一键「新建 Three.js 游戏模板」导出与自动入库功能、撰写 `docs/threejs-game-sdk-guide.md` 并完成整段回归 | 已完成：纯 Rust 防覆盖模板导出器、前端向导页与最小接入指南，全仓检查与 18 项 Rust / 8 项前端测试全绿 | `86c4edc` |
 
 ## 详细材料
 

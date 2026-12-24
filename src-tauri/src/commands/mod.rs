@@ -336,3 +336,19 @@ pub async fn game_delete_screenshot(
         .map_err(|e| format!("移入回收站任务异常：{e}"))?
         .map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub async fn game_create_template(
+    state: State<'_, AppState>,
+    parent_dir: String,
+    game_name: String,
+    slug: Option<String>,
+) -> Result<AddGameResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        svc.create_game_template(&parent_dir, &game_name, slug)
+    })
+    .await
+    .map_err(|e| format!("生成游戏模板任务异常：{e}"))?
+    .map_err(|e| e.to_string())
+}

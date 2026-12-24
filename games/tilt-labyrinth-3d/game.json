@@ -1,0 +1,19 @@
+{
+  "id": "tilt-labyrinth-3d",
+  "name": "重力迷宫滚球",
+  "subtitle": "3D 胡桃木立体倾板物理迷宫，5 关递进挑战与自动关卡存档续关",
+  "description": "使用方向键 / WASD 细腻倾转整块立体胡桃木迷宫板，借重力牵引金属滚球绕开暗红陷阱洞、顺墙弹射滚入翡翠传送门。内置 5 关递增迷宫并自动将解锁进度保存在平台独立存档中。",
+  "category": "物理益智",
+  "tags": ["Three.js", "物理迷宫", "多关卡存档", "木质质感"],
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "author": "游戏创意中心",
+  "version": "1.0.0",
+  "accentColor": "#16794f",
+  "engine": "Three.js",
+  "controls": [
+    { "key": "W A S D / 方向键", "action": "倾转立体迷宫板" },
+    { "key": "1 – 5", "action": "切选已解锁关卡" },
+    { "key": "R", "action": "重置本关滚球" }
+  ]
+}
