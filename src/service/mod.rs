@@ -13,13 +13,16 @@ use crate::logging;
 use crate::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
     GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
-    GameSaveEnvelope, GameSourceKind,
+    GameSaveEnvelope, GameSourceKind, ScreenshotEntry,
 };
 use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
 };
 use crate::storage::readme::{read_game_image_asset, read_game_readme};
 use crate::storage::registry::RegistryStore;
+use crate::storage::screenshots::{
+    delete_screenshot_to_trash, list_screenshots, read_screenshot_data_url, save_screenshot_png,
+};
 
 struct ServiceInner {
     store: RegistryStore,
@@ -410,6 +413,31 @@ impl GamePlatformService {
             let _ = Command::new("xdg-open").arg(p).spawn();
         }
         Ok(())
+    }
+
+    pub fn save_screenshot(&self, game_id: &str, data_url: &str) -> Result<ScreenshotEntry> {
+        let game_name = self
+            .get_game(game_id)
+            .map(|g| g.name)
+            .unwrap_or_else(|_| game_id.to_string());
+        save_screenshot_png(
+            &self.inner.store.screenshots_dir(),
+            game_id,
+            &game_name,
+            data_url,
+        )
+    }
+
+    pub fn list_screenshots(&self) -> Result<Vec<ScreenshotEntry>> {
+        list_screenshots(&self.inner.store.screenshots_dir())
+    }
+
+    pub fn read_screenshot_data_url(&self, file_name: &str) -> Result<String> {
+        read_screenshot_data_url(&self.inner.store.screenshots_dir(), file_name)
+    }
+
+    pub fn delete_screenshot(&self, screenshot_id: &str) -> Result<Vec<ScreenshotEntry>> {
+        delete_screenshot_to_trash(&self.inner.store.screenshots_dir(), screenshot_id)
     }
 
     fn add_candidate(

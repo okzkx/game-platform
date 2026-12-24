@@ -3,7 +3,7 @@
 use game_platform::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
     GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
-    GameSaveEnvelope,
+    GameSaveEnvelope, ScreenshotEntry,
 };
 use tauri::State;
 
@@ -286,5 +286,53 @@ pub async fn game_open_in_explorer(
     tauri::async_runtime::spawn_blocking(move || svc.open_in_explorer(&path))
         .await
         .map_err(|e| format!("打开目录任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_save_screenshot(
+    state: State<'_, AppState>,
+    game_id: String,
+    data_url: String,
+) -> Result<ScreenshotEntry, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.save_screenshot(&game_id, &data_url))
+        .await
+        .map_err(|e| format!("保存截图任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_list_screenshots(
+    state: State<'_, AppState>,
+) -> Result<Vec<ScreenshotEntry>, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.list_screenshots())
+        .await
+        .map_err(|e| format!("列出截图任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_read_screenshot(
+    state: State<'_, AppState>,
+    file_name: String,
+) -> Result<String, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.read_screenshot_data_url(&file_name))
+        .await
+        .map_err(|e| format!("读取截图任务异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_delete_screenshot(
+    state: State<'_, AppState>,
+    screenshot_id: String,
+) -> Result<Vec<ScreenshotEntry>, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.delete_screenshot(&screenshot_id))
+        .await
+        .map_err(|e| format!("移入回收站任务异常：{e}"))?
         .map_err(|e| e.to_string())
 }

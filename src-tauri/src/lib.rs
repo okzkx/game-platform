@@ -49,6 +49,20 @@ pub fn run(opts: CliOptions) {
             service,
             force_quit,
         })
+        .register_uri_scheme_protocol("game-asset", |ctx, request| {
+            let state = ctx.app_handle().state::<AppState>();
+            let resp = game_platform::runtime::resolve_game_asset_request(
+                &state.service,
+                request.uri().path(),
+            );
+            tauri::http::Response::builder()
+                .status(resp.status)
+                .header("Content-Type", resp.content_type)
+                .header("Cache-Control", "no-store")
+                .header("Access-Control-Allow-Origin", "*")
+                .body(resp.body)
+                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        })
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 restore_window_bounds(&window, &svc_for_setup);
@@ -96,6 +110,10 @@ pub fn run(opts: CliOptions) {
             commands::game_submit_score,
             commands::game_record_play_session,
             commands::game_open_in_explorer,
+            commands::game_save_screenshot,
+            commands::game_list_screenshots,
+            commands::game_read_screenshot,
+            commands::game_delete_screenshot,
         ])
         .run(tauri::generate_context!())
         .expect("运行 game-platform Tauri 应用失败");
