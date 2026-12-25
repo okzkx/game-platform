@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "game-platform": {
+      "command": "./target/release/game-platform-mcp.exe",
+      "args": [
+        "--plugin-root=${PLUGIN_ROOT}"
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@
 pub mod cli;
 pub mod detector;
 pub mod logging;
+pub mod mcp;
 pub mod model;
 pub mod runtime;
 pub mod service;

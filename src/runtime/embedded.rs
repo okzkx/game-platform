@@ -47,6 +47,10 @@ pub fn load_shared_gp_sdk() -> Vec<u8> {
     EMBEDDED_GP_SDK_JS.to_vec()
 }
 
+pub fn load_embedded_mcp_app_html() -> &'static [u8] {
+    EMBEDDED_MCP_APP_HTML
+}
+
 /// 读取内置游戏目录内的相对文件：dev 模式优先直读磁盘 `games/<slug>/<rel>`，否则读取编译期内嵌字节。
 pub fn load_builtin_game_file(slug: &str, rel_path: &str) -> Option<Vec<u8>> {
     let clean_rel = rel_path.trim_start_matches('/').replace('\\', "/");
