@@ -46,7 +46,7 @@ docs:
 
 | 段 | 文件夹 | 计划做什么 | 实际结果 | 状态 |
 |---|---|---|---|---|
-| 5.1 | [5.1-纯Rust-MCP服务端与回环资源引擎](5.1-纯Rust-MCP服务端与回环资源引擎/README.md) | 落地 `127.0.0.1:0` 纯 Rust 回环资源服、SEP-1865 stdio MCP 服务端与 `game-platform-mcp.exe` 二进制及 `mcp_config.json` / `plugin.json` | 尚未开工 | ⬜ 待开工 |
+| 5.1 | [5.1-纯Rust-MCP服务端与回环资源引擎](5.1-纯Rust-MCP服务端与回环资源引擎/README.md) | 落地 `127.0.0.1:0` 纯 Rust 回环资源服、SEP-1865 stdio MCP 服务端与 `game-platform-mcp.exe` 二进制及 `mcp_config.json` / `plugin.json` | 已收官：回环资源服与 SEP-1865 MCP 服务端上线，21/21 Rust 单测与真实 `.exe` stdio+HTTP 冒烟全绿 | ✅ 收官 |
 | 5.2 | [5.2-前端MCP双宿桥接单文件构建与app-platform实机内嵌验收](5.2-前端MCP双宿桥接单文件构建与app-platform实机内嵌验收/README.md) | 落地前端 SEP-1865 双宿传输与主题桥接、单文件构建、增量构建脚本联动、`README`/`AGENTS` 更新及真实 `app-platform.exe` 内嵌 3D 渲染实机终验 | 尚未开工 | ⬜ 待开工 |
 
 ## 详细材料
