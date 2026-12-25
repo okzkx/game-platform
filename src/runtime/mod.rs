@@ -3,6 +3,7 @@
 pub mod asset_server;
 pub mod builtin_sync;
 pub mod embedded;
+pub mod loopback_server;
 pub mod template;
 
 pub use asset_server::{
@@ -11,4 +12,5 @@ pub use asset_server::{
 pub use builtin_sync::{
     read_builtin_readme, read_builtin_readme_asset, sync_builtin_games_into_registry,
 };
+pub use loopback_server::LoopbackAssetServer;
 pub use template::scaffold_threejs_game_template;

@@ -101,6 +101,31 @@ for (const req of [
   }
 }
 
+// 6. SEP-1865 MCP 双宿配置与单文件零 Tauri 残留检查
+const mcpConfigPath = path.join(root, 'mcp_config.json');
+if (!fs.existsSync(mcpConfigPath)) {
+  errors.push('根目录缺少 SEP-1865 配置文件 mcp_config.json');
+} else {
+  try {
+    const mcpJson = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf8'));
+    const servers = mcpJson?.mcpServers ?? {};
+    const first = Object.values(servers)[0];
+    if (!first || typeof first.command !== 'string' || !first.command.includes('game-platform-mcp')) {
+      errors.push('mcp_config.json 的 mcpServers 入口必须指向 game-platform-mcp 二进制');
+    }
+  } catch (e) {
+    errors.push(`mcp_config.json 解析失败：${e.message}`);
+  }
+}
+
+const distMcpHtml = path.join(root, 'dist-mcp/index.html');
+if (fs.existsSync(distMcpHtml)) {
+  const html = fs.readFileSync(distMcpHtml, 'utf8');
+  if (html.includes('__TAURI_INTERNALS__') || html.includes('@tauri-apps/')) {
+    errors.push('dist-mcp/index.html 不得包含 @tauri-apps/* 或 __TAURI_INTERNALS__ 残留');
+  }
+}
+
 if (errors.length > 0) {
   console.error('[check:arch] 架构红线检查失败：');
   for (const err of errors) {

@@ -1,0 +1,6 @@
+{
+  "id": "game-platform",
+  "name": "game-platform · 游戏创意中心",
+  "version": "0.1.0",
+  "description": "纯 Web（Three.js）小游戏聚合桌面平台，支持在 app-platform 与 Antigravity 中通过 SEP-1865 MCP App 协议右侧原生直显与离线 3D 游玩。"
+}

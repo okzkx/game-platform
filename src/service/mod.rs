@@ -84,6 +84,7 @@ impl GamePlatformService {
             open_settings_on_boot: self.inner.opts.open_settings,
             auto_play_game_id: self.inner.opts.auto_play_game_id.clone(),
             initial_view: self.inner.opts.initial_view.clone(),
+            asset_base_url: None,
         })
     }
 

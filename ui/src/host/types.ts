@@ -1,5 +1,7 @@
+import type { ThemeId } from '../types';
+
 export interface HostBridge {
-  readonly hostKind: 'tauri' | 'browser';
+  readonly hostKind: 'tauri' | 'mcp' | 'browser';
   readonly canPickFiles: boolean;
   readonly canControlWindow: boolean;
   readonly canToggleTheme: boolean;
@@ -19,4 +21,6 @@ export interface HostBridge {
   subscribeWindowCloseRequested(onClose: () => Promise<boolean> | boolean): () => void;
   subscribeFileDrop(cb: (paths: string[]) => void): () => void;
   subscribeTrayPlayGame?(cb: (gameId: string) => void): () => void;
+  getHostTheme?(): ThemeId | null;
+  subscribeHostTheme?(cb: (theme: ThemeId) => void): () => void;
 }

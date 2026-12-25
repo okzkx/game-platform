@@ -4,8 +4,8 @@ kind: step
 id: 5
 title: Tauri与MCP双宿内嵌支持与app-platform直显闭环
 milestone: M5
-status: planned
-status_label: 已立案待开工
+status: completed
+status_label: 全段收官
 summary: 为 game-platform 补齐 SEP-1865 纯 Rust MCP 服务端、本机 127.0.0.1 回环 Three.js 资源服、前端双宿 postMessage 桥接与单文件 UI 构建，实现无缝内嵌进 app-platform 右侧原生直显并兼容 Antigravity 插件
 updated_at: "2026-12-25"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 5：Tauri 与 MCP 双宿内嵌支持与 app-platform 直显闭环
 
-> 状态：**⬜ 已立案待开工（2026-12-25）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-25）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 让 `game-platform · 游戏创意中心` 既保留原有独立桌面客户端 `game-platform.exe`，又能遵循 **SEP-1865 MCP App** 协议直接被 `app-platform` 自动探测并升级为「Tauri / MCP 右侧直显」，在宿主工作台右侧无缝打开游戏大厅、档案与 Three.js 3D 小游戏，同时自动同步暖纸 / 深色 / 羊皮纸三套主题，并天然兼容 Antigravity Global 插件。
 
@@ -40,14 +40,18 @@ docs:
 
 ## 结果
 
-尚未开工（2026-12-25 已立案）。
+步骤 5 已于 2026-12-25 全段验收通过并收官合入主干：
+- 交付纯 Rust 本机回环 HTTP 资源服务器（`src/runtime/loopback_server.rs`，严格监听 `127.0.0.1:0`，直接复用 `resolve_game_asset_request` 全部路由、离线 Three.js r175、内存流 `gp-sdk.js` 注入与 403 越界防护）与纯 Rust SEP-1865 stdio MCP 服务端（`src/mcp/` + `target/release/game-platform-mcp.exe`，`2.73 MB`），暴露 31 项 MCP 工具并经 `game_bootstrap.assetBaseUrl` 下发回环资源基址。
+- 交付根目录 `mcp_config.json` 与 `plugin.json`，原生支持 `app-platform` 的默认原生数据互通（与独立 `game-platform.exe` 共享 `%LOCALAPPDATA%\game-platform\` 清册、存档、高分与截图）与可选沙箱隔离模式。
+- 交付零外部运行时依赖的前端 SEP-1865 `postMessage` 客户端、`McpGameTransport`、`McpHostBridge`、零 `@tauri-apps/*` 残留的单文件入口（`dist-mcp/index.html`，`603.6 KB`）与四目标 SHA-256 增量 Release 构建脚本（`scripts/build-release.ps1`），同步完善 `scripts/check-arch.mjs`、`README.md` 与 `AGENTS.md`。
+- 全仓质量门禁全绿（`check:arch`、`tsc --noEmit`、`vitest` 6 文件 12/12、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace` 21/21）；真实 `app-platform.exe` 实机内嵌验收通过重新探测、暖纸与深色双主题融合、与独立版存档/最高分（`722`）互通、内嵌 60 FPS / DC 34《霓虹轨道冲刺》双帧哈希动态渲染及 `WM_CLOSE` 100ms 零残留退出，独立 `game-platform.exe` 复验零回归。
 
 ## 施工顺序
 
 | 段 | 文件夹 | 计划做什么 | 实际结果 | 状态 |
 |---|---|---|---|---|
-| 5.1 | [5.1-纯Rust-MCP服务端与回环资源引擎](5.1-纯Rust-MCP服务端与回环资源引擎/README.md) | 落地 `127.0.0.1:0` 纯 Rust 回环资源服、SEP-1865 stdio MCP 服务端与 `game-platform-mcp.exe` 二进制及 `mcp_config.json` / `plugin.json` | 尚未开工 | ⬜ 待开工 |
-| 5.2 | [5.2-前端MCP双宿桥接单文件构建与app-platform实机内嵌验收](5.2-前端MCP双宿桥接单文件构建与app-platform实机内嵌验收/README.md) | 落地前端 SEP-1865 双宿传输与主题桥接、单文件构建、增量构建脚本联动、`README`/`AGENTS` 更新及真实 `app-platform.exe` 内嵌 3D 渲染实机终验 | 尚未开工 | ⬜ 待开工 |
+| 5.1 | [5.1-纯Rust-MCP服务端与回环资源引擎](5.1-纯Rust-MCP服务端与回环资源引擎/README.md) | 落地 `127.0.0.1:0` 纯 Rust 回环资源服、SEP-1865 stdio MCP 服务端与 `game-platform-mcp.exe` 二进制及 `mcp_config.json` / `plugin.json` | 已收官：回环资源服与 SEP-1865 MCP 服务端上线，21/21 Rust 单测与真实 `.exe` stdio+HTTP 冒烟全绿 | ✅ 收官 |
+| 5.2 | [5.2-前端MCP双宿桥接单文件构建与app-platform实机内嵌验收](5.2-前端MCP双宿桥接单文件构建与app-platform实机内嵌验收/README.md) | 落地前端 SEP-1865 双宿传输与主题桥接、单文件构建、增量构建脚本联动、`README`/`AGENTS` 更新及真实 `app-platform.exe` 内嵌 3D 渲染实机终验 | 已收官：前端零 Tauri 单文件构建、四目标增量打包及真实 `app-platform.exe` 暖纸/深色直显与 60 FPS 3D 连拍全通过 | ✅ 收官 |
 
 ## 详细材料
 

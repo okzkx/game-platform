@@ -22,6 +22,10 @@
    - **一键新建 Three.js 游戏模板**：在导入弹窗「新建 Three.js 模板」标签选择空目录即可生成可直接运行的纯 Web Three.js 样板工程并自动入库。
    - **暖纸三主题 + 原生缩放 + 键盘流**：暖纸浅色 / 深色模式 / 米黄羊皮纸三套主题、WebView2 `80%–150%` 锐利原生缩放、`Ctrl+K` 全局模糊检索、`Alt+←/→` 访问历史栈、`Ctrl+1/2/3` 视图直切、`Ctrl+,` 设置面板、`Ctrl+/` 快捷键速查与可选系统托盘常驻。
 
+4. **SEP-1865 MCP 双宿内嵌（原生直显进 `app-platform` 与 Antigravity）**
+   - 根目录内置 `mcp_config.json` 与 `plugin.json`，配套纯 Rust 无头 stdio 服务端 `game-platform-mcp.exe` 与本机 `127.0.0.1:0` 回环 Three.js 资源服，直接复用同一套清册、存档、高分榜与截图（默认与独立版互通 `%LOCALAPPDATA%\game-platform\`）。
+   - 在 `app-platform` 导入本目录后自动识别为 **「Tauri / MCP 右侧直显」**，隐藏冗余标题栏控制键并实时联动宿主三套主题，内置与本地 3D 游戏均可在右侧画布直接畅玩，需要大屏时仍可一键「另开独立窗」。
+
 ---
 
 ## 快速开始与常用命令
@@ -48,11 +52,14 @@ cargo clippy --workspace --all-targets -- -D warnings    # Rust 静态零警告�
 cargo test --workspace                                   # 纯 Rust 核心、协议安全、内置同步与模板单测
 ```
 
-### 内容指纹增量 Release 构建
+### 内容指纹增量 Release 构建（桌面端 + MCP 服务端双宿同步）
 
 ```powershell
-# 增量构建（未改动源码或内置游戏时秒级命中 SHA-256 指纹缓存跳过；若 exe 被占用自动同盘避让更名）
+# 增量构建（同步产出 dist-mcp/index.html、game-platform-mcp.exe 与 game-platform.exe；未改动时命中 SHA-256 缓存秒级跳过）
 npm run build:release
+
+# 单独构建 SEP-1865 单文件 MCP 前端
+npm run build:mcp
 
 # 仅检查缓存命中状态
 npm run build:release:check
@@ -61,7 +68,7 @@ npm run build:release:check
 npm run build:release:force
 ```
 
-编译产物位于 `target\release\game-platform.exe`。支持 `--state-dir <隔离目录>`、`--view=<workbench|hall|monitor|manage>`、`--play=<游戏ID或目录名>`、`--open-settings` 与 `--self-check` 命令行参数；默认私有数据隔离保存在 `%LOCALAPPDATA%\game-platform\`。
+编译产物位于 `target\release\game-platform.exe`（独立桌面端）与 `target\release\game-platform-mcp.exe`（SEP-1865 MCP 服务端）。支持 `--state-dir <隔离目录>`、`--view=<workbench|hall|monitor|manage>`、`--play=<游戏ID或目录名>`、`--open-settings` 与 `--self-check` 命令行参数；默认私有数据隔离保存在 `%LOCALAPPDATA%\game-platform\`。
 
 ---
 

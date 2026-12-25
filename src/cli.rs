@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CliOptions {
     pub state_dir: Option<PathBuf>,
+    pub plugin_root: Option<PathBuf>,
+    pub app_html: Option<PathBuf>,
     pub show_version: bool,
     pub self_check: bool,
     pub open_settings: bool,
@@ -28,16 +30,42 @@ impl CliOptions {
                 opts.self_check = true;
             } else if s == "--open-settings" {
                 opts.open_settings = true;
-            } else if let Some(val) = s.strip_prefix("--state-dir=") {
+            } else if let Some(val) = s
+                .strip_prefix("--state-dir=")
+                .or_else(|| s.strip_prefix("--data-dir="))
+                .or_else(|| s.strip_prefix("--data_dir="))
+            {
                 if !val.trim().is_empty() {
                     opts.state_dir = Some(PathBuf::from(val.trim()));
                 }
-            } else if s == "--state-dir"
+            } else if (s == "--state-dir" || s == "--data-dir" || s == "--data_dir")
                 && let Some(next) = iter.next()
             {
                 let v = next.as_ref().trim();
                 if !v.is_empty() {
                     opts.state_dir = Some(PathBuf::from(v));
+                }
+            } else if let Some(val) = s.strip_prefix("--plugin-root=") {
+                if !val.trim().is_empty() {
+                    opts.plugin_root = Some(PathBuf::from(val.trim()));
+                }
+            } else if s == "--plugin-root"
+                && let Some(next) = iter.next()
+            {
+                let v = next.as_ref().trim();
+                if !v.is_empty() {
+                    opts.plugin_root = Some(PathBuf::from(v));
+                }
+            } else if let Some(val) = s.strip_prefix("--app-html=") {
+                if !val.trim().is_empty() {
+                    opts.app_html = Some(PathBuf::from(val.trim()));
+                }
+            } else if s == "--app-html"
+                && let Some(next) = iter.next()
+            {
+                let v = next.as_ref().trim();
+                if !v.is_empty() {
+                    opts.app_html = Some(PathBuf::from(v));
                 }
             } else if let Some(val) = s.strip_prefix("--play=") {
                 if !val.trim().is_empty() {

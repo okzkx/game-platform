@@ -4,14 +4,14 @@ kind: segment
 id: "5.2"
 step: 5
 title: 前端MCP双宿桥接单文件构建与app-platform实机内嵌验收
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 实现前端零额外依赖 SEP-1865 postMessage 桥接与三主题实时联动、vite-plugin-singlefile 单文件打包、双宿增量 Release 构建，并在真实 app-platform.exe 中完成右侧直显与 3D 小游戏动态连拍终验；不修改 app-platform 仓库任何文件
 ---
 
 # 5.2 前端 MCP 双宿桥接、单文件构建与 app-platform 实机内嵌验收
 
-> 状态：**⬜ 待开工**（2026-12-25 已立案）｜ 上级：[步骤 5：Tauri 与 MCP 双宿内嵌支持与 app-platform 直显闭环](../README.md)
+> 状态：**✅ 收官**（2026-12-25）｜ 上级：[步骤 5：Tauri 与 MCP 双宿内嵌支持与 app-platform 直显闭环](../README.md)
 
 ## 计划
 
@@ -30,15 +30,24 @@ summary: 实现前端零额外依赖 SEP-1865 postMessage 桥接与三主题实�
 
 ## 结果
 
-尚未开工（2026-12-25 已立案）。
+分段 `5.2` 已于 2026-12-25 验收通过并收官：
+- 落地零外部运行时依赖的前端 SEP-1865 `postMessage` 客户端（`ui/src/mcp/sep1865Client.ts`）、`McpGameTransport`（`ui/src/mcp/mcpGameTransport.ts`）与 `McpHostBridge`（`ui/src/host/mcpHostBridge.ts`），内嵌态自动隐藏窗口三键、手动缩放与托盘项，实时同步暖纸 / 深色 / 羊皮纸三主题变量，游戏舞台自动指向后端 `127.0.0.1` 回环资源服。
+- 新增零 `@tauri-apps/*` 残留的单文件入口（`ui/mcp-app.html` + `ui/src/mcp-main.tsx` + `vite.mcp.config.ts`），`npm run build:mcp` 产出 `dist-mcp/index.html`（`603.6 KB`，`hasTauri=False`、`multiSurfaceWarmPaper=True`）。
+- 升级 `scripts/build-release.ps1` 为四目标 SHA-256 增量构建（`ui` / `mcp_ui` / `mcp_server` / `desktop`），同步产出 `dist-mcp/index.html`（`603.6 KB`）、`target/release/game-platform-mcp.exe`（`2.73 MB`）与 `target/release/game-platform.exe`（`11.08 MB`），二次自检四项全命中缓存；更新 `scripts/check-arch.mjs`、`README.md` 与 `AGENTS.md`。
+- 全仓自动化门禁全绿：`check:arch`、`tsc --noEmit`、`vitest`（6 文件 12 项）、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace`（21/21）。
+- 真实 `app-platform.exe`（v0.1.0，`--state-dir` 临时隔离）实机内嵌验收全部实看通过：
+  - 点击「重新探测」识别为 `Tauri / MCP 内嵌`，点击「右侧直显」拉起 `game-platform-mcp.exe`（仅占 ~18–20 MB 内存）；
+  - 暖纸与深色双主题视觉完美融合、无双顶栏套娃、成功互通读取独立版 `%LOCALAPPDATA%\game-platform\` 下的真实最高分（`722`）与存档；
+  - 在 `app-platform` 右侧直显画布内点击「立即开玩」成功运行内置 Three.js 3D 游戏《霓虹轨道冲刺》（`60 FPS · 16.7 ms · DC 34`），双帧间隔 1.5s 连拍 SHA-256 像素哈希互异（`822117BB0D44` vs `7F1A39FEB824`）；
+  - 发送 `WM_CLOSE` 在 `100–107 ms` 内 `ExitCode=0` 退出且 `game-platform-mcp.exe` 零残留；独立 `game-platform.exe` 复验 `51 ms` `ExitCode=0` 零回归。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 5.2.1 | 实现前端 SEP-1865 `postMessage` 客户端、`McpGameTransport`、`McpHostBridge`、三主题实时同步、`vite-plugin-singlefile` 单文件构建与 Vitest 单测 | 尚未开工 |
-| 5.2.2 | 升级 `scripts/build-release.ps1` 双宿内容指纹增量构建（`dist-mcp` + `game-platform-mcp.exe` + `game-platform.exe`）并同步 `README.md` / `AGENTS.md` | 尚未开工 |
-| 5.2.3 | 执行全仓质量门禁、真实 `app-platform.exe` 右侧直显 + Three.js 3D 动态连拍审图、MCP 退出零残留核验及独立 `game-platform.exe` 零回归验收 | 尚未开工 |
+| 5.2.1 | 实现前端 SEP-1865 `postMessage` 客户端、`McpGameTransport`、`McpHostBridge`、三主题实时同步、`vite-plugin-singlefile` 单文件构建与 Vitest 单测 | ✅ 已验收（`275b408`）：6 文件 12 项前端单测全绿，`dist-mcp/index.html` 603.6 KB 零 Tauri 残留且命中暖纸多表面识别 |
+| 5.2.2 | 升级 `scripts/build-release.ps1` 双宿内容指纹增量构建（`dist-mcp` + `game-platform-mcp.exe` + `game-platform.exe`）并同步 `README.md` / `AGENTS.md` | ✅ 已验收（`5bd7290`）：四目标 SHA-256 增量构建与二次缓存命中通过，`check:arch` 增加 `mcp_config.json` 与单文件零 Tauri 守护 |
+| 5.2.3 | 执行全仓质量门禁、真实 `app-platform.exe` 右侧直显 + Three.js 3D 动态连拍审图、MCP 退出零残留核验及独立 `game-platform.exe` 零回归验收 | ✅ 已实机验收：暖纸/深色双宿直显、独立版存档/高分互通、`60 FPS / DC 34` 内嵌 3D 双帧哈希动态变化、`WM_CLOSE` 零残留与独立版零回归全部通过 |
 
 ## 详细材料
 

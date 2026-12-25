@@ -8,6 +8,10 @@ version = "0.1.0"
 edition = "2024"
 description = "game-platform · 游戏创意中心：基于 Tauri v2 + 纯 Rust 核心的纯 Web（Three.js）小游戏聚合桌面平台"
 
+[[bin]]
+name = "game-platform-mcp"
+path = "src/bin/game-platform-mcp.rs"
+
 [dependencies]
 anyhow = "1"
 base64 = "0.22"

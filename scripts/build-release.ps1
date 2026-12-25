@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-  [ValidateSet('all', 'ui', 'desktop')]
+  [ValidateSet('all', 'ui', 'mcp-ui', 'mcp-server', 'desktop')]
   [string]$Target = 'all',
   [switch]$Force,
   [switch]$CheckOnly
@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $cachePath = Join-Path $repoRoot 'target\.incremental-build-cache.json'
-$cacheVersion = 1
+$cacheVersion = 2
 
 function Collect-FilesRecursive([string]$BaseDir, [string[]]$ExcludeDirNames) {
   $result = New-Object System.Collections.Generic.List[string]
@@ -128,36 +128,53 @@ function Evacuate-LockedBinary([string]$ReleaseDir, [string]$ExeName) {
   }
 }
 
-$excludeCommon = @('node_modules', 'target', 'dist', '.git', '.vite', 'gen')
+$excludeCommon = @('node_modules', 'target', 'dist', 'dist-mcp', '.git', '.vite', 'gen')
 $uiHash = Compute-TreeFingerprint -RootDir $repoRoot `
   -RelFiles @('package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts') `
   -RelDirs @('ui') `
   -ExcludeDirs $excludeCommon
 
-$desktopHash = Compute-TreeFingerprint -RootDir $repoRoot `
+$mcpUiHash = Compute-TreeFingerprint -RootDir $repoRoot `
+  -RelFiles @('package.json', 'package-lock.json', 'tsconfig.json', 'vite.mcp.config.ts') `
+  -RelDirs @('ui') `
+  -ExcludeDirs $excludeCommon
+
+$coreRustHash = Compute-TreeFingerprint -RootDir $repoRoot `
   -RelFiles @(
     'Cargo.toml', 'Cargo.lock', 'build.rs',
-    'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
     'node_modules/three/build/three.module.min.js',
     'node_modules/three/build/three.core.min.js'
   ) `
-  -RelDirs @('src', 'src-tauri/src', 'src-tauri/capabilities', 'src-tauri/icons', 'games', 'shared') `
+  -RelDirs @('src', 'games', 'shared') `
   -ExcludeDirs $excludeCommon
-$desktopCombinedHash = "$desktopHash|$uiHash"
+
+$tauriShellHash = Compute-TreeFingerprint -RootDir $repoRoot `
+  -RelFiles @('src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs') `
+  -RelDirs @('src-tauri/src', 'src-tauri/capabilities', 'src-tauri/icons') `
+  -ExcludeDirs $excludeCommon
+
+$mcpServerCombinedHash = "$coreRustHash|$mcpUiHash"
+$desktopCombinedHash = "$coreRustHash|$tauriShellHash|$uiHash"
 
 $cache = Load-BuildCache $cachePath
 $distIndex = Join-Path $repoRoot 'dist\index.html'
+$distMcpIndex = Join-Path $repoRoot 'dist-mcp\index.html'
 $releaseDir = Join-Path $repoRoot 'target\release'
 $releaseExe = Join-Path $releaseDir 'game-platform.exe'
+$releaseMcpExe = Join-Path $releaseDir 'game-platform-mcp.exe'
 
 $needUi = $Force -or ($cache['ui'] -ne $uiHash) -or (-not (Test-Path -LiteralPath $distIndex -PathType Leaf))
+$needMcpUi = $Force -or ($cache['mcp_ui'] -ne $mcpUiHash) -or (-not (Test-Path -LiteralPath $distMcpIndex -PathType Leaf))
+$needMcpServer = $Force -or ($cache['mcp_server'] -ne $mcpServerCombinedHash) -or (-not (Test-Path -LiteralPath $releaseMcpExe -PathType Leaf))
 $needDesktop = $Force -or ($cache['desktop'] -ne $desktopCombinedHash) -or (-not (Test-Path -LiteralPath $releaseExe -PathType Leaf))
 
 $runUi = ($Target -eq 'all' -or $Target -eq 'ui')
+$runMcpUi = ($Target -eq 'all' -or $Target -eq 'mcp-ui' -or $Target -eq 'mcp-server')
+$runMcpServer = ($Target -eq 'all' -or $Target -eq 'mcp-server')
 $runDesktop = ($Target -eq 'all' -or $Target -eq 'desktop')
 
 if ($CheckOnly) {
-  Write-Host "[增量构建自检] ui=$(if($needUi){'待构建'}else{'命中缓存'}) | desktop=$(if($needDesktop){'待构建'}else{'命中缓存'})"
+  Write-Host "[增量构建自检] ui=$(if($needUi){'待构建'}else{'命中缓存'}) | mcp_ui=$(if($needMcpUi){'待构建'}else{'命中缓存'}) | mcp_server=$(if($needMcpServer){'待构建'}else{'命中缓存'}) | desktop=$(if($needDesktop){'待构建'}else{'命中缓存'})"
   exit 0
 }
 
@@ -165,32 +182,65 @@ Push-Location $repoRoot
 try {
   if ($runUi) {
     if ($needUi) {
-      Write-Host '[增量构建] 1/2 正在构建前端生产包 (npm run build)...'
+      Write-Host '[增量构建] 1/4 正在构建桌面前端生产包 (npm run build)...'
       & npm run build
-      if ($LASTEXITCODE -ne 0) { throw "前端构建失败 (exit=$LASTEXITCODE)" }
+      if ($LASTEXITCODE -ne 0) { throw "桌面前端构建失败 (exit=$LASTEXITCODE)" }
       $cache['ui'] = $uiHash
       Save-BuildCache $cachePath $cache
     } else {
-      Write-Host '[增量构建] 1/2 前端源码未变化，命中 SHA-256 指纹缓存跳过构建。'
+      Write-Host '[增量构建] 1/4 桌面前端未变化，命中 SHA-256 指纹缓存跳过。'
+    }
+  }
+
+  if ($runMcpUi) {
+    if ($needMcpUi) {
+      Write-Host '[增量构建] 2/4 正在构建 SEP-1865 MCP 单文件前端 (npm run build:mcp)...'
+      & npm run build:mcp
+      if ($LASTEXITCODE -ne 0) { throw "MCP 单文件前端构建失败 (exit=$LASTEXITCODE)" }
+      $cache['mcp_ui'] = $mcpUiHash
+      Save-BuildCache $cachePath $cache
+    } else {
+      Write-Host '[增量构建] 2/4 MCP 单文件前端未变化，命中 SHA-256 指纹缓存跳过。'
+    }
+  }
+
+  if ($runMcpServer) {
+    if ($needMcpServer) {
+      Evacuate-LockedBinary -ReleaseDir $releaseDir -ExeName 'game-platform-mcp.exe'
+      Write-Host '[增量构建] 3/4 正在构建纯 Rust MCP 服务端 (cargo build --release --bin game-platform-mcp)...'
+      & cargo build --release --bin game-platform-mcp
+      if ($LASTEXITCODE -ne 0) { throw "MCP 服务端 Release 构建失败 (exit=$LASTEXITCODE)" }
+      $cache['mcp_server'] = $mcpServerCombinedHash
+      Save-BuildCache $cachePath $cache
+    } else {
+      Write-Host '[增量构建] 3/4 MCP 服务端核心与单文件前端均未变化，命中缓存跳过。'
     }
   }
 
   if ($runDesktop) {
     if ($needDesktop) {
       Evacuate-LockedBinary -ReleaseDir $releaseDir -ExeName 'game-platform.exe'
-      Write-Host '[增量构建] 2/2 正在构建桌面 Release 产物 (cargo build --release --features custom-protocol)...'
+      Write-Host '[增量构建] 4/4 正在构建桌面 Release 产物 (cargo build --release --features custom-protocol)...'
       & cargo build --manifest-path src-tauri/Cargo.toml --release --features custom-protocol
       if ($LASTEXITCODE -ne 0) { throw "桌面端 Release 构建失败 (exit=$LASTEXITCODE)" }
       $cache['desktop'] = $desktopCombinedHash
       Save-BuildCache $cachePath $cache
     } else {
-      Write-Host '[增量构建] 2/2 Rust、内置 Three.js 游戏与前端指纹均未变化，命中缓存秒级跳过！'
+      Write-Host '[增量构建] 4/4 桌面端核心与前端指纹均未变化，命中缓存秒级跳过！'
     }
   }
 
+  if (Test-Path -LiteralPath $distMcpIndex -PathType Leaf) {
+    $kb = [Math]::Round((Get-Item -LiteralPath $distMcpIndex).Length / 1KB, 1)
+    Write-Host "[增量构建完成] MCP 单文件界面：$distMcpIndex ($kb KB)"
+  }
+  if (Test-Path -LiteralPath $releaseMcpExe -PathType Leaf) {
+    $mb = [Math]::Round((Get-Item -LiteralPath $releaseMcpExe).Length / 1MB, 2)
+    Write-Host "[增量构建完成] MCP 服务端就绪：$releaseMcpExe ($mb MB)"
+  }
   if (Test-Path -LiteralPath $releaseExe -PathType Leaf) {
     $mb = [Math]::Round((Get-Item -LiteralPath $releaseExe).Length / 1MB, 2)
-    Write-Host "[增量构建完成] 产物就绪：$releaseExe ($mb MB)"
+    Write-Host "[增量构建完成] 桌面端产物就绪：$releaseExe ($mb MB)"
   }
 } finally {
   Pop-Location
