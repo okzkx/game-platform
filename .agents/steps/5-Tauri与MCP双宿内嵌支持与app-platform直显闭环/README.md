@@ -4,8 +4,8 @@ kind: step
 id: 5
 title: Tauri与MCP双宿内嵌支持与app-platform直显闭环
 milestone: M5
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 为 game-platform 补齐 SEP-1865 纯 Rust MCP 服务端、本机 127.0.0.1 回环 Three.js 资源服、前端双宿 postMessage 桥接与单文件 UI 构建，实现无缝内嵌进 app-platform 右侧原生直显并兼容 Antigravity 插件
 updated_at: "2026-12-25"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 5：Tauri 与 MCP 双宿内嵌支持与 app-platform 直显闭环
 
-> 状态：**⬜ 已立案待开工（2026-12-25）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**🚧 施工中（2026-12-25 启动）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 让 `game-platform · 游戏创意中心` 既保留原有独立桌面客户端 `game-platform.exe`，又能遵循 **SEP-1865 MCP App** 协议直接被 `app-platform` 自动探测并升级为「Tauri / MCP 右侧直显」，在宿主工作台右侧无缝打开游戏大厅、档案与 Three.js 3D 小游戏，同时自动同步暖纸 / 深色 / 羊皮纸三套主题，并天然兼容 Antigravity Global 插件。
 
