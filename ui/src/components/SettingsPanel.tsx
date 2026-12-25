@@ -20,6 +20,8 @@ interface SettingsPanelProps {
   dataDir: string;
   version?: string;
   canZoomUi: boolean;
+  canToggleTheme?: boolean;
+  canControlWindow?: boolean;
   initialSection?: SettingsSection;
   onUpdatePrefs: (patch: Partial<GamePreferences>) => void;
   onOpenDataDir?: () => void;
@@ -90,6 +92,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   dataDir,
   version,
   canZoomUi,
+  canToggleTheme = true,
+  canControlWindow = true,
   initialSection = 'all',
   onUpdatePrefs,
   onOpenDataDir,
@@ -182,7 +186,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <div className="gp-settings-card">
                 <div className="gp-settings-subhead">
                   <span>界面主题</span>
-                  <span className="gp-settings-hint">暖纸 / 深色 / 羊皮纸三套色板</span>
+                  <span className="gp-settings-hint">
+                    {canToggleTheme
+                      ? '暖纸 / 深色 / 羊皮纸三套色板'
+                      : '内嵌模式自动同步宿主主题（暖纸 / 深色 / 羊皮纸）'}
+                  </span>
                 </div>
                 <div className="gp-theme-card-grid" role="radiogroup" aria-label="界面主题">
                   {THEME_CARDS.map((card) => {
@@ -193,8 +201,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         type="button"
                         role="radio"
                         aria-checked={active}
+                        disabled={!canToggleTheme}
                         className={`gp-theme-card ${active ? 'is-active' : ''}`}
-                        onClick={() => onUpdatePrefs({ theme: card.id })}
+                        onClick={() => canToggleTheme && onUpdatePrefs({ theme: card.id })}
                       >
                         <div
                           className="gp-theme-preview"
@@ -261,7 +270,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     <div className="gp-settings-hint">
                       {canZoomUi
                         ? '基于 WebView2 原生缩放，字体锐利无模糊，支持 80%–150%'
-                        : '当前为纯浏览器预览模式，打包桌面端后启用原生 WebView 缩放'}
+                        : canToggleTheme
+                          ? '当前为纯浏览器预览模式，打包桌面端后启用原生 WebView 缩放'
+                          : '当前处于 MCP 内嵌模式，界面缩放由宿主平台（app-platform）统一控制'}
                     </div>
                   </div>
                   <span className={`gp-settings-zoom-badge gp-mono ${zoomPercent !== 100 ? 'is-custom' : ''}`}>
@@ -528,21 +539,25 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   </select>
                 </div>
 
-                <div className="gp-settings-divider" />
+                {canControlWindow && (
+                  <>
+                    <div className="gp-settings-divider" />
 
-                <label className="gp-settings-toggle-row">
-                  <input
-                    type="checkbox"
-                    checked={prefs.minimizeToTray}
-                    onChange={(e) => onUpdatePrefs({ minimizeToTray: e.target.checked })}
-                  />
-                  <div>
-                    <div className="gp-settings-label">关闭按钮最小化到系统托盘常驻</div>
-                    <div className="gp-settings-hint">
-                      开启后点右上角关闭键隐入系统托盘，右键托盘图标可一键恢复或彻底退出
-                    </div>
-                  </div>
-                </label>
+                    <label className="gp-settings-toggle-row">
+                      <input
+                        type="checkbox"
+                        checked={prefs.minimizeToTray}
+                        onChange={(e) => onUpdatePrefs({ minimizeToTray: e.target.checked })}
+                      />
+                      <div>
+                        <div className="gp-settings-label">关闭按钮最小化到系统托盘常驻</div>
+                        <div className="gp-settings-hint">
+                          开启后点右上角关闭键隐入系统托盘，右键托盘图标可一键恢复或彻底退出
+                        </div>
+                      </div>
+                    </label>
+                  </>
+                )}
               </div>
             </section>
           )}

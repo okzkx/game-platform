@@ -18,9 +18,8 @@ import { SettingsPanel, type SettingsSection } from './components/SettingsPanel'
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
-import { defaultHostBridge } from './host/tauriHostBridge';
 import type { HostBridge } from './host/types';
-import { defaultTransport, type GamePlatformTransport } from './transport';
+import type { GamePlatformTransport } from './transport';
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_UI_ZOOM,
@@ -33,17 +32,15 @@ import {
   type GamePreferences,
   type GameRegistryData,
   type MainView,
+  type ThemeId,
 } from './types';
 
 interface AppProps {
-  transport?: GamePlatformTransport;
-  hostBridge?: HostBridge;
+  transport: GamePlatformTransport;
+  hostBridge: HostBridge;
 }
 
-export const App: React.FC<AppProps> = ({
-  transport = defaultTransport,
-  hostBridge = defaultHostBridge,
-}) => {
+export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
   const [registry, setRegistry] = useState<GameRegistryData>({
     version: 1,
     categories: [],
@@ -72,6 +69,9 @@ export const App: React.FC<AppProps> = ({
   const [saveVersion, setSaveVersion] = useState(0);
   const [screenshotVersion, setScreenshotVersion] = useState(0);
   const [activeInstances, setActiveInstances] = useState<Record<string, ActiveGameInstance>>({});
+  const [hostTheme, setHostTheme] = useState<ThemeId | null>(
+    () => hostBridge.getHostTheme?.() ?? null,
+  );
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'ok' | 'error' } | null>(null);
 
   // 访问历史栈（Alt+← / Alt+→）
@@ -151,9 +151,18 @@ export const App: React.FC<AppProps> = ({
   }, [bootstrap]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = prefs.theme;
-    document.documentElement.style.colorScheme = prefs.theme === 'dark' ? 'dark' : 'light';
-  }, [prefs.theme]);
+    if (!hostBridge.subscribeHostTheme) return;
+    return hostBridge.subscribeHostTheme(setHostTheme);
+  }, [hostBridge]);
+
+  const effectiveTheme: ThemeId = hostBridge.canToggleTheme
+    ? prefs.theme
+    : (hostTheme ?? prefs.theme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = effectiveTheme;
+    document.documentElement.style.colorScheme = effectiveTheme === 'dark' ? 'dark' : 'light';
+  }, [effectiveTheme]);
 
   useEffect(() => {
     if (!prefsLoaded || !hostBridge.canZoomUi) return;
@@ -481,7 +490,12 @@ export const App: React.FC<AppProps> = ({
   const stageVisible = prefs.activeView === 'workbench' && stageGameId !== null;
 
   return (
-    <div className={`gp-root ${immersive ? 'is-immersive' : ''}`} data-theme={prefs.theme}>
+    <div
+      className={`gp-root ${immersive ? 'is-immersive' : ''} ${
+        hostBridge.hostKind === 'mcp' ? 'is-embedded' : ''
+      }`}
+      data-theme={effectiveTheme}
+    >
       <TopBar
         sidebarCollapsed={prefs.sidebarCollapsed}
         activeGame={selectedGame}
@@ -547,7 +561,7 @@ export const App: React.FC<AppProps> = ({
             ref={stageRef}
             activeGameId={stageGameId}
             visible={stageVisible}
-            themeId={prefs.theme}
+            themeId={effectiveTheme}
             keepaliveLimit={prefs.webglKeepaliveLimit}
             autoPauseOnSwitch={prefs.autoPauseOnSwitch}
             defaultVolume={prefs.defaultVolume}
@@ -745,21 +759,25 @@ export const App: React.FC<AppProps> = ({
         playingCount={stats.playingCount}
         pausedCount={stats.pausedCount}
         totalPlaySeconds={stats.totalPlaySeconds}
-        theme={prefs.theme}
+        theme={effectiveTheme}
         uiZoom={prefs.uiZoom}
         dataDir={dataDir}
+        hostKind={hostBridge.hostKind}
+        canZoomUi={hostBridge.canZoomUi}
         onOpenAppearanceSettings={() => {
-          setSettingsSection('appearance');
+          setSettingsSection(hostBridge.canToggleTheme ? 'appearance' : 'gameplay');
           setSettingsOpen(true);
         }}
       />
 
       {settingsOpen && (
         <SettingsPanel
-          prefs={prefs}
+          prefs={{ ...prefs, theme: effectiveTheme }}
           dataDir={dataDir}
           version={version}
           canZoomUi={hostBridge.canZoomUi}
+          canToggleTheme={hostBridge.canToggleTheme}
+          canControlWindow={hostBridge.canControlWindow}
           initialSection={settingsSection}
           onUpdatePrefs={updatePrefs}
           onOpenDataDir={() => {
@@ -808,7 +826,13 @@ export const App: React.FC<AppProps> = ({
             setSettingsOpen(true);
           }}
           onOpenShortcuts={() => setShortcutsOpen(true)}
-          onSwitchTheme={(theme) => updatePrefs({ theme })}
+          onSwitchTheme={(theme) => {
+            if (!hostBridge.canToggleTheme) {
+              notify('当前处于 MCP 内嵌模式，界面主题跟随宿主平台实时同步', 'info');
+              return;
+            }
+            updatePrefs({ theme });
+          }}
           onCloseBackgroundGames={() => {
             stageRef.current?.closeBackgroundGames(stageGameId);
             notify('已释放全部后台保活 WebGL 实例', 'ok');

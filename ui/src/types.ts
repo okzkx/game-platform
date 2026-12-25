@@ -160,6 +160,7 @@ export interface BootstrapPayload {
   openSettingsOnBoot: boolean;
   autoPlayGameId?: string | null;
   initialView?: string | null;
+  assetBaseUrl?: string | null;
 }
 
 /** 单个活跃/保活 WebGL 游戏实例的前端运行态摘要 */

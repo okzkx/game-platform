@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:mcp": "vite build --config vite.mcp.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:arch": "node scripts/check-arch.mjs",
@@ -38,6 +39,7 @@
     "jsdom": "^26.1.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.1.4"
   }
 }
