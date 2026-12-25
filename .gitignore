@@ -8,6 +8,7 @@
 /node_modules/
 /ui/node_modules/
 /dist/
+/dist-mcp/
 /.vite/
 npm-debug.log*
 yarn-debug.log*

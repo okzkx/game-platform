@@ -11,20 +11,23 @@ fn main() {
 
     println!("cargo:rerun-if-changed=shared/gp-sdk.js");
     println!("cargo:rerun-if-changed=games");
+    println!("cargo:rerun-if-changed=dist-mcp/index.html");
     println!("cargo:rerun-if-changed=node_modules/three/build/three.module.min.js");
     println!("cargo:rerun-if-changed=node_modules/three/build/three.core.min.js");
 
     let mut code = String::new();
-    code.push_str("// 自动生成：离线共享 Three.js 与内置游戏资源表\n");
+    code.push_str("// 自动生成：离线共享 Three.js、MCP 单文件界面与内置游戏资源表\n");
 
-    // 1. 共享离线 Three.js ES 模块（three.module.min.js + three.core.min.js）与 gp-sdk.js
+    // 1. 共享离线 Three.js ES 模块（three.module.min.js + three.core.min.js）、gp-sdk.js 与可选 MCP 单文件界面
     let three_mod = manifest_dir.join("node_modules/three/build/three.module.min.js");
     let three_core = manifest_dir.join("node_modules/three/build/three.core.min.js");
     let gp_sdk = manifest_dir.join("shared/gp-sdk.js");
+    let mcp_html = manifest_dir.join("dist-mcp/index.html");
 
     write_embedded_const(&mut code, "EMBEDDED_THREE_MODULE_JS", &three_mod);
     write_embedded_const(&mut code, "EMBEDDED_THREE_CORE_JS", &three_core);
     write_embedded_const(&mut code, "EMBEDDED_GP_SDK_JS", &gp_sdk);
+    write_embedded_const(&mut code, "EMBEDDED_MCP_APP_HTML", &mcp_html);
 
     // 2. 递归收录 games/** 内置纯 Web Three.js 小游戏全部文件
     let games_dir = manifest_dir.join("games");

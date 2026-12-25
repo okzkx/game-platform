@@ -254,4 +254,7 @@ pub struct BootstrapPayload {
     pub open_settings_on_boot: bool,
     pub auto_play_game_id: Option<String>,
     pub initial_view: Option<String>,
+    /// MCP 内嵌模式伴生的本机回环资源服地址（如 `http://127.0.0.1:51234`），独立 Tauri 桌面版为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_base_url: Option<String>,
 }
