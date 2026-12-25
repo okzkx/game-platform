@@ -251,4 +251,4 @@ export class TauriHostBridge implements HostBridge {
   }
 }
 
-export const defaultHostBridge = new TauriHostBridge();
+export const defaultHostBridge: HostBridge = new TauriHostBridge();

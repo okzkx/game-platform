@@ -4,9 +4,11 @@ import './styles/fonts.css';
 import './styles/theme.css';
 import './styles/shell.css';
 import { App } from './App';
+import { defaultHostBridge } from './host/tauriHostBridge';
+import { defaultTransport } from './transport';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <App transport={defaultTransport} hostBridge={defaultHostBridge} />
   </React.StrictMode>,
 );
