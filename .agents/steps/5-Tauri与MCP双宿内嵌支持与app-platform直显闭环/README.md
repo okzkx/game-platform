@@ -4,8 +4,8 @@ kind: step
 id: 5
 title: Tauri与MCP双宿内嵌支持与app-platform直显闭环
 milestone: M5
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 为 game-platform 补齐 SEP-1865 纯 Rust MCP 服务端、本机 127.0.0.1 回环 Three.js 资源服、前端双宿 postMessage 桥接与单文件 UI 构建，实现无缝内嵌进 app-platform 右侧原生直显并兼容 Antigravity 插件
 updated_at: "2026-12-25"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 5：Tauri 与 MCP 双宿内嵌支持与 app-platform 直显闭环
 
-> 状态：**🚧 施工中（2026-12-25 启动）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-25）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 让 `game-platform · 游戏创意中心` 既保留原有独立桌面客户端 `game-platform.exe`，又能遵循 **SEP-1865 MCP App** 协议直接被 `app-platform` 自动探测并升级为「Tauri / MCP 右侧直显」，在宿主工作台右侧无缝打开游戏大厅、档案与 Three.js 3D 小游戏，同时自动同步暖纸 / 深色 / 羊皮纸三套主题，并天然兼容 Antigravity Global 插件。
 
@@ -40,7 +40,11 @@ docs:
 
 ## 结果
 
-尚未开工（2026-12-25 已立案）。
+步骤 5 已于 2026-12-25 全段验收通过并收官合入主干：
+- 交付纯 Rust 本机回环 HTTP 资源服务器（`src/runtime/loopback_server.rs`，严格监听 `127.0.0.1:0`，直接复用 `resolve_game_asset_request` 全部路由、离线 Three.js r175、内存流 `gp-sdk.js` 注入与 403 越界防护）与纯 Rust SEP-1865 stdio MCP 服务端（`src/mcp/` + `target/release/game-platform-mcp.exe`，`2.73 MB`），暴露 31 项 MCP 工具并经 `game_bootstrap.assetBaseUrl` 下发回环资源基址。
+- 交付根目录 `mcp_config.json` 与 `plugin.json`，原生支持 `app-platform` 的默认原生数据互通（与独立 `game-platform.exe` 共享 `%LOCALAPPDATA%\game-platform\` 清册、存档、高分与截图）与可选沙箱隔离模式。
+- 交付零外部运行时依赖的前端 SEP-1865 `postMessage` 客户端、`McpGameTransport`、`McpHostBridge`、零 `@tauri-apps/*` 残留的单文件入口（`dist-mcp/index.html`，`603.6 KB`）与四目标 SHA-256 增量 Release 构建脚本（`scripts/build-release.ps1`），同步完善 `scripts/check-arch.mjs`、`README.md` 与 `AGENTS.md`。
+- 全仓质量门禁全绿（`check:arch`、`tsc --noEmit`、`vitest` 6 文件 12/12、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace` 21/21）；真实 `app-platform.exe` 实机内嵌验收通过重新探测、暖纸与深色双主题融合、与独立版存档/最高分（`722`）互通、内嵌 60 FPS / DC 34《霓虹轨道冲刺》双帧哈希动态渲染及 `WM_CLOSE` 100ms 零残留退出，独立 `game-platform.exe` 复验零回归。
 
 ## 施工顺序
 
