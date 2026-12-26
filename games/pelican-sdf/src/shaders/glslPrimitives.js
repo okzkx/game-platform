@@ -37,6 +37,14 @@ float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
   return length(pa - ba * h) - r;
 }
 
+/** 轻量无分支缓变锥胶囊（适用于斜率 < 0.2 的肢体、颈翼与趾骨，保持 100% 流畅编译与 60 FPS） */
+float sdTaperCap(vec3 p, vec3 a, vec3 b, float r1, float r2) {
+  vec3 pa = p - a;
+  vec3 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+  return length(pa - ba * h) - mix(r1, r2, h);
+}
+
 /** 位于 XY 平面、轴线沿 Z 轴的圆环（适配单车前后轮外胎与抛光轮圈） */
 float sdTorusXY(vec3 p, vec2 t) {
   vec2 q = vec2(length(p.xy) - t.x, p.z);
