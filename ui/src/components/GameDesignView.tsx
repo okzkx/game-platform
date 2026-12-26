@@ -301,7 +301,9 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
   const debounceTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const saveInFlightRef = useRef(false);
+  const inFlightPromiseRef = useRef<Promise<unknown> | null>(null);
   const pendingResaveRef = useRef(false);
+  const skipAutoSaveRef = useRef(false);
   const latestRef = useRef({
     gameId: game.id,
     loaded: false,
@@ -361,17 +363,25 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
         window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
       }
-      // 切换游戏或离开设计页前自动补齐未落盘修改，避免丢失输入
+      // 切换游戏或离开设计页前自动补齐未落盘修改，避免丢失输入；若已有保存请求在飞，串行排队避免乱序覆盖
       const snap = latestRef.current;
       const dirtyOnUnmount =
+        !skipAutoSaveRef.current &&
         snap.loaded &&
         !snap.loadError &&
         (snap.draft.gameplayPrompt !== snap.saved.gameplayPrompt ||
           snap.draft.artAssetPrompt !== snap.saved.artAssetPrompt);
       if (dirtyOnUnmount) {
-        void transport
-          .saveGameDesign(snap.gameId, snap.draft.gameplayPrompt, snap.draft.artAssetPrompt)
-          .catch(() => {});
+        const finalSave = () => {
+          void transport
+            .saveGameDesign(snap.gameId, snap.draft.gameplayPrompt, snap.draft.artAssetPrompt)
+            .catch(() => {});
+        };
+        if (inFlightPromiseRef.current) {
+          void inFlightPromiseRef.current.finally(finalSave);
+        } else {
+          finalSave();
+        }
       }
     };
   }, [loadDesign, transport]);
@@ -383,7 +393,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
         debounceTimerRef.current = null;
       }
       const snap = latestRef.current;
-      if (!snap.loaded || snap.loadError) return;
+      if (skipAutoSaveRef.current || !snap.loaded || snap.loadError) return;
       const dirtyNow =
         snap.draft.gameplayPrompt !== snap.saved.gameplayPrompt ||
         snap.draft.artAssetPrompt !== snap.saved.artAssetPrompt;
@@ -405,12 +415,14 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
       }
 
       const payload = { ...snap.draft };
+      const req = transport.saveGameDesign(
+        snap.gameId,
+        payload.gameplayPrompt,
+        payload.artAssetPrompt,
+      );
+      inFlightPromiseRef.current = req;
       try {
-        const doc = await transport.saveGameDesign(
-          snap.gameId,
-          payload.gameplayPrompt,
-          payload.artAssetPrompt,
-        );
+        const doc = await req;
         if (mountedRef.current) {
           setSaved(payload);
           setSource(doc.source);
@@ -430,7 +442,8 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
         }
       } finally {
         saveInFlightRef.current = false;
-        if (pendingResaveRef.current && mountedRef.current) {
+        inFlightPromiseRef.current = null;
+        if (pendingResaveRef.current && mountedRef.current && !skipAutoSaveRef.current) {
           pendingResaveRef.current = false;
           void flushSave(false);
         }
@@ -441,7 +454,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
 
   // 输入停止 1.2 秒后自动防抖保存
   useEffect(() => {
-    if (!isDirty) return;
+    if (!isDirty || skipAutoSaveRef.current) return;
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
     }
@@ -457,10 +470,18 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
     };
   }, [isDirty, draft.gameplayPrompt, draft.artAssetPrompt, flushSave]);
 
-  // Ctrl+S / Cmd+S 立即保存当前游戏设计
+  // Ctrl+S / Cmd+S 立即保存当前游戏设计（浮层弹窗/设置面板打开时不穿透）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 's'
+      ) {
+        if (document.querySelector('.gp-modal-backdrop, .gp-settings-backdrop')) {
+          return;
+        }
         e.preventDefault();
         void flushSave(true);
       }
@@ -529,6 +550,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
       onRegistryUpdated(res.registry);
       setLinkOpen(false);
       setLinkTarget('');
+      await loadDesign();
       onNotify(`已将游戏本体原位关联至「${res.game.name}」，原有提示词已完整保留`, 'ok');
     } catch (err) {
       setLinkError(err instanceof Error ? err.message : String(err));
@@ -688,7 +710,18 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
                       className="gp-btn gp-btn-sm gp-btn-danger"
                       onClick={() => {
                         setConfirmRemove(false);
-                        void onRemoveGame(game);
+                        skipAutoSaveRef.current = true;
+                        if (debounceTimerRef.current !== null) {
+                          window.clearTimeout(debounceTimerRef.current);
+                          debounceTimerRef.current = null;
+                        }
+                        void onRemoveGame(game).catch((err) => {
+                          skipAutoSaveRef.current = false;
+                          onNotify(
+                            `移出失败：${err instanceof Error ? err.message : String(err)}`,
+                            'error',
+                          );
+                        });
                       }}
                     >
                       确认移出

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   formatPlayDuration,
   formatScore,
+  isPlayableGame,
   sourceKindLabel,
   type ActiveGameInstance,
   type GameEntry,
@@ -10,6 +11,7 @@ import {
   IconActivity,
   IconBook,
   IconCube,
+  IconDesign,
   IconPause,
   IconPlay,
   IconStop,
@@ -24,6 +26,7 @@ interface MonitorStatsViewProps {
   keepaliveLimit: number;
   onFocusGame: (game: GameEntry) => void;
   onInspectGame: (game: GameEntry) => void;
+  onOpenDesign: (game: GameEntry) => void;
   onPauseGame: (gameId: string) => void;
   onResumeGame: (gameId: string) => void;
   onCloseGame: (gameId: string) => void;
@@ -48,6 +51,7 @@ export const MonitorStatsView: React.FC<MonitorStatsViewProps> = ({
   keepaliveLimit,
   onFocusGame,
   onInspectGame,
+  onOpenDesign,
   onPauseGame,
   onResumeGame,
   onCloseGame,
@@ -69,6 +73,8 @@ export const MonitorStatsView: React.FC<MonitorStatsViewProps> = ({
       return b.lastActiveAt - a.lastActiveAt;
     });
   }, [activeInstances]);
+
+  const playableGames = useMemo(() => games.filter(isPlayableGame), [games]);
 
   const summary = useMemo(() => {
     let playing = 0;
@@ -196,9 +202,9 @@ export const MonitorStatsView: React.FC<MonitorStatsViewProps> = ({
         {instanceList.length === 0 ? (
           <div className="gp-monitor-empty">
             <p>当前没有运行中或后台保活的 WebGL 游戏实例，显存占用为零。</p>
-            {games.length > 0 && (
+            {playableGames.length > 0 && (
               <div className="gp-monitor-quick-row">
-                {games.slice(0, 4).map((g) => (
+                {playableGames.slice(0, 4).map((g) => (
                   <button
                     key={g.id}
                     type="button"
@@ -379,22 +385,35 @@ export const MonitorStatsView: React.FC<MonitorStatsViewProps> = ({
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', gap: 5 }}>
-                          <button
-                            type="button"
-                            className="gp-btn gp-btn-sm gp-btn-subtle"
-                            onClick={() => onInspectGame(g)}
-                          >
-                            <IconBook size={11} />
-                            <span>档案</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="gp-btn gp-btn-sm"
-                            onClick={() => onFocusGame(g)}
-                          >
-                            <IconPlay size={10} />
-                            <span>开玩</span>
-                          </button>
+                          {isPlayableGame(g) ? (
+                            <>
+                              <button
+                                type="button"
+                                className="gp-btn gp-btn-sm gp-btn-subtle"
+                                onClick={() => onInspectGame(g)}
+                              >
+                                <IconBook size={11} />
+                                <span>档案</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="gp-btn gp-btn-sm"
+                                onClick={() => onFocusGame(g)}
+                              >
+                                <IconPlay size={10} />
+                                <span>开玩</span>
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="gp-btn gp-btn-sm gp-btn-subtle"
+                              onClick={() => onOpenDesign(g)}
+                            >
+                              <IconDesign size={11} />
+                              <span>设计</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

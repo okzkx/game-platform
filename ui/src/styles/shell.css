@@ -1727,27 +1727,27 @@
   gap: 8px;
 }
 
-/* 130% 原生缩放与窄屏防挤压保护 */
-@media (max-width: 1140px) {
+/* 130% 原生缩放与窄屏防挤压保护（适配 4 主视图 Tab） */
+@media (max-width: 1220px) {
   .gp-root .gp-brand-sub {
     display: none;
   }
 }
 
-@media (max-width: 1040px) {
+@media (max-width: 1120px) {
   .gp-root .gp-topbar-kbd {
     display: none;
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1050px) {
   .gp-root .gp-brand-text,
   .gp-root .gp-btn-hide-narrow {
     display: none;
   }
 }
 
-@media (max-width: 840px) {
+@media (max-width: 920px) {
   .gp-root .gp-active-crumb,
   .gp-root .gp-crumb-sep {
     display: none;

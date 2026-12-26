@@ -749,7 +749,10 @@ export class MockGameTransport implements GamePlatformTransport {
       engineTags: cand.engineTags,
       controls: cand.controls,
       subtitle: current.subtitle || cand.subtitle,
-      description: cand.description,
+      description:
+        !current.description.trim() || current.description.includes('纯提示词灵感构想')
+          ? cand.description
+          : current.description,
       version: current.version === 'draft' ? cand.version : current.version,
     };
     this.registry.games[idx] = updated;

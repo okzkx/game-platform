@@ -251,4 +251,47 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     );
     expect(screen.getByLabelText('美术资产提示词')).toHaveValue('黄铜齿轮 + 暖纸手绘云海等距 3D');
   });
+
+  it('isolates design_only entries in MonitorStatsView and prevents remove/unmount save races', async () => {
+    const transport = new MockGameTransport();
+    const host = createMockHost();
+    await transport.addGameFromPath('F:\\demo\\playable-1', '可玩样机', '动作跑酷');
+    await transport.createDesignIdea('纯构想原型', '还没写代码', '3D 创意', '初始玩法', '');
+
+    const saveSpy = vi.spyOn(transport, 'saveGameDesign');
+
+    render(<App transport={transport} hostBridge={host} />);
+
+    await waitFor(() => {
+      expect(host.setUiZoom).toHaveBeenCalledWith(1);
+    });
+
+    // 切到「运行与战绩」：纯灵感条目在快捷开玩条不出现，在总榜操作列仅显示「设计」
+    fireEvent.click(screen.getByRole('tab', { name: /运行与战绩/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /活跃实例监控/ })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '开玩 纯构想原型' })).not.toBeInTheDocument();
+    const statsTable = screen.getByRole('table');
+    const ideaRow = within(statsTable).getByText('纯构想原型').closest('tr');
+    expect(ideaRow).not.toBeNull();
+    expect(within(ideaRow!).queryByRole('button', { name: /开玩/ })).not.toBeInTheDocument();
+    fireEvent.click(within(ideaRow!).getByRole('button', { name: /设计/ }));
+
+    // 进入设计页编辑内容后直接点击「移出」，不应在卸载时触发幽灵 saveGameDesign
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: '玩法提示词' })).toHaveValue('初始玩法');
+    });
+    saveSpy.mockClear();
+    fireEvent.change(screen.getByRole('textbox', { name: '玩法提示词' }), {
+      target: { value: '还没保存就被移出的草稿' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '移出 纯构想原型' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认移出' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '纯构想原型' })).not.toBeInTheDocument();
+    });
+    expect(saveSpy).not.toHaveBeenCalled();
+  });
 });

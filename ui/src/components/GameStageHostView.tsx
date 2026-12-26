@@ -13,7 +13,7 @@ import {
 } from '../sdk/gameBridge';
 import { touchLruAndEvict } from '../sdk/lru';
 import type { GamePlatformTransport } from '../transport';
-import type { ActiveGameInstance, GameEntry, ThemeId } from '../types';
+import { isPlayableGame, type ActiveGameInstance, type GameEntry, type ThemeId } from '../types';
 import {
   IconArrowLeft,
   IconCamera,
@@ -275,6 +275,7 @@ export const GameStageHostView = forwardRef<GameStageHostHandle, GameStageHostVi
 
     const launchOrFocus = useCallback(
       (game: GameEntry) => {
+        if (!isPlayableGame(game)) return;
         const now = Math.floor(Date.now() / 1000);
         const already = slotsRef.current[game.id];
 
