@@ -1,4 +1,4 @@
-// L3 纯 DOM 界面层：负责 5 风味色点、4 物理滑块、4 动作键、折叠状态与操作提示交互（零 Three.js 耦合）
+// L3 纯 DOM 界面层：负责画布容器定位、主题 CSS 变量同步、5 风味色点、4 滑块、4 动作键与操作提示
 
 import { FLAVOR_LIST, FLAVORS, PARAM_BOUNDS } from './flavors.js';
 
@@ -6,8 +6,9 @@ function pct(val, min = 0, max = 1) {
   return `${Math.round(((val - min) / Math.max(1e-4, max - min)) * 100)}%`;
 }
 
-// 创建果冻海屿右侧毛玻璃参数面板与左上角操作提示控制器
+// 创建果冻海屿右侧毛玻璃参数面板与左上角操作提示控制器（零 Three.js 耦合）
 export function createHud(doc, initialParams, handlers = {}) {
+  const canvasWrap = doc.getElementById('canvas-wrap');
   const panel = doc.getElementById('studio-panel');
   const collapseBtn = doc.getElementById('btn-collapse');
   const collapseIcon = doc.getElementById('collapse-icon');
@@ -42,7 +43,6 @@ export function createHud(doc, initialParams, handlers = {}) {
   panel.addEventListener('wheel', stopBubble, { passive: true });
   hintToggle?.addEventListener('pointerdown', stopBubble);
 
-  // 动态渲染 5 枚圆润果冻风味色点按钮
   for (const preset of FLAVOR_LIST) {
     const btn = doc.createElement('button');
     btn.type = 'button';
@@ -51,6 +51,7 @@ export function createHud(doc, initialParams, handlers = {}) {
     btn.title = preset.name;
     btn.setAttribute('aria-label', preset.name);
     btn.style.setProperty('--swatch-color', preset.swatch);
+    btn.style.setProperty('--swatch-ring', preset.swatchRing);
     btn.addEventListener('click', () => {
       handlers.onFlavorSelect?.(preset.id);
     });
@@ -63,9 +64,12 @@ export function createHud(doc, initialParams, handlers = {}) {
     collapseIcon.textContent = collapsed ? '+' : '−';
   }
 
-  // 窄屏默认折叠面板，把首帧视野完整让给 3D 果冻海屿
+  // 窄屏默认折叠面板与操作提示条，仍可通过 ? 按钮与展开按钮随时呼出
   if (window.innerWidth < 560) {
     setCollapsed(true);
+  }
+  if (window.innerWidth <= 640) {
+    hintLine?.classList.add('is-hidden');
   }
 
   collapseBtn.addEventListener('click', () => {
@@ -109,6 +113,14 @@ export function createHud(doc, initialParams, handlers = {}) {
   btnShake.addEventListener('click', () => handlers.onShake?.());
   btnMute.addEventListener('click', () => handlers.onToggleMute?.());
   btnResetView.addEventListener('click', () => handlers.onResetView?.());
+
+  function applyVisualTheme(flavorCurrent) {
+    const root = doc.documentElement;
+    root.style.setProperty('--bg-center', `#${flavorCurrent.bgCenter.getHexString()}`);
+    root.style.setProperty('--bg-edge', `#${flavorCurrent.bgEdge.getHexString()}`);
+    root.style.setProperty('--accent', flavorCurrent.swatch);
+    root.dataset.jellyDark = flavorCurrent.isDark ? 'true' : 'false';
+  }
 
   function syncParams(params) {
     const preset = FLAVORS[params.flavorId] || FLAVORS.lagoon;
@@ -157,6 +169,8 @@ export function createHud(doc, initialParams, handlers = {}) {
   syncParams(initialParams);
 
   return {
+    getCanvasContainer: () => canvasWrap,
+    applyVisualTheme,
     syncParams,
     setThrowActive,
     setMuted,

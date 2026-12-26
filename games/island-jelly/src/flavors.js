@@ -1,4 +1,4 @@
-// L0 配置与主题层：定义 5 套果冻风味色板、物理滑块默认值、平台三主题映射与平滑插值器
+// L0 配置与主题层：定义 5 套果冻风味色板、物理滑块默认值、平台三主题映射与 400ms 平滑插值器
 
 import * as THREE from 'three';
 
@@ -17,166 +17,182 @@ export const PARAM_BOUNDS = Object.freeze({
   clarity: [0, 1],
 });
 
+// 5 套风味预设均采用高衰减距离与净透浅衰减色，防止透射乘算吞噬内部三层地质色彩
 export const FLAVORS = Object.freeze({
   lagoon: {
     id: 'lagoon',
     name: '蓝柑泻湖',
     swatch: '#29d3c9',
+    swatchRing: '#1aa39b',
     isDark: false,
-    jellyColor: '#c9f8f2',
-    attenuationColor: '#29d3c9',
-    attenuationDistance: 3.15,
-    transmission: 0.88,
-    roughness: 0.06,
-    rimColor: '#9ff3ff',
-    rimStrength: 0.55,
+    jellyColor: '#7cece6',
+    attenuationColor: '#24d4dd',
+    attenuationDistance: 5.2,
+    transmission: 0.78,
+    roughness: 0.045,
+    rimColor: '#a8f8ff',
+    rimStrength: 0.52,
     bgCenter: '#fbf9f4',
     bgEdge: '#edeae3',
-    keyColor: '#fff4e2',
-    keyIntensity: 2.8,
+    keyColor: '#fff5e6',
+    keyIntensity: 2.15,
     keyPos: [6.0, 9.0, 5.0],
     hemiSky: '#e8fbff',
-    hemiGround: '#f1e3c8',
+    hemiGround: '#f0e2c8',
     hemiIntensity: 0.72,
-    rimLightColor: '#9ff3ff',
-    rimLightIntensity: 1.5,
-    waterShallow: '#6ae8df',
-    waterDeep: '#1a9a9c',
+    rimLightColor: '#a6f4ff',
+    rimLightIntensity: 1.15,
+    waterShallow: '#8af0e6',
+    waterDeep: '#1ca0a8',
     foamColor: '#ffffff',
-    causticColor: '#fff6c2',
+    causticColor: '#fff6c8',
     biolumStrength: 0.0,
-    shadowColor: '#2a8f8a',
-    shadowOpacity: 0.28,
-    exposure: 1.04,
-    envIntensity: 1.0,
+    strataEmissive: 0.36,
+    shadowColor: '#3ea19a',
+    shadowOpacity: 0.24,
+    contactOpacity: 0.38,
+    exposure: 0.94,
+    envIntensity: 0.56,
   },
   raspberry: {
     id: 'raspberry',
     name: '树莓青柠',
     swatch: '#ff5e8a',
+    swatchRing: '#d13b67',
     isDark: false,
-    jellyColor: '#ffd6e2',
-    attenuationColor: '#ff5e8a',
-    attenuationDistance: 2.05,
-    transmission: 0.85,
-    roughness: 0.08,
-    rimColor: '#9be870',
-    rimStrength: 0.62,
+    jellyColor: '#ff96b8',
+    attenuationColor: '#ff4a82',
+    attenuationDistance: 4.8,
+    transmission: 0.76,
+    roughness: 0.048,
+    rimColor: '#a8ec7d',
+    rimStrength: 0.58,
     bgCenter: '#fffaf4',
     bgEdge: '#f5eee6',
-    keyColor: '#fff0e6',
-    keyIntensity: 2.7,
+    keyColor: '#fff1e8',
+    keyIntensity: 2.1,
     keyPos: [6.0, 9.0, 5.0],
-    hemiSky: '#fff0f4',
+    hemiSky: '#fff1f5',
     hemiGround: '#eef7df',
     hemiIntensity: 0.74,
     rimLightColor: '#9be870',
-    rimLightIntensity: 1.7,
-    waterShallow: '#7de3b5',
-    waterDeep: '#35a889',
-    foamColor: '#fff8fb',
-    causticColor: '#f4ffd0',
+    rimLightIntensity: 1.25,
+    waterShallow: '#96e8c2',
+    waterDeep: '#3aa688',
+    foamColor: '#fff9fb',
+    causticColor: '#f6ffd6',
     biolumStrength: 0.0,
-    shadowColor: '#c23a64',
-    shadowOpacity: 0.25,
-    exposure: 1.04,
-    envIntensity: 1.0,
+    strataEmissive: 0.36,
+    shadowColor: '#cf5279',
+    shadowOpacity: 0.24,
+    contactOpacity: 0.36,
+    exposure: 0.94,
+    envIntensity: 0.54,
   },
   matcha: {
     id: 'matcha',
     name: '抹茶柚子',
     swatch: '#68b86b',
+    swatchRing: '#498e4c',
     isDark: false,
-    jellyColor: '#dff2d0',
-    attenuationColor: '#68b86b',
-    attenuationDistance: 2.15,
-    transmission: 0.82,
-    roughness: 0.11,
-    rimColor: '#ffd75e',
-    rimStrength: 0.56,
+    jellyColor: '#a4df84',
+    attenuationColor: '#5cb848',
+    attenuationDistance: 4.9,
+    transmission: 0.77,
+    roughness: 0.085,
+    rimColor: '#ffe078',
+    rimStrength: 0.44,
     bgCenter: '#f6f3ea',
     bgEdge: '#ece8dd',
-    keyColor: '#fff2d6',
-    keyIntensity: 2.6,
+    keyColor: '#fff3da',
+    keyIntensity: 2.0,
     keyPos: [6.0, 9.0, 5.0],
     hemiSky: '#f3f7e6',
     hemiGround: '#efe2c2',
-    hemiIntensity: 0.74,
+    hemiIntensity: 0.7,
     rimLightColor: '#ffd75e',
-    rimLightIntensity: 1.5,
-    waterShallow: '#92dba8',
-    waterDeep: '#3f8f69',
+    rimLightIntensity: 0.95,
+    waterShallow: '#a4e4b2',
+    waterDeep: '#409164',
     foamColor: '#fdfbef',
-    causticColor: '#fff0a0',
+    causticColor: '#fff2aa',
     biolumStrength: 0.0,
-    shadowColor: '#4c7d3c',
+    strataEmissive: 0.36,
+    shadowColor: '#548c46',
     shadowOpacity: 0.24,
-    exposure: 1.03,
-    envIntensity: 0.96,
+    contactOpacity: 0.36,
+    exposure: 0.92,
+    envIntensity: 0.4,
   },
   peach: {
     id: 'peach',
     name: '蜜桃晚霞',
     swatch: '#ff8c61',
+    swatchRing: '#cf623b',
     isDark: false,
-    jellyColor: '#ffe1d0',
-    attenuationColor: '#ff8c61',
-    attenuationDistance: 2.1,
-    transmission: 0.85,
-    roughness: 0.08,
-    rimColor: '#ffbe8a',
-    rimStrength: 0.64,
+    jellyColor: '#ffb18e',
+    attenuationColor: '#ff7242',
+    attenuationDistance: 4.9,
+    transmission: 0.77,
+    roughness: 0.048,
+    rimColor: '#ffc594',
+    rimStrength: 0.58,
     bgCenter: '#fff1ea',
     bgEdge: '#f3dfd6',
-    keyColor: '#ffd4a6',
-    keyIntensity: 3.05,
-    keyPos: [8.0, 4.4, 3.2],
-    hemiSky: '#ffe6ee',
-    hemiGround: '#f7d3b8',
-    hemiIntensity: 0.66,
-    rimLightColor: '#b48cff',
-    rimLightIntensity: 1.45,
-    waterShallow: '#86d2c9',
-    waterDeep: '#357c8a',
-    foamColor: '#fff3ea',
-    causticColor: '#ffd9a8',
+    keyColor: '#ffd6ac',
+    keyIntensity: 2.15,
+    keyPos: [6.4, 8.2, 4.4],
+    hemiSky: '#ffe8f0',
+    hemiGround: '#f7d5bc',
+    hemiIntensity: 0.72,
+    rimLightColor: '#ffd0a6',
+    rimLightIntensity: 1.1,
+    waterShallow: '#9ce0d8',
+    waterDeep: '#3d8290',
+    foamColor: '#fff5ee',
+    causticColor: '#ffdfb4',
     biolumStrength: 0.0,
-    shadowColor: '#b0473a',
-    shadowOpacity: 0.26,
-    exposure: 1.06,
-    envIntensity: 0.92,
+    strataEmissive: 0.36,
+    shadowColor: '#c25e49',
+    shadowOpacity: 0.24,
+    contactOpacity: 0.36,
+    exposure: 0.94,
+    envIntensity: 0.54,
   },
   bioluminescence: {
     id: 'bioluminescence',
     name: '深夜蓝眼泪',
     swatch: '#46f7ff',
+    swatchRing: '#19b9c7',
     isDark: true,
-    jellyColor: '#5089c8',
-    attenuationColor: '#0f2e59',
-    attenuationDistance: 2.5,
-    transmission: 0.88,
-    roughness: 0.05,
-    rimColor: '#35fff0',
-    rimStrength: 0.88,
-    bgCenter: '#16224a',
+    jellyColor: '#1f54ad',
+    attenuationColor: '#2566cc',
+    attenuationDistance: 7.5,
+    transmission: 0.78,
+    roughness: 0.055,
+    rimColor: '#48f7ff',
+    rimStrength: 0.72,
+    bgCenter: '#162348',
     bgEdge: '#0b1020',
-    keyColor: '#a9c4ff',
-    keyIntensity: 1.15,
+    keyColor: '#8fa8ff',
+    keyIntensity: 0.3,
     keyPos: [5.0, 8.2, 5.0],
-    hemiSky: '#1e3266',
-    hemiGround: '#0e162e',
-    hemiIntensity: 0.48,
+    hemiSky: '#2c447a',
+    hemiGround: '#14203d',
+    hemiIntensity: 0.56,
     rimLightColor: '#35fff0',
-    rimLightIntensity: 2.2,
-    waterShallow: '#135a8a',
-    waterDeep: '#092344',
-    foamColor: '#35fff0',
-    causticColor: '#4ad7ff',
+    rimLightIntensity: 1.05,
+    waterShallow: '#1b6ca1',
+    waterDeep: '#10315c',
+    foamColor: '#56faff',
+    causticColor: '#5ce3ff',
     biolumStrength: 1.0,
-    shadowColor: '#09142e',
-    shadowOpacity: 0.44,
-    exposure: 1.12,
-    envIntensity: 0.24,
+    strataEmissive: 0.42,
+    shadowColor: '#00e5ff',
+    shadowOpacity: 0.2,
+    contactOpacity: 0.2,
+    exposure: 0.96,
+    envIntensity: 0.12,
   },
 });
 
@@ -189,8 +205,8 @@ export const FLAVOR_LIST = Object.freeze([
 ]);
 
 const WARM_BEIGE_MIX = new THREE.Color('#f2eccd');
-const DARK_BG_CENTER = new THREE.Color('#1a2135');
-const DARK_BG_EDGE = new THREE.Color('#11141e');
+const DARK_BG_CENTER = new THREE.Color('#1a2238');
+const DARK_BG_EDGE = new THREE.Color('#101420');
 
 function clampNum(v, min, max, fallback) {
   const n = Number(v);
@@ -203,6 +219,7 @@ function makeVisualState(preset) {
     id: preset.id,
     isDark: preset.isDark,
     swatch: preset.swatch,
+    swatchRing: preset.swatchRing,
     jellyColor: new THREE.Color(preset.jellyColor),
     attenuationColor: new THREE.Color(preset.attenuationColor),
     attenuationDistance: preset.attenuationDistance,
@@ -225,10 +242,12 @@ function makeVisualState(preset) {
     foamColor: new THREE.Color(preset.foamColor),
     causticColor: new THREE.Color(preset.causticColor),
     biolumStrength: preset.biolumStrength,
+    strataEmissive: preset.strataEmissive,
     shadowColor: new THREE.Color(preset.shadowColor),
     shadowOpacity: preset.shadowOpacity,
+    contactOpacity: preset.contactOpacity,
     exposure: preset.exposure,
-    envIntensity: preset.envIntensity ?? 1.0,
+    envIntensity: preset.envIntensity,
   };
 }
 
@@ -236,6 +255,7 @@ function copyVisualState(dst, src) {
   dst.id = src.id;
   dst.isDark = src.isDark;
   dst.swatch = src.swatch;
+  dst.swatchRing = src.swatchRing;
   dst.jellyColor.copy(src.jellyColor);
   dst.attenuationColor.copy(src.attenuationColor);
   dst.attenuationDistance = src.attenuationDistance;
@@ -258,13 +278,15 @@ function copyVisualState(dst, src) {
   dst.foamColor.copy(src.foamColor);
   dst.causticColor.copy(src.causticColor);
   dst.biolumStrength = src.biolumStrength;
+  dst.strataEmissive = src.strataEmissive;
   dst.shadowColor.copy(src.shadowColor);
   dst.shadowOpacity = src.shadowOpacity;
+  dst.contactOpacity = src.contactOpacity;
   dst.exposure = src.exposure;
   dst.envIntensity = src.envIntensity;
 }
 
-// 创建风味与平台主题控制器：支持 5 套风味 400ms 精确平滑过渡及三主题联动
+// 创建风味与平台主题控制器：支持 5 套风味 400ms 平滑过渡，静止态返回 false 避免重复刷 DOM 与材质
 export function createFlavorController() {
   const params = { ...DEFAULT_PARAMS };
   let platformTheme = 'light';
@@ -273,25 +295,28 @@ export function createFlavorController() {
   const current = makeVisualState(FLAVORS.lagoon);
   const from = makeVisualState(FLAVORS.lagoon);
   const target = makeVisualState(FLAVORS.lagoon);
-  let transElapsed = 1;
+  let transElapsed = 0.4;
+  let dirty = true;
   const TRANS_DURATION = 0.4;
 
   function computeTargetVisuals() {
     copyVisualState(from, current);
     transElapsed = 0;
+    dirty = true;
 
     const preset = FLAVORS[params.flavorId] || FLAVORS.lagoon;
     target.id = preset.id;
     target.isDark = preset.isDark || platformTheme === 'dark';
     target.swatch = preset.swatch;
+    target.swatchRing = preset.swatchRing;
     target.jellyColor.set(preset.jellyColor);
     target.attenuationColor.set(preset.attenuationColor);
 
-    // 清澈度滑块实时调节果冻透射、粗糙度与衰减深度
+    // 清澈度滑块在保持糖果色饱和与剖面可读区间内调节透射、粗糙度与衰减距离
     const c = params.clarity;
-    target.attenuationDistance = preset.attenuationDistance * (0.65 + c * 0.95);
-    target.transmission = THREE.MathUtils.clamp(preset.transmission - 0.14 + c * 0.18, 0.72, 0.94);
-    target.roughness = THREE.MathUtils.clamp(preset.roughness + (1 - c) * 0.11, 0.04, 0.22);
+    target.attenuationDistance = preset.attenuationDistance * (0.72 + c * 0.56);
+    target.transmission = THREE.MathUtils.clamp(preset.transmission - 0.1 + c * 0.14, 0.58, 0.8);
+    target.roughness = THREE.MathUtils.clamp(preset.roughness + (1 - c) * 0.08, 0.045, 0.16);
 
     target.rimColor.set(preset.rimColor);
     target.rimStrength = preset.rimStrength;
@@ -310,8 +335,10 @@ export function createFlavorController() {
     target.foamColor.set(preset.foamColor);
     target.causticColor.set(preset.causticColor);
     target.biolumStrength = preset.biolumStrength;
+    target.strataEmissive = preset.strataEmissive;
     target.shadowColor.set(preset.shadowColor);
     target.shadowOpacity = preset.shadowOpacity;
+    target.contactOpacity = preset.contactOpacity;
     target.exposure = preset.exposure;
     target.envIntensity = preset.envIntensity;
 
@@ -320,7 +347,7 @@ export function createFlavorController() {
     } else if (!preset.isDark && platformTheme === 'dark') {
       target.bgCenter.copy(DARK_BG_CENTER);
       target.bgEdge.copy(DARK_BG_EDGE);
-      target.exposure += 0.08;
+      target.exposure += 0.06;
     }
   }
 
@@ -361,9 +388,10 @@ export function createFlavorController() {
   }
 
   function update(dt) {
+    if (!dirty) return false;
     if (dt >= 5) {
       transElapsed = TRANS_DURATION;
-    } else if (transElapsed < TRANS_DURATION) {
+    } else {
       transElapsed = Math.min(TRANS_DURATION, transElapsed + Math.max(dt, 0.016));
     }
     const rawT = transElapsed / TRANS_DURATION;
@@ -372,6 +400,7 @@ export function createFlavorController() {
     current.id = target.id;
     current.isDark = target.isDark;
     current.swatch = target.swatch;
+    current.swatchRing = target.swatchRing;
     current.jellyColor.copy(from.jellyColor).lerp(target.jellyColor, k);
     current.attenuationColor.copy(from.attenuationColor).lerp(target.attenuationColor, k);
     current.attenuationDistance = THREE.MathUtils.lerp(from.attenuationDistance, target.attenuationDistance, k);
@@ -394,10 +423,17 @@ export function createFlavorController() {
     current.foamColor.copy(from.foamColor).lerp(target.foamColor, k);
     current.causticColor.copy(from.causticColor).lerp(target.causticColor, k);
     current.biolumStrength = THREE.MathUtils.lerp(from.biolumStrength, target.biolumStrength, k);
+    current.strataEmissive = THREE.MathUtils.lerp(from.strataEmissive, target.strataEmissive, k);
     current.shadowColor.copy(from.shadowColor).lerp(target.shadowColor, k);
     current.shadowOpacity = THREE.MathUtils.lerp(from.shadowOpacity, target.shadowOpacity, k);
+    current.contactOpacity = THREE.MathUtils.lerp(from.contactOpacity, target.contactOpacity, k);
     current.exposure = THREE.MathUtils.lerp(from.exposure, target.exposure, k);
     current.envIntensity = THREE.MathUtils.lerp(from.envIntensity, target.envIntensity, k);
+
+    if (transElapsed >= TRANS_DURATION) {
+      dirty = false;
+    }
+    return true;
   }
 
   computeTargetVisuals();
@@ -406,7 +442,6 @@ export function createFlavorController() {
   return {
     params,
     current,
-    getPlatformTheme: () => platformTheme,
     setFlavor,
     applyPlatformTheme,
     setParam,
