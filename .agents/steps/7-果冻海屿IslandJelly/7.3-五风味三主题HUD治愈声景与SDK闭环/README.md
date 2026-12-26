@@ -4,14 +4,14 @@ kind: segment
 id: "7.3"
 step: 7
 title: 五风味、三主题 HUD、治愈声景与 SDK 闭环
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 落地 5 套果冻风味预设与平台三主题联动、极简毛玻璃 4 滑块 HUD、全套 WebAudio 治愈声景、`cover.svg`/`README.md`/`design.json` 与 `GP_GAME_SDK v1` 完整闭环；本段不越过独立审核直接终验
 ---
 
 # 7.3 五风味、三主题 HUD、治愈声景与 SDK 闭环
 
-> 状态：**⬜ 待开工**（2026-12-26 已立案）｜ 上级：[步骤 7：果冻海屿（Island Jelly）](../README.md)
+> 状态：**✅ 收官**（2026-12-26 已合入 `step/7`）｜ 上级：[步骤 7：果冻海屿（Island Jelly）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,14 @@ summary: 落地 5 套果冻风味预设与平台三主题联动、极简毛玻�
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+已完成 5 套果冻风味 400ms 平滑切换与平台三主题联动、极简编辑风毛玻璃 4 滑块 + 4 动作键可折叠 HUD（含手机窄屏适配与冒泡隔离）、5 路零外链 Web Audio 治愈声景（含首次交互解锁与 `DynamicsCompressorNode` 防破音限幅）、终版 480×280 矢量封面 `cover.svg`、完整 `README.md`、5 块 `design.json` 种子及 `GP_GAME_SDK v1` 全部钩子闭环。全仓 JS 语法检查、`check:arch`、`builtin_sync` 单测与无头 WebGL2 全流程实跑均零报错通过。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 7.3.1 | 实现 5 套风味预设（蓝柑泻湖/树莓青柠/抹茶柚子/蜜桃晚霞/深夜蓝眼泪含荧光波纹与自动灯塔）及平台三主题联动，搭建左上标题指引与右侧可折叠 4 滑块（硬度/阻尼/水位/清澈度）+ 4 动作键毛玻璃 HUD 并适配手机触控 | 尚未开工 |
-| 7.3.2 | 合成 WebAudio 治愈声景（`95→145→110Hz` 能量映射滑音、粉红噪水流、Plop 落水泡、螃蟹喀哒、海浪白噪 + `DynamicsCompressorNode` 限幅），补齐 `cover.svg`、`README.md`、5 块 `design.json` 与 `GP_GAME_SDK v1` 全钩子 | 尚未开工 |
+| 7.3.1 | 实现 5 套风味预设（蓝柑泻湖/树莓青柠/抹茶柚子/蜜桃晚霞/深夜蓝眼泪含荧光波纹与自动灯塔）及平台三主题联动，搭建左上标题指引与右侧可折叠 4 滑块（硬度/阻尼/水位/清澈度）+ 4 动作键毛玻璃 HUD 并适配手机触控 | 已完成（`6563e52`）：400ms 真实经过时间平滑切味、深夜蓝眼泪环境光联动与毛玻璃卡片交互零报错通过 |
+| 7.3.2 | 合成 WebAudio 治愈声景（`95→145→110Hz` 能量映射滑音、粉红噪水流、Plop 落水泡、螃蟹喀哒、海浪白噪 + `DynamicsCompressorNode` 限幅），补齐 `cover.svg`、`README.md`、5 块 `design.json` 与 `GP_GAME_SDK v1` 全钩子 | 已完成（`c96cb23`）：5 路限幅声景、终版封面文档与 5 块设计种子、存档/高分/遥测/暂停恢复闭环全部验收通过 |
 
 ## 详细材料
 
