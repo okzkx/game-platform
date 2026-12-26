@@ -1,6 +1,6 @@
 /**
- * L4 禅意锦鲤庭院主编排入口（11.2.2 完整接入十二锦鲤、9s 鹿威し、睡莲樱花、水灯循环池与三工具分区交互）
- * 职责边界：驱动 1/120s 物理子步，严格隔离池面三工具（投食/划水/水灯）与右键/池外轨道旋镜，双击拍水惊鱼。
+ * L4 禅意锦鲤庭院主编排入口（11.3.1 接通四重天气平滑可逆流转、和风 HUD、纯净屏保与暂停态实时刷新）
+ * 职责边界：驱动 1/120s 固定子步、三级指针分区隔离与暂停按需刷帧；11.3.2 补齐东方声景、SDK 闭环与验收挂钩。
  */
 import { createGardenLife } from './src/gardenLife.js';
 import { createKoiSchool } from './src/koiSchool.js';
@@ -9,6 +9,7 @@ import { createPondGarden } from './src/pondGarden.js';
 import { FIXED_DT, pondRho } from './src/pondMath.js';
 import { createRippleField } from './src/rippleField.js';
 import { createStageLighting } from './src/stageLighting.js';
+import { createZenHud } from './src/zenHud.js';
 
 const wrap = document.getElementById('canvas-wrap');
 const orbit = createOrbitCamera(window.innerWidth / Math.max(1, window.innerHeight));
@@ -25,19 +26,67 @@ stage.scene.add(garden.group);
 stage.scene.add(koiSchool.group);
 stage.scene.add(life.group);
 
-let activeTool = 'feed'; // feed | ripple | lantern
+let activeTool = 'feed';
+let pureMode = false;
+let userPaused = false;
+let hostPaused = false;
+let totalFeeds = 0;
+let totalLanterns = 0;
+let dirtyRender = true;
+let weatherTransitionLeft = 0;
+
+function isPausedNow() {
+  return userPaused || hostPaused;
+}
+
+const hud = createZenHud({
+  onWeatherSelect(idx) {
+    stage.setWeatherTarget(idx, false);
+    hud.setWeatherUI(idx);
+    // 切换朝雾时轻柔平复强涟漪，任意时刻平滑可逆
+    if (idx === 1) ripples.calmWaves(0.55);
+    weatherTransitionLeft = 1.6;
+    dirtyRender = true;
+  },
+  onToolSelect(toolId) {
+    activeTool = toolId;
+    hud.setToolUI(toolId);
+  },
+  onTogglePure(nextVal) {
+    pureMode = typeof nextVal === 'boolean' ? nextVal : !pureMode;
+    hud.setPureModeUI(pureMode);
+    dirtyRender = true;
+  },
+  onToggleAudio() {
+    // 11.3.2 接入 zenAudio 完整静音同步
+  },
+  onTogglePause() {
+    userPaused = !userPaused;
+    hud.setPausedUI(userPaused);
+    dirtyRender = true;
+  },
+  onResetCamera() {
+    orbit.resetPose(false);
+    dirtyRender = true;
+  },
+});
+
+hud.setWeatherUI(0);
+hud.setToolUI(activeTool);
+hud.syncStats(totalFeeds, totalLanterns);
 
 function handleResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   orbit.resize(w, h);
   stage.resize(w, h);
+  dirtyRender = true;
 }
 window.addEventListener('resize', handleResize);
 handleResize();
 stage.warmupPipeline([...garden.warmupObjects, ...life.warmupObjects]);
 
-// 三级指针分区隔离：池内左键执行三工具（锁死镜头），双击/快划拍水惊鱼，右键或池外拖拽旋镜
+// 三级指针分区隔离：池内左键执行当前工具（暂停态允许左键顺滑旋镜）
 let pointerMode = 'none';
 let activePointerId = -1;
 let lastPtrX = 0;
@@ -64,7 +113,7 @@ function onPointerDown(ev) {
   lastPtrY = ev.clientY;
   wrap.setPointerCapture(ev.pointerId);
 
-  if (ev.button === 2 || ev.button === 1) {
+  if (ev.button === 2 || ev.button === 1 || isPausedNow()) {
     pointerMode = 'orbit';
     return;
   }
@@ -91,8 +140,12 @@ function onPointerDown(ev) {
 
     if (activeTool === 'feed') {
       life.spawnFoodCluster(hitPos.x, hitPos.z, ripples);
+      totalFeeds += 1;
+      hud.syncStats(totalFeeds, totalLanterns);
     } else if (activeTool === 'lantern') {
       life.spawnFloatingLantern(hitPos.x, hitPos.z, ripples);
+      totalLanterns += 1;
+      hud.syncStats(totalFeeds, totalLanterns);
     } else {
       ripples.injectDrop(hitPos.x, hitPos.z, 0.3, -1.4, 0.45);
     }
@@ -110,7 +163,8 @@ function onPointerMove(ev) {
 
   if (pointerMode === 'orbit') {
     orbit.rotateBy(dx, dy);
-  } else if (pointerMode === 'pond_tool') {
+    dirtyRender = true;
+  } else if (pointerMode === 'pond_tool' && !isPausedNow()) {
     const ndc = clientToNdc(ev);
     if (garden.raycastWaterPlane(ndc.x, ndc.y, orbit.camera, hitPos) && pondRho(hitPos.x, hitPos.z) <= 1.02) {
       const worldStep = Math.hypot(hitPos.x - lastWaterHitX, hitPos.z - lastWaterHitZ);
@@ -119,7 +173,6 @@ function onPointerMove(ev) {
       if (worldStep > 0.03) {
         const str = -Math.min(2.1, 0.55 + worldStep * 2.2);
         ripples.injectDrop(hitPos.x, hitPos.z, 0.24, str, 0.26);
-        // 快速用力划水同样触发受惊炸散
         if (worldStep > 0.42) {
           koiSchool.startleAt(hitPos.x, hitPos.z, 2.7);
         }
@@ -138,10 +191,35 @@ function onWheel(ev) {
   if (ev.target && ev.target.closest && ev.target.closest('[data-hud-interactive]')) return;
   ev.preventDefault();
   orbit.zoomBy(ev.deltaY);
+  dirtyRender = true;
 }
 
 function onContextMenu(ev) {
   ev.preventDefault();
+}
+
+function onKeyDown(ev) {
+  if (ev.key === 'F11') return; // 保留给平台沉浸全屏
+  if (hostPaused) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'h') {
+    pureMode = !pureMode;
+    hud.setPureModeUI(pureMode);
+    dirtyRender = true;
+  } else if (k === 'p') {
+    userPaused = !userPaused;
+    hud.setPausedUI(userPaused);
+    dirtyRender = true;
+  } else if (k === 'r') {
+    orbit.resetPose(false);
+    dirtyRender = true;
+  } else if (k >= '1' && k <= '4') {
+    const idx = Number(k) - 1;
+    stage.setWeatherTarget(idx, false);
+    hud.setWeatherUI(idx);
+    weatherTransitionLeft = 1.6;
+    dirtyRender = true;
+  }
 }
 
 wrap.addEventListener('pointerdown', onPointerDown);
@@ -150,14 +228,7 @@ wrap.addEventListener('pointerup', onPointerUp);
 wrap.addEventListener('pointercancel', onPointerUp);
 wrap.addEventListener('wheel', onWheel, { passive: false });
 wrap.addEventListener('contextmenu', onContextMenu);
-
-// 临时直连工具按钮便于 11.2 验收（11.3 由 zenHud 统一接管）
-document.querySelectorAll('[data-tool]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    activeTool = btn.dataset.tool || 'feed';
-    document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b === btn));
-  });
-});
+window.addEventListener('keydown', onKeyDown);
 
 let lastTime = performance.now();
 let elapsed = 0;
@@ -168,6 +239,22 @@ function frame(now) {
   rafId = window.requestAnimationFrame(frame);
   const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
+
+  if (isPausedNow()) {
+    // 暂停定格期间若切天气/隐 UI/旋转镜头仍即时刷新画面，且不推进物理与耗费多余阴影
+    if (dirtyRender || weatherTransitionLeft > 0) {
+      const snapWeather = weatherTransitionLeft > 0;
+      weatherTransitionLeft = Math.max(0, weatherTransitionLeft - dt);
+      orbit.update(dt, false);
+      stage.updateWeather(dt, elapsed, snapWeather && weatherTransitionLeft <= 0);
+      life.syncVisuals(0, elapsed, stage.curWeather, ripples, stage, orbit.camera);
+      garden.sync(elapsed, stage.curWeather, life.activeLanterns);
+      stage.renderFrame(0, true);
+      dirtyRender = pointerMode === 'orbit';
+    }
+    return;
+  }
+
   elapsed += dt;
   accum += dt;
 
@@ -199,12 +286,14 @@ rafId = window.requestAnimationFrame(frame);
 function disposeAll() {
   window.cancelAnimationFrame(rafId);
   window.removeEventListener('resize', handleResize);
+  window.removeEventListener('keydown', onKeyDown);
   wrap.removeEventListener('pointerdown', onPointerDown);
   wrap.removeEventListener('pointermove', onPointerMove);
   wrap.removeEventListener('pointerup', onPointerUp);
   wrap.removeEventListener('pointercancel', onPointerUp);
   wrap.removeEventListener('wheel', onWheel);
   wrap.removeEventListener('contextmenu', onContextMenu);
+  hud.dispose();
   life.dispose();
   koiSchool.dispose();
   garden.dispose();
