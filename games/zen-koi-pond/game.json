@@ -1,0 +1,22 @@
+{
+  "id": "zen-koi-pond",
+  "designOriginId": "design_6af7b3e5259ac367",
+  "name": "禅意锦鲤庭院",
+  "subtitle": "Zen Koi Pond · 京都实景双层焦散浅池、12 条行波彩锦鲤与 9 秒鹿威し治愈水庭",
+  "description": "京都枯山水实景微距写实水庭沙盒：128×128 固定子步 1/120s 涟漪与双层相移 Voronoi 焦散清澈映照 420 颗卵石，12 条四品种彩绘锦鲤以 12 节脊椎行波优雅群游，池畔空心竹筒「鹿威し」每 9 秒倾水并帧级同步敲石发“笃——”声，支持投喂抢食、指尖划水、拍水惊鱼、放漂和纸水灯与四重禅意天气屏保。",
+  "category": "治愈沙盒",
+  "tags": ["Three.js", "3D", "水体光学", "治愈屏保", "Boids群游", "离线可玩"],
+  "engine": "Three.js",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "version": "1.0.0",
+  "author": "Game Platform Studio",
+  "accentColor": "#266b63",
+  "controls": [
+    { "key": "左键池面", "action": "按当前工具投喂鱼食 / 指尖划水 / 释放水灯" },
+    { "key": "双击 / 快划池面", "action": "拍水惊散锦鲤潜深，数秒后好奇聚拢复静" },
+    { "key": "右键 / 池外拖拽 · 滚轮", "action": "平滑阻尼轨道旋镜与缩放特写" },
+    { "key": "1 / 2 / 3 / 4", "action": "切换晴日流金 / 朝雾禅庭 / 暮色灯笼 / 细雨夜庭" },
+    { "key": "H / P / M / R", "action": "纯净屏保隐显 / 暂停定格赏鱼 / 静音 / 重置视角" }
+  ]
+}
