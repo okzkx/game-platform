@@ -378,6 +378,8 @@ pub async fn game_save_design(
 ) -> Result<GameDesignDoc, String> {
     let svc = state.service.clone();
     let prompts = GameDesignPrompts {
+        idea_brief: String::new(),
+        prompt_technique_notes: String::new(),
         gameplay_prompt,
         art_asset_prompt,
         ui_hud_prompt: ui_hud_prompt.unwrap_or_default(),
@@ -405,6 +407,8 @@ pub async fn game_create_design_idea(
 ) -> Result<AddGameResult, String> {
     let svc = state.service.clone();
     let prompts = GameDesignPrompts {
+        idea_brief: String::new(),
+        prompt_technique_notes: String::new(),
         gameplay_prompt: gameplay_prompt.unwrap_or_default(),
         art_asset_prompt: art_asset_prompt.unwrap_or_default(),
         ui_hud_prompt: ui_hud_prompt.unwrap_or_default(),

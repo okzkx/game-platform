@@ -12,9 +12,9 @@ use crate::detector::{detect_web_game_path, detect_web_game_url, scan_parent_dir
 use crate::logging;
 use crate::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameDesignDoc, GameDesignPrompts, GameDesignSource, GameEntry, GamePreferences,
-    GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSaveEnvelope, GameSourceKind,
-    ScreenshotEntry,
+    GameDesignDoc, GameDesignPrompts, GameDesignSource, GameEntry, GameFilesListing,
+    GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSaveEnvelope,
+    GameSourceKind, ScreenshotEntry,
 };
 use crate::runtime::{
     read_builtin_design_seed, read_builtin_readme, read_builtin_readme_asset,
@@ -24,6 +24,7 @@ use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
 };
 use crate::storage::design::read_local_game_design_seed;
+use crate::storage::files::list_game_project_files;
 use crate::storage::readme::{read_game_image_asset, read_game_readme};
 use crate::storage::registry::RegistryStore;
 use crate::storage::screenshots::{
@@ -328,6 +329,12 @@ impl GamePlatformService {
         }
     }
 
+    /// 严格只读且防越界地清点单款项目的代码、美术资产与文档文件清单（绝不写入用户游戏目录）。
+    pub fn list_game_files(&self, game_id: &str) -> Result<GameFilesListing> {
+        let game = self.get_game(game_id)?;
+        Ok(list_game_project_files(&game))
+    }
+
     /// 读取单款游戏的设计提示词档案：优先返回私有目录 `designs/<id>.json` 已保存版本，
     /// 否则按来源只读回退内置/本地 `design.json` 种子，仍无则返回空白结构。
     pub fn get_game_design(&self, game_id: &str) -> Result<GameDesignDoc> {
@@ -430,6 +437,7 @@ impl GamePlatformService {
                 play_count: 0,
                 total_play_seconds: 0,
                 best_score: None,
+                design_origin_id: None,
             };
 
             ensure_category_listed(&mut guard.categories, &final_category);
@@ -744,6 +752,7 @@ impl GamePlatformService {
             play_count: 0,
             total_play_seconds: 0,
             best_score: None,
+            design_origin_id: None,
         };
 
         ensure_category_listed(&mut guard.categories, &final_category);
@@ -908,6 +917,8 @@ mod tests {
             .save_game_design(
                 "neon-orbit-runner",
                 GameDesignPrompts {
+                    idea_brief: "霓虹轨道灵感简报".to_string(),
+                    prompt_technique_notes: "先定相机再定材质".to_string(),
                     gameplay_prompt: "自定义跑酷玩法".to_string(),
                     art_asset_prompt: "自定义赛博美术".to_string(),
                     ui_hud_prompt: "自定义霓虹 HUD".to_string(),
@@ -962,6 +973,8 @@ mod tests {
                 Some("潜行解谜 3D 构想".to_string()),
                 Some("3D 创意".to_string()),
                 GameDesignPrompts {
+                    idea_brief: "暗影潜行构想".to_string(),
+                    prompt_technique_notes: String::new(),
                     gameplay_prompt: "潜行避开探照灯并触发星门机关".to_string(),
                     art_asset_prompt: "高对比剪影 + 暖金色星门光束".to_string(),
                     ui_hud_prompt: "极简潜行警戒弧 + 左上角星门进度".to_string(),

@@ -101,6 +101,13 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
             "ES Module".to_string(),
         ];
 
+        let design_origin_id = manifest
+            .design_origin_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
         if !reg.categories.iter().any(|c| c == &category) {
             reg.categories.push(category.clone());
             changed = true;
@@ -111,6 +118,7 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
                 || existing.version != version
                 || existing.controls != manifest.controls
                 || existing.subtitle != subtitle
+                || (design_origin_id.is_some() && existing.design_origin_id != design_origin_id)
             {
                 existing.subtitle = subtitle;
                 existing.description = description;
@@ -121,6 +129,9 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
                 existing.version = version;
                 existing.accent_color = accent_color;
                 existing.engine_tags = engine_tags;
+                if design_origin_id.is_some() {
+                    existing.design_origin_id = design_origin_id;
+                }
                 changed = true;
             }
         } else {
@@ -148,6 +159,7 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
                 play_count: 0,
                 total_play_seconds: 0,
                 best_score: None,
+                design_origin_id,
             });
             changed = true;
         }

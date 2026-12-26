@@ -2,6 +2,7 @@
 
 pub mod atomic;
 pub mod design;
+pub mod files;
 pub mod readme;
 pub mod registry;
 pub mod screenshots;

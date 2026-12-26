@@ -383,6 +383,14 @@ pub fn dispatch_tool_call(
                 .save_game_design(
                     &game_id,
                     GameDesignPrompts {
+                        idea_brief: opt_str(args, "ideaBrief", Some("idea_brief"))
+                            .unwrap_or_default(),
+                        prompt_technique_notes: opt_str(
+                            args,
+                            "promptTechniqueNotes",
+                            Some("prompt_technique_notes"),
+                        )
+                        .unwrap_or_default(),
                         gameplay_prompt,
                         art_asset_prompt,
                         ui_hud_prompt,
@@ -398,6 +406,13 @@ pub fn dispatch_tool_call(
             let subtitle = opt_str(args, "subtitle", None);
             let category = opt_str(args, "category", None);
             let prompts = GameDesignPrompts {
+                idea_brief: opt_str(args, "ideaBrief", Some("idea_brief")).unwrap_or_default(),
+                prompt_technique_notes: opt_str(
+                    args,
+                    "promptTechniqueNotes",
+                    Some("prompt_technique_notes"),
+                )
+                .unwrap_or_default(),
                 gameplay_prompt: opt_str(args, "gameplayPrompt", Some("gameplay_prompt"))
                     .unwrap_or_default(),
                 art_asset_prompt: opt_str(args, "artAssetPrompt", Some("art_asset_prompt"))

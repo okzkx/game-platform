@@ -9,7 +9,7 @@ use crate::storage::atomic::validate_path_within_dir;
 
 pub const MAX_DESIGN_SEED_BYTES: usize = 512 * 1024;
 
-/// 解析只读 `design.json` 种子字节；若 5 块核心提示词均为空白或 JSON 非法则返回 `None`。
+/// 解析只读 `design.json` 种子字节；若创意简报、技巧备注与 5 块核心提示词均为空白或 JSON 非法则返回 `None`。
 pub fn parse_design_seed_bytes(
     game_id: &str,
     raw: &[u8],
@@ -21,7 +21,7 @@ pub fn parse_design_seed_bytes(
     let text = std::str::from_utf8(raw).ok()?;
     let clean = text.trim_start_matches('\u{feff}');
     let mut doc: GameDesignDoc = serde_json::from_str(clean).ok()?;
-    if doc.is_all_prompts_empty() {
+    if doc.is_all_empty() {
         return None;
     }
     doc.game_id = game_id.to_string();
@@ -77,6 +77,17 @@ mod tests {
         assert_eq!(doc.tech_platform_prompt, "Three.js 离线标准");
         assert_eq!(doc.source, GameDesignSource::LocalSeed);
         assert_eq!(doc.updated_at, 0);
+
+        // 仅填新增的 00 创意简报同样视为有效种子
+        fs::write(
+            game_dir.join("design.json"),
+            r#"{"ideaBrief":"一句话微缩树脂果冻岛灵感","promptTechniqueNotes":"先锁正交相机"}"#,
+        )
+        .unwrap();
+        let idea_only = read_local_game_design_seed(&game_dir, "g1").unwrap();
+        assert_eq!(idea_only.idea_brief, "一句话微缩树脂果冻岛灵感");
+        assert_eq!(idea_only.prompt_technique_notes, "先锁正交相机");
+        assert!(idea_only.is_all_prompts_empty());
 
         // 仅填新增的 05 技术与平台工程块同样视为有效种子
         fs::write(
