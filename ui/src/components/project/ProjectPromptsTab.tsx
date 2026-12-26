@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   DESIGN_SECTIONS,
   PROMPT_FIELD_KEYS,
@@ -285,18 +285,24 @@ export const ProjectPromptsTab: React.FC<ProjectPromptsTabProps> = ({
 }) => {
   const [layoutMode, setLayoutMode] = useState<DesignLayoutMode>('all');
   const [sectionModes, setSectionModes] = useState<Record<PromptFieldKey, SectionViewMode>>(() =>
-    computeDefaultSectionModes(draft),
+    loaded
+      ? computeDefaultSectionModes(draft)
+      : {
+          gameplayPrompt: 'preview',
+          artAssetPrompt: 'preview',
+          uiHudPrompt: 'preview',
+          audioSoundscapePrompt: 'preview',
+          techPlatformPrompt: 'preview',
+        },
   );
-  const [modesSyncedForGame, setModesSyncedForGame] = useState<string | null>(null);
+  const [syncedGameId, setSyncedGameId] = useState<string | null>(() => (loaded ? game.id : null));
   const [tipsDrawerOpen, setTipsDrawerOpen] = useState(false);
 
-  // 严格默认预览优先：加载完成后，有内容的板块自动进入美观预览态，空板块自动展开编辑
-  useEffect(() => {
-    if (!loaded) return;
-    if (modesSyncedForGame === game.id) return;
+  // 严格默认预览优先：加载就绪的首帧即同步锁定各块默认模式（有内容预览、空块编辑），彻底消除首帧输入框闪烁
+  if (loaded && syncedGameId !== game.id) {
+    setSyncedGameId(game.id);
     setSectionModes(computeDefaultSectionModes(draft));
-    setModesSyncedForGame(game.id);
-  }, [loaded, game.id, draft, modesSyncedForGame]);
+  }
 
   const setAllModes = (mode: SectionViewMode) => {
     setSectionModes({

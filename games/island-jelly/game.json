@@ -11,6 +11,7 @@
   "version": "1.0.0",
   "accentColor": "#29d3c9",
   "engine": "Three.js",
+  "designOriginId": "design_57002e46a3d782fe",
   "controls": [
     { "key": "左键拖拽空白", "action": "360° 轨道旋转视角" },
     { "key": "左键拖拽果冻", "action": "拉歪与压扁果冻回弹" },

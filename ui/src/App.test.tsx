@@ -60,7 +60,7 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     ).toBeInTheDocument();
   });
 
-  it('imports a local Three.js game, opens detail page, launches stage and returns with keepalive', async () => {
+  it('imports a local Three.js game, navigates all 5 project tabs, launches stage and returns with keepalive', async () => {
     const transport = new MockGameTransport();
     const host = createMockHost();
 
@@ -79,18 +79,31 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     fireEvent.change(pathInput, { target: { value: 'F:\\demo\\neon-cube' } });
     fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
 
-    // 自动切到游戏详情档案页
+    // 自动切到单项目工作台（03 AI 开发页展示代码/美术/文档）
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'neon-cube' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /01.*创意先行/ })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /02.*提示词工坊/ })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /03.*AI 开发/ })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /04.*运行游玩/ })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /05.*数据记录/ })).toBeInTheDocument();
+      expect(screen.getByText('game.js')).toBeInTheDocument();
     });
 
-    // 点击「立即开玩」进入 3D 舞台并展示控制条
+    // 切到「05 数据记录」核验项目专属高分/存档与截图画廊
+    fireEvent.click(screen.getByRole('tab', { name: /05.*数据记录/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '本项目历史高分榜' })).toBeInTheDocument();
+      expect(screen.getByText('本项目截图画廊（0）')).toBeInTheDocument();
+    });
+
+    // 点击「立即开玩」进入 04 运行游玩 3D 舞台并展示控制条
     fireEvent.click(screen.getByRole('button', { name: /立即开玩/ }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /返回档案/ })).toBeInTheDocument();
     });
 
-    // 返回档案页后，实例仍在后台保活暂停
+    // 返回后，实例仍在后台保活暂停
     fireEvent.click(screen.getByRole('button', { name: /返回档案/ }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /返回 3D 游戏舞台/ })).toBeInTheDocument();
@@ -179,7 +192,7 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     });
   });
 
-  it('edits and saves all 5 core prompt blocks on dedicated Game Design page and supports prompt-only idea creation with tech template & later linking', async () => {
+  it('edits and previews 01 Idea + 02 Prompts (preview-first) inside single project and links source in 03 AI Dev without splitting cards', async () => {
     const transport = new MockGameTransport();
     const host = createMockHost();
     await transport.addGameFromPath('F:\\demo\\star-run', '星轨跑酷', '动作跑酷');
@@ -190,8 +203,8 @@ describe('App workbench, settings, import and 3D stage flow', () => {
       expect(host.setUiZoom).toHaveBeenCalledWith(1);
     });
 
-    // 1. 从游戏档案页点击「游戏设计」进入专用设计页，同时展示 5 块核心提示词
-    fireEvent.click(screen.getByRole('button', { name: '游戏设计' }));
+    // 1. 在同一项目内点击「02 提示词工坊」，空白块自动展开编辑
+    fireEvent.click(screen.getByRole('tab', { name: /02.*提示词工坊/ }));
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: '玩法提示词' })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: '美术资产提示词' })).toBeInTheDocument();
@@ -219,26 +232,30 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     ).toContain('/__shared__/three/three.module.min.js');
     expect(screen.getByText('已完成 5/5 块')).toBeInTheDocument();
 
-    // 手动保存并校验预览模式渲染与单块专注切换
+    // 手动保存并一键切「全部预览」渲染 Markdown
     fireEvent.click(screen.getByRole('button', { name: '保存设计' }));
     await waitFor(() => {
       expect(screen.getByText('已独立保存')).toBeInTheDocument();
     });
 
-    const previewTabs = screen.getAllByRole('tab', { name: '预览' });
-    fireEvent.click(previewTabs[0]);
+    fireEvent.click(screen.getByRole('button', { name: '全部预览' }));
     expect(screen.getByText('三车道高速闪避与连击拾晶')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '玩法提示词' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /03 UI \/ HUD/ }));
-    expect(screen.getByRole('textbox', { name: '界面与交互（UI / HUD）' })).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: '音频与声景' })).not.toBeInTheDocument();
+    expect(screen.getByText('顶部连击徽章与底部按键指引')).toBeInTheDocument();
+    expect(screen.queryByText('切道滤波脉冲与拾晶递增音阶')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '全览（5）' }));
 
-    // 2. 在设计页直接点击「新建灵感」创建只有提示词没有游戏的灵感构想（含展开填写 03/04 与默认 Three.js 05 预填）
-    fireEvent.click(screen.getByRole('button', { name: '新建灵感' }));
+    // 2. 切到「01 创意先行」新建一条纯构想项目（含 00 创意简报 + 5/5 块提示词）
+    fireEvent.click(screen.getByRole('tab', { name: /01.*创意先行/ }));
+    fireEvent.click(screen.getByRole('button', { name: '新建创意项目' }));
     const ideaDialog = screen.getByRole('dialog', { name: '导入纯 Web 小游戏' });
     fireEvent.change(within(ideaDialog).getByLabelText('灵感 / 游戏名称'), {
       target: { value: '蒸汽浮岛拼图' },
+    });
+    fireEvent.change(within(ideaDialog).getByLabelText(/00\. 创意先行简报/), {
+      target: { value: '黄铜蒸汽浮岛拼接核心灵感' },
     });
     fireEvent.change(within(ideaDialog).getByLabelText(/01\. 玩法提示词/), {
       target: { value: '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔' },
@@ -257,25 +274,21 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     });
     fireEvent.click(within(ideaDialog).getByRole('button', { name: '创建并进入设计页' }));
 
-    // 自动进入新灵感的游戏设计页，且自动套用 Three.js 离线模板（5/5 块全齐），显示「关联游戏本体」
+    // 严格默认预览优先：已填的 5/5 块直接以美观 Markdown 预览呈现，且可点「关联游戏本体」进入 03 AI 开发
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: '蒸汽浮岛拼图' })).toBeInTheDocument();
-      expect(screen.getByLabelText('玩法提示词')).toHaveValue(
-        '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔',
-      );
-      expect(screen.getByLabelText('界面与交互（UI / HUD）')).toHaveValue(
-        '毛玻璃悬浮关数与齿轮旋转提示',
-      );
-      expect(screen.getByLabelText('音频与声景')).toHaveValue('蒸汽汽笛与黄铜齿轮咔嗒啮合声');
-      expect((screen.getByLabelText('技术与平台工程') as HTMLTextAreaElement).value).toContain(
-        'Three.js 离线标准',
-      );
+      expect(
+        screen.getByText('旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('毛玻璃悬浮关数与齿轮旋转提示')).toBeInTheDocument();
+      expect(screen.getByText('蒸汽汽笛与黄铜齿轮咔嗒啮合声')).toBeInTheDocument();
       expect(screen.getByText('已完成 5/5 块')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '关联游戏本体' })).toBeInTheDocument();
     });
+    expect(screen.queryByRole('textbox', { name: '玩法提示词' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '立即开玩' })).not.toBeInTheDocument();
 
-    // 3. 后期制作完成后原位关联游戏目录：解锁「立即开玩」并完整保留全部 5 块提示词
+    // 3. 在同一项目的「03 AI 开发」原位关联游戏目录：解锁「立即开玩」并完整保留全部提示词
     fireEvent.click(screen.getByRole('button', { name: '关联游戏本体' }));
     fireEvent.change(screen.getByLabelText('关联游戏路径或 URL'), {
       target: { value: 'F:\\demo\\steam-island' },
@@ -285,17 +298,17 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '立即开玩' })).toBeInTheDocument();
     });
-    expect(screen.getByLabelText('玩法提示词')).toHaveValue(
-      '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔',
-    );
-    expect(screen.getByLabelText('美术资产提示词')).toHaveValue('黄铜齿轮 + 暖纸手绘云海等距 3D');
-    expect(screen.getByLabelText('界面与交互（UI / HUD）')).toHaveValue(
-      '毛玻璃悬浮关数与齿轮旋转提示',
-    );
-    expect(screen.getByLabelText('音频与声景')).toHaveValue('蒸汽汽笛与黄铜齿轮咔嗒啮合声');
-    expect((screen.getByLabelText('技术与平台工程') as HTMLTextAreaElement).value).toContain(
-      'Three.js 离线标准',
-    );
+
+    // 切回 02 提示词工坊核验全部提示词完整无损保留且依然默认预览态
+    fireEvent.click(screen.getByRole('tab', { name: /02.*提示词工坊/ }));
+    await waitFor(() => {
+      expect(
+        screen.getByText('旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('黄铜齿轮 + 暖纸手绘云海等距 3D')).toBeInTheDocument();
+      expect(screen.getByText('毛玻璃悬浮关数与齿轮旋转提示')).toBeInTheDocument();
+      expect(screen.getByText('蒸汽汽笛与黄铜齿轮咔嗒啮合声')).toBeInTheDocument();
+    });
   });
 
   it('isolates design_only entries in MonitorStatsView and prevents remove/unmount save races', async () => {
@@ -326,7 +339,11 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     expect(within(ideaRow!).queryByRole('button', { name: /开玩/ })).not.toBeInTheDocument();
     fireEvent.click(within(ideaRow!).getByRole('button', { name: /设计/ }));
 
-    // 进入设计页编辑内容后直接点击「移出」，不应在卸载时触发幽灵 saveGameDesign
+    // 进入 02 提示词工坊（默认预览态）→ 点「全部编辑」修改后直接移出，不应在卸载时触发幽灵 saveGameDesign
+    await waitFor(() => {
+      expect(screen.getByText('初始玩法')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '全部编辑' }));
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: '玩法提示词' })).toHaveValue('初始玩法');
     });

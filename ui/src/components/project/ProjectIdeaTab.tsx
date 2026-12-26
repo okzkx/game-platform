@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { buildIdeaBriefTemplate, countChars } from '../../designPresets';
 import type { GamePlatformTransport } from '../../transport';
 import {
@@ -45,16 +45,14 @@ export const ProjectIdeaTab: React.FC<ProjectIdeaTabProps> = ({
   onNotify,
 }) => {
   const hasIdea = ideaBrief.trim().length > 0;
-  // 默认预览优先：有内容默认进预览态，空白则自动展开编辑方便马上记录灵感
-  const [mode, setMode] = useState<'preview' | 'edit'>(() => (hasIdea ? 'preview' : 'edit'));
-  const [modeSyncedForGame, setModeSyncedForGame] = useState<string | null>(null);
+  // 严格默认预览优先：加载就绪的首帧即同步判定（有内容进预览、空白进编辑），避免 useEffect 延迟闪出输入框
+  const [mode, setMode] = useState<'preview' | 'edit'>(() => (loaded && !hasIdea ? 'edit' : 'preview'));
+  const [syncedGameId, setSyncedGameId] = useState<string | null>(() => (loaded ? game.id : null));
 
-  useEffect(() => {
-    if (!loaded) return;
-    if (modeSyncedForGame === game.id) return;
-    setMode(ideaBrief.trim().length > 0 ? 'preview' : 'edit');
-    setModeSyncedForGame(game.id);
-  }, [loaded, game.id, ideaBrief, modeSyncedForGame]);
+  if (loaded && syncedGameId !== game.id) {
+    setSyncedGameId(game.id);
+    setMode(hasIdea ? 'preview' : 'edit');
+  }
 
   const chars = countChars(ideaBrief);
   const playable = isPlayableGame(game);
