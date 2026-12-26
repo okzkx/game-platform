@@ -289,35 +289,36 @@ function buildLighthouse(mats, jelly, disposables) {
   root.add(finial);
   disposables.push(finialGeo);
 
-  // 旋转体积暖光束（双侧开口光锥 + 顶点渐变消隐 + 局部点光源）
+  // 旋转体积暖光束（多段细分开口光锥 + 顶点平滑衰减 + 微微下俯扫过海面）
   const beamPivot = new THREE.Group();
   beamPivot.position.y = deckY + 0.2;
   root.add(beamPivot);
 
-  const coneGeo = new THREE.ConeGeometry(0.86, 4.4, 24, 1, true);
-  coneGeo.translate(0, -2.2, 0);
+  const coneGeo = new THREE.ConeGeometry(0.68, 3.8, 24, 12, true);
+  coneGeo.translate(0, -1.9, 0);
   coneGeo.rotateX(Math.PI / 2);
   const cPos = coneGeo.attributes.position;
   const cCols = new Float32Array(cPos.count * 3);
   for (let i = 0; i < cPos.count; i++) {
-    const zDist = Math.abs(cPos.getZ(i)) / 4.4;
-    const fade = Math.pow(Math.max(0, 1 - zDist), 1.65);
+    const zDist = THREE.MathUtils.clamp(Math.abs(cPos.getZ(i)) / 3.8, 0, 1);
+    const fade = Math.pow(1 - zDist, 2.5) * THREE.MathUtils.smoothstep(zDist, 0.0, 0.08);
     cCols[i * 3] = 1.0 * fade;
-    cCols[i * 3 + 1] = 0.84 * fade;
-    cCols[i * 3 + 2] = 0.52 * fade;
+    cCols[i * 3 + 1] = 0.82 * fade;
+    cCols[i * 3 + 2] = 0.44 * fade;
   }
   coneGeo.setAttribute('color', new THREE.BufferAttribute(cCols, 3));
 
   const beamMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.28,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   jelly.applyDeform(beamMat, { cacheKey: 'gp-lighthouse-beam-v1', skipNormal: true });
   const beamMesh = new THREE.Mesh(coneGeo, beamMat);
+  beamMesh.rotation.x = 0.22;
   beamMesh.renderOrder = 28;
   beamPivot.add(beamMesh);
   disposables.push(coneGeo, beamMat);
@@ -969,8 +970,8 @@ export function createIslandWorld(scene, jelly, lagoon) {
     if (beamOn) {
       lighthouse.beamPivot.rotation.y += dt * 0.68;
       const nightBoost = flavorCurrent ? flavorCurrent.biolumStrength : 0;
-      lighthouse.beamMat.opacity = 0.22 + nightBoost * 0.32;
-      lighthouse.pointLight.intensity = 1.6 + nightBoost * 2.8;
+      lighthouse.beamMat.opacity = 0.16 + nightBoost * 0.22;
+      lighthouse.pointLight.intensity = 1.5 + nightBoost * 2.5;
       lighthouse.bulbMat.color.set('#ffe5a8');
     } else {
       lighthouse.bulbMat.color.set('#d8cbb6');

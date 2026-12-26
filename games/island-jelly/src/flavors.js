@@ -48,6 +48,7 @@ export const FLAVORS = Object.freeze({
     shadowColor: '#2a8f8a',
     shadowOpacity: 0.28,
     exposure: 1.04,
+    envIntensity: 1.0,
   },
   raspberry: {
     id: 'raspberry',
@@ -79,6 +80,7 @@ export const FLAVORS = Object.freeze({
     shadowColor: '#c23a64',
     shadowOpacity: 0.25,
     exposure: 1.04,
+    envIntensity: 1.0,
   },
   matcha: {
     id: 'matcha',
@@ -110,6 +112,7 @@ export const FLAVORS = Object.freeze({
     shadowColor: '#4c7d3c',
     shadowOpacity: 0.24,
     exposure: 1.03,
+    envIntensity: 0.96,
   },
   peach: {
     id: 'peach',
@@ -141,6 +144,7 @@ export const FLAVORS = Object.freeze({
     shadowColor: '#b0473a',
     shadowOpacity: 0.26,
     exposure: 1.06,
+    envIntensity: 0.92,
   },
   bioluminescence: {
     id: 'bioluminescence',
@@ -171,7 +175,8 @@ export const FLAVORS = Object.freeze({
     biolumStrength: 1.0,
     shadowColor: '#09142e',
     shadowOpacity: 0.44,
-    exposure: 1.18,
+    exposure: 1.12,
+    envIntensity: 0.24,
   },
 });
 
@@ -223,19 +228,58 @@ function makeVisualState(preset) {
     shadowColor: new THREE.Color(preset.shadowColor),
     shadowOpacity: preset.shadowOpacity,
     exposure: preset.exposure,
+    envIntensity: preset.envIntensity ?? 1.0,
   };
 }
 
-// 创建风味与平台主题控制器：支持 5 套风味平滑过渡及三主题联动
+function copyVisualState(dst, src) {
+  dst.id = src.id;
+  dst.isDark = src.isDark;
+  dst.swatch = src.swatch;
+  dst.jellyColor.copy(src.jellyColor);
+  dst.attenuationColor.copy(src.attenuationColor);
+  dst.attenuationDistance = src.attenuationDistance;
+  dst.transmission = src.transmission;
+  dst.roughness = src.roughness;
+  dst.rimColor.copy(src.rimColor);
+  dst.rimStrength = src.rimStrength;
+  dst.bgCenter.copy(src.bgCenter);
+  dst.bgEdge.copy(src.bgEdge);
+  dst.keyColor.copy(src.keyColor);
+  dst.keyIntensity = src.keyIntensity;
+  dst.keyPos.copy(src.keyPos);
+  dst.hemiSky.copy(src.hemiSky);
+  dst.hemiGround.copy(src.hemiGround);
+  dst.hemiIntensity = src.hemiIntensity;
+  dst.rimLightColor.copy(src.rimLightColor);
+  dst.rimLightIntensity = src.rimLightIntensity;
+  dst.waterShallow.copy(src.waterShallow);
+  dst.waterDeep.copy(src.waterDeep);
+  dst.foamColor.copy(src.foamColor);
+  dst.causticColor.copy(src.causticColor);
+  dst.biolumStrength = src.biolumStrength;
+  dst.shadowColor.copy(src.shadowColor);
+  dst.shadowOpacity = src.shadowOpacity;
+  dst.exposure = src.exposure;
+  dst.envIntensity = src.envIntensity;
+}
+
+// 创建风味与平台主题控制器：支持 5 套风味 400ms 精确平滑过渡及三主题联动
 export function createFlavorController() {
   const params = { ...DEFAULT_PARAMS };
   let platformTheme = 'light';
   let lastDayFlavorId = 'lagoon';
 
   const current = makeVisualState(FLAVORS.lagoon);
+  const from = makeVisualState(FLAVORS.lagoon);
   const target = makeVisualState(FLAVORS.lagoon);
+  let transElapsed = 1;
+  const TRANS_DURATION = 0.4;
 
   function computeTargetVisuals() {
+    copyVisualState(from, current);
+    transElapsed = 0;
+
     const preset = FLAVORS[params.flavorId] || FLAVORS.lagoon;
     target.id = preset.id;
     target.isDark = preset.isDark || platformTheme === 'dark';
@@ -269,6 +313,7 @@ export function createFlavorController() {
     target.shadowColor.set(preset.shadowColor);
     target.shadowOpacity = preset.shadowOpacity;
     target.exposure = preset.exposure;
+    target.envIntensity = preset.envIntensity;
 
     if (!preset.isDark && platformTheme === 'warm_beige') {
       target.bgEdge.lerp(WARM_BEIGE_MIX, 0.52);
@@ -316,35 +361,43 @@ export function createFlavorController() {
   }
 
   function update(dt) {
-    const k = dt >= 5 ? 1 : 1 - Math.exp(-6.5 * dt);
+    if (dt >= 5) {
+      transElapsed = TRANS_DURATION;
+    } else if (transElapsed < TRANS_DURATION) {
+      transElapsed = Math.min(TRANS_DURATION, transElapsed + Math.max(dt, 0.016));
+    }
+    const rawT = transElapsed / TRANS_DURATION;
+    const k = rawT * rawT * (3 - 2 * rawT);
+
     current.id = target.id;
     current.isDark = target.isDark;
     current.swatch = target.swatch;
-    current.jellyColor.lerp(target.jellyColor, k);
-    current.attenuationColor.lerp(target.attenuationColor, k);
-    current.attenuationDistance += (target.attenuationDistance - current.attenuationDistance) * k;
-    current.transmission += (target.transmission - current.transmission) * k;
-    current.roughness += (target.roughness - current.roughness) * k;
-    current.rimColor.lerp(target.rimColor, k);
-    current.rimStrength += (target.rimStrength - current.rimStrength) * k;
-    current.bgCenter.lerp(target.bgCenter, k);
-    current.bgEdge.lerp(target.bgEdge, k);
-    current.keyColor.lerp(target.keyColor, k);
-    current.keyIntensity += (target.keyIntensity - current.keyIntensity) * k;
-    current.keyPos.lerp(target.keyPos, k);
-    current.hemiSky.lerp(target.hemiSky, k);
-    current.hemiGround.lerp(target.hemiGround, k);
-    current.hemiIntensity += (target.hemiIntensity - current.hemiIntensity) * k;
-    current.rimLightColor.lerp(target.rimLightColor, k);
-    current.rimLightIntensity += (target.rimLightIntensity - current.rimLightIntensity) * k;
-    current.waterShallow.lerp(target.waterShallow, k);
-    current.waterDeep.lerp(target.waterDeep, k);
-    current.foamColor.lerp(target.foamColor, k);
-    current.causticColor.lerp(target.causticColor, k);
-    current.biolumStrength += (target.biolumStrength - current.biolumStrength) * k;
-    current.shadowColor.lerp(target.shadowColor, k);
-    current.shadowOpacity += (target.shadowOpacity - current.shadowOpacity) * k;
-    current.exposure += (target.exposure - current.exposure) * k;
+    current.jellyColor.copy(from.jellyColor).lerp(target.jellyColor, k);
+    current.attenuationColor.copy(from.attenuationColor).lerp(target.attenuationColor, k);
+    current.attenuationDistance = THREE.MathUtils.lerp(from.attenuationDistance, target.attenuationDistance, k);
+    current.transmission = THREE.MathUtils.lerp(from.transmission, target.transmission, k);
+    current.roughness = THREE.MathUtils.lerp(from.roughness, target.roughness, k);
+    current.rimColor.copy(from.rimColor).lerp(target.rimColor, k);
+    current.rimStrength = THREE.MathUtils.lerp(from.rimStrength, target.rimStrength, k);
+    current.bgCenter.copy(from.bgCenter).lerp(target.bgCenter, k);
+    current.bgEdge.copy(from.bgEdge).lerp(target.bgEdge, k);
+    current.keyColor.copy(from.keyColor).lerp(target.keyColor, k);
+    current.keyIntensity = THREE.MathUtils.lerp(from.keyIntensity, target.keyIntensity, k);
+    current.keyPos.copy(from.keyPos).lerp(target.keyPos, k);
+    current.hemiSky.copy(from.hemiSky).lerp(target.hemiSky, k);
+    current.hemiGround.copy(from.hemiGround).lerp(target.hemiGround, k);
+    current.hemiIntensity = THREE.MathUtils.lerp(from.hemiIntensity, target.hemiIntensity, k);
+    current.rimLightColor.copy(from.rimLightColor).lerp(target.rimLightColor, k);
+    current.rimLightIntensity = THREE.MathUtils.lerp(from.rimLightIntensity, target.rimLightIntensity, k);
+    current.waterShallow.copy(from.waterShallow).lerp(target.waterShallow, k);
+    current.waterDeep.copy(from.waterDeep).lerp(target.waterDeep, k);
+    current.foamColor.copy(from.foamColor).lerp(target.foamColor, k);
+    current.causticColor.copy(from.causticColor).lerp(target.causticColor, k);
+    current.biolumStrength = THREE.MathUtils.lerp(from.biolumStrength, target.biolumStrength, k);
+    current.shadowColor.copy(from.shadowColor).lerp(target.shadowColor, k);
+    current.shadowOpacity = THREE.MathUtils.lerp(from.shadowOpacity, target.shadowOpacity, k);
+    current.exposure = THREE.MathUtils.lerp(from.exposure, target.exposure, k);
+    current.envIntensity = THREE.MathUtils.lerp(from.envIntensity, target.envIntensity, k);
   }
 
   computeTargetVisuals();

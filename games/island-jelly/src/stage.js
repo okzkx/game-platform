@@ -359,6 +359,7 @@ export function createStage(container) {
     contactMat.opacity = f.isDark ? 0.42 : 0.34;
 
     updateBackdropTexture(f.bgCenter, f.bgEdge);
+    scene.environmentIntensity = f.envIntensity ?? 1.0;
     renderer.toneMappingExposure = f.exposure;
 
     const root = document.documentElement;

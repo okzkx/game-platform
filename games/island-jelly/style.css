@@ -1,21 +1,29 @@
-/* 果冻海屿基础画布与暖纸编辑风排版样式 */
+/* 果冻海屿暖纸编辑风与毛玻璃 HUD 样式，自适应 5 套风味明暗与平台三主题 */
 :root {
   --bg-center: #fbf9f4;
   --bg-edge: #edeae3;
   --text-main: #2b2a26;
   --text-sub: #6f6a5c;
   --accent: #29d3c9;
-  --glass-bg: rgba(252, 252, 243, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-bg: rgba(252, 252, 243, 0.64);
+  --glass-border: rgba(255, 255, 255, 0.76);
   --glass-shadow: 0 12px 32px rgba(70, 55, 30, 0.14);
+  --btn-bg: rgba(255, 255, 255, 0.56);
+  --btn-hover: rgba(255, 255, 255, 0.86);
+  --track-bg: rgba(43, 42, 38, 0.14);
+  --divider: rgba(43, 42, 38, 0.08);
 }
 
 html[data-jelly-dark="true"] {
   --text-main: #ecebe6;
-  --text-sub: #9a9aa6;
-  --glass-bg: rgba(20, 22, 30, 0.56);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  --text-sub: #9ea3b2;
+  --glass-bg: rgba(18, 22, 34, 0.58);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 14px 38px rgba(0, 0, 0, 0.48);
+  --btn-bg: rgba(255, 255, 255, 0.08);
+  --btn-hover: rgba(255, 255, 255, 0.16);
+  --track-bg: rgba(255, 255, 255, 0.16);
+  --divider: rgba(255, 255, 255, 0.1);
 }
 
 * {
@@ -55,13 +63,20 @@ body {
   height: 100%;
 }
 
+/* 左上角极简编辑风标题与可折叠操作提示 */
 .title-block {
   position: fixed;
   top: 22px;
   left: 24px;
-  z-index: 10;
+  z-index: 12;
   pointer-events: none;
-  max-width: min(360px, 58vw);
+  max-width: min(410px, 60vw);
+}
+
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .brand-title {
@@ -69,7 +84,7 @@ body {
   font-size: clamp(20px, 2.2vw, 28px);
   font-weight: 600;
   letter-spacing: -0.01em;
-  line-height: 1.1;
+  line-height: 1.08;
   color: var(--text-main);
 }
 
@@ -80,16 +95,303 @@ body {
   color: var(--text-sub);
 }
 
+.hint-toggle {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  margin-top: 3px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 160ms ease, color 160ms ease, background 160ms ease;
+}
+
+.hint-toggle:hover {
+  color: var(--text-main);
+  transform: scale(1.06);
+}
+
 .hint-line {
   margin-top: 10px;
   display: inline-block;
-  padding: 5px 11px;
+  padding: 6px 12px;
   border-radius: 999px;
   font-size: 12px;
+  line-height: 1.4;
   color: var(--text-sub);
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   transition: opacity 600ms ease, transform 400ms ease;
+}
+
+.hint-line.is-hidden {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+/* 右侧可折叠毛玻璃参数卡片 */
+.studio-panel {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  z-index: 15;
+  width: 248px;
+  padding: 15px 16px;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transition: width 220ms ease, padding 220ms ease, background 300ms ease, border-color 300ms ease;
+}
+
+.studio-panel.is-collapsed {
+  width: 46px;
+  padding: 8px;
+}
+
+.studio-panel.is-collapsed .panel-title-wrap,
+.studio-panel.is-collapsed .panel-body {
+  display: none;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.panel-kicker {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--text-sub);
+  text-transform: uppercase;
+}
+
+.panel-flavor-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.collapse-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  border: 1px solid var(--divider);
+  background: var(--btn-bg);
+  color: var(--text-main);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.collapse-btn:hover {
+  background: var(--btn-hover);
+  transform: scale(1.04);
+}
+
+.panel-body {
+  margin-top: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--text-sub);
+}
+
+/* 5 枚圆润果冻风味色点 */
+.swatch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.swatch-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background: var(--swatch-color);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.14), inset 0 2px 5px rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.swatch-btn:hover {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.swatch-btn.is-active {
+  transform: scale(1.1);
+  border-color: var(--text-main);
+  box-shadow: 0 0 0 3px var(--glass-bg), 0 0 0 5px var(--swatch-color);
+}
+
+/* 4 组精细物理与光学滑块 */
+.sliders {
+  gap: 10px;
+}
+
+.slider-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.slider-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.slider-meta strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.slider-item input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--track-bg);
+  outline: none;
+  cursor: pointer;
+}
+
+.slider-item input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid var(--accent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-jelly-dark="true"] .slider-item input[type="range"]::-webkit-slider-thumb {
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.slider-item input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+/* 4 枚快捷动作按钮 */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.action-btn {
+  padding: 8px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--divider);
+  background: var(--btn-bg);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, border-color 150ms ease, transform 120ms ease, color 150ms ease;
+}
+
+.action-btn:hover {
+  background: var(--btn-hover);
+  transform: translateY(-1px);
+}
+
+.action-btn:active {
+  transform: scale(0.97);
+}
+
+.action-btn.is-active {
+  background: var(--accent);
+  border-color: transparent;
+  color: #102022;
+  font-weight: 600;
+}
+
+.panel-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.foot-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-sub);
+}
+
+.foot-score {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .title-block {
+    top: 14px;
+    left: 14px;
+  }
+
+  .hint-line {
+    display: none;
+  }
+
+  .studio-panel {
+    top: 14px;
+    right: 14px;
+    width: 224px;
+    padding: 12px;
+  }
+
+  .action-btn {
+    padding: 9px 6px;
+  }
 }
