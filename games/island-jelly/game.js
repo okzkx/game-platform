@@ -3,6 +3,7 @@
 import { createAudioEngine } from './src/audio.js';
 import { createHud } from './src/hud.js';
 import { createInteraction } from './src/interaction.js';
+import { createIslandProps } from './src/islandProps.js';
 import { createJellySpring } from './src/jellySpring.js';
 import { createLightingState } from './src/lightingState.js';
 import { createStageAndPost } from './src/stageAndPost.js';
@@ -20,8 +21,10 @@ const canvasWrap = document.getElementById('canvas-wrap');
 const stage = createStageAndPost(canvasWrap);
 const terrain = createTerrainAndStrata(jellySpring);
 const water = createWaterSystem(jellySpring);
+const islandProps = createIslandProps({ jellySpring, terrain, stage });
 
 stage.scene.add(terrain.group);
+stage.scene.add(islandProps.baseGroup);
 stage.scene.add(water.group);
 
 let localMuted = false;
@@ -134,6 +137,8 @@ const hud = createHud({
     resetAll();
   },
   onRandomize: () => {
+    const seed = Math.floor(Math.random() * 999999) + 1;
+    islandProps.randomizeBoat(seed);
     jellySpring.addVerticalBounce(-0.45);
     water.disturb(-1.35, 1.45, 0.085, 6, true);
   },
@@ -169,7 +174,9 @@ const interaction = createInteraction({
     hud.hideSpeciesCard();
     stage.clearFocus();
   },
-  onDoubleTapSquish: () => {},
+  onDoubleTapSquish: () => {
+    islandProps.triggerBoatSquish();
+  },
   onWaterDragSfx: (intensity) => {
     audio.updateWaterStir?.(intensity);
   },
@@ -228,6 +235,7 @@ function resetAll() {
   jellySpring.reset();
   water.reset();
   terrain.reset();
+  islandProps.reset();
   stage.resetCamera();
   hud.hideSpeciesCard();
   userPaused = false;
@@ -294,8 +302,10 @@ window.addEventListener('beforeunload', () => {
 
 // 首帧前完成全管线着色器与阴影 PSO 预热，避免首帧及交互掉帧
 const initSnap = lightingState.update(0.016);
+initSnap.speciesVisible = lightingState.settings.species;
 terrain.update(0.016, initSnap, 0);
 water.step(0.016, initSnap, 0);
+islandProps.update(0.016, initSnap, water, 0);
 stage.warmupPipeline([]);
 
 function tick(now) {
@@ -312,11 +322,13 @@ function tick(now) {
   elapsedSec += simDt;
 
   const snap = lightingState.update(simDt);
+  snap.speciesVisible = lightingState.settings.species;
   jellySpring.setSoftness(snap.softness);
   if (simDt > 0) {
     jellySpring.step(simDt);
     terrain.update(simDt, snap, elapsedSec);
     water.step(simDt, snap, elapsedSec);
+    islandProps.update(simDt, snap, water, elapsedSec);
     audio.update?.(simDt);
   }
   hud.syncDynamicReadouts(snap);
