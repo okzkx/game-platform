@@ -359,4 +359,50 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     });
     expect(saveSpy).not.toHaveBeenCalled();
   });
+
+  it('opens PromptGuide view via TopBar, Ctrl+5, and 02 提示词工坊 cross-link', async () => {
+    const transport = new MockGameTransport();
+    const host = createMockHost();
+    await transport.addGameFromPath('F:\\demo\\tidepool-ref', '海屿参考', '3D 创意');
+
+    render(<App transport={transport} hostBridge={host} />);
+
+    await waitFor(() => {
+      expect(host.setUiZoom).toHaveBeenCalledWith(1);
+    });
+
+    // 从顶栏切入「提示词规范」专页
+    fireEvent.click(screen.getByRole('tab', { name: /提示词规范/ }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: '怎样写提示词，才能做出一款好看的游戏' }),
+      ).toBeInTheDocument();
+    });
+
+    // 一键跳回当前项目的「02 提示词工坊」
+    fireEvent.click(screen.getByRole('button', { name: /返回「海屿参考」工坊/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /6 步反推技巧/ })).toBeInTheDocument();
+    });
+
+    // 从「02 提示词工坊」点击「提示词规范」直达规范专页
+    fireEvent.click(screen.getByRole('button', { name: '提示词规范' }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: '怎样写提示词，才能做出一款好看的游戏' }),
+      ).toBeInTheDocument();
+    });
+
+    // 切到游戏大厅后再用 Ctrl+5 直切提示词规范
+    fireEvent.click(screen.getByRole('tab', { name: /游戏大厅/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /探索与收藏/ })).toBeInTheDocument();
+    });
+    fireEvent.keyDown(window, { key: '5', ctrlKey: true });
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: '怎样写提示词，才能做出一款好看的游戏' }),
+      ).toBeInTheDocument();
+    });
+  });
 });

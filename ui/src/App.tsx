@@ -12,6 +12,7 @@ import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
 import { ManageLibraryView } from './components/ManageLibraryView';
 import { MonitorStatsView } from './components/MonitorStatsView';
 import { PaletteModal } from './components/PaletteModal';
+import { PromptGuideView } from './components/PromptGuideView';
 import { ProjectWorkbenchView } from './components/ProjectWorkbenchView';
 import { ProjectRecordsTab } from './components/project/ProjectRecordsTab';
 import { ScreenshotGallery } from './components/ScreenshotGallery';
@@ -899,12 +900,16 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
           )}
 
           {!stageVisible && prefs.activeView === 'prompt_guide' && (
-            <div className="gp-pane-scroll gp-scroll-col">
-              <section className="gp-card">
-                <h2>AI 游戏提示词开发规范</h2>
-                <p className="gp-hero-sub">正在载入完整规范专页……</p>
-              </section>
-            </div>
+            <PromptGuideView
+              transport={transport}
+              activeGame={selectedGame}
+              onBackToPrompts={
+                selectedGame
+                  ? () => handleOpenDesign(selectedGame)
+                  : undefined
+              }
+              onNotify={notify}
+            />
           )}
 
           {!stageVisible && prefs.activeView === 'manage' && (
