@@ -1,6 +1,6 @@
 export type ThemeId = 'light' | 'dark' | 'warm_beige';
 
-export type MainView = 'workbench' | 'design' | 'manage' | 'hall' | 'monitor';
+export type MainView = 'workbench' | 'design' | 'manage' | 'hall' | 'monitor' | 'prompt_guide';
 
 export type ProjectTab = 'idea' | 'prompts' | 'dev' | 'play' | 'records';
 
@@ -128,6 +128,86 @@ export interface GameFilesListing {
   totalBytes: number;
   truncated: boolean;
   files: GameFileEntry[];
+}
+
+export type PromptRulePriority = 'must' | 'pitfall' | 'quality';
+
+export type PromptTargetSection =
+  | 'all'
+  | 'idea'
+  | 'gameplay'
+  | 'art'
+  | 'ui_hud'
+  | 'audio'
+  | 'tech';
+
+export interface PromptGuideChapter {
+  id: string;
+  indexLabel: string;
+  title: string;
+  subtitle: string;
+  principle: string;
+}
+
+export interface PromptGuideRule {
+  id: string;
+  chapterId: string;
+  code: string;
+  title: string;
+  priority: PromptRulePriority;
+  targetSection: PromptTargetSection;
+  summary: string;
+  badPrompt: string;
+  goodPrompt: string;
+  whyItWorks: string;
+  caseEvidence: string;
+  copySnippet: string;
+  tags: string[];
+  builtin: boolean;
+  updatedAt: number;
+}
+
+export interface PromptGuideTemplate {
+  id: string;
+  title: string;
+  badge: string;
+  targetSection: PromptTargetSection;
+  description: string;
+  content: string;
+}
+
+export interface PromptChecklistItem {
+  id: string;
+  indexLabel: string;
+  title: string;
+  detail: string;
+  targetSection: PromptTargetSection;
+}
+
+export interface CustomPromptRuleInput {
+  id?: string | null;
+  chapterId: string;
+  title: string;
+  priority: PromptRulePriority;
+  targetSection: PromptTargetSection;
+  summary: string;
+  badPrompt: string;
+  goodPrompt: string;
+  whyItWorks: string;
+  caseEvidence: string;
+  copySnippet: string;
+  tags: string[];
+}
+
+export interface PromptGuideDoc {
+  version: string;
+  updatedAt: string;
+  sourceSummary: string;
+  chapters: PromptGuideChapter[];
+  builtinRules: PromptGuideRule[];
+  customRules: PromptGuideRule[];
+  templates: PromptGuideTemplate[];
+  checklist: PromptChecklistItem[];
 }
 
 export interface ScreenshotEntry {
@@ -353,4 +433,34 @@ export function formatFileSize(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${kb.toFixed(1)} KB`;
   return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+export function promptRulePriorityLabel(priority: PromptRulePriority): string {
+  switch (priority) {
+    case 'must':
+      return '硬红线';
+    case 'pitfall':
+      return '反模式避坑';
+    case 'quality':
+      return '核心提质';
+  }
+}
+
+export function promptTargetSectionLabel(section: PromptTargetSection): string {
+  switch (section) {
+    case 'all':
+      return '全局通用';
+    case 'idea':
+      return '00 创意先行';
+    case 'gameplay':
+      return '01 玩法提示词';
+    case 'art':
+      return '02 美术资产';
+    case 'ui_hud':
+      return '03 UI / HUD';
+    case 'audio':
+      return '04 音频声景';
+    case 'tech':
+      return '05 技术工程';
+  }
 }

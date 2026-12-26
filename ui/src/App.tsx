@@ -12,6 +12,7 @@ import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
 import { ManageLibraryView } from './components/ManageLibraryView';
 import { MonitorStatsView } from './components/MonitorStatsView';
 import { PaletteModal } from './components/PaletteModal';
+import { PromptGuideView } from './components/PromptGuideView';
 import { ProjectWorkbenchView } from './components/ProjectWorkbenchView';
 import { ProjectRecordsTab } from './components/project/ProjectRecordsTab';
 import { ScreenshotGallery } from './components/ScreenshotGallery';
@@ -119,7 +120,9 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       }
       if (
         payload.initialView &&
-        ['workbench', 'design', 'manage', 'hall', 'monitor'].includes(payload.initialView)
+        ['workbench', 'design', 'manage', 'hall', 'monitor', 'prompt_guide'].includes(
+          payload.initialView,
+        )
       ) {
         if (payload.initialView === 'design') {
           nextPrefs = { ...nextPrefs, activeView: 'workbench', activeProjectTab: 'prompts' };
@@ -438,6 +441,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
         handleSelectView('monitor');
         return;
       }
+      if (e.key === '5') {
+        e.preventDefault();
+        handleSelectView('prompt_guide');
+        return;
+      }
 
       if (hostBridge.canZoomUi) {
         if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') {
@@ -712,6 +720,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                 setImportInitialTab('template');
                 setImportOpen(true);
               }}
+              onOpenPromptGuide={() => handleSelectView('prompt_guide')}
               onRegistryUpdated={(nextReg, nextSelectedId) => {
                 setRegistry(nextReg);
                 if (nextSelectedId && nextSelectedId !== selectedGame.id) {
@@ -887,6 +896,19 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                   onNotify={notify}
                 />
               }
+            />
+          )}
+
+          {!stageVisible && prefs.activeView === 'prompt_guide' && (
+            <PromptGuideView
+              transport={transport}
+              activeGame={selectedGame}
+              onBackToPrompts={
+                selectedGame
+                  ? () => handleOpenDesign(selectedGame)
+                  : undefined
+              }
+              onNotify={notify}
             />
           )}
 

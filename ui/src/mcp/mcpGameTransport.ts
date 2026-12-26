@@ -3,6 +3,7 @@ import type {
   AddGameResult,
   BatchAddGamesResult,
   BootstrapPayload,
+  CustomPromptRuleInput,
   DetectedGameCandidate,
   GameCollection,
   GameDesignDoc,
@@ -14,6 +15,7 @@ import type {
   GameReadmeDto,
   GameRegistryData,
   GameSaveEnvelope,
+  PromptGuideDoc,
   ScreenshotEntry,
 } from '../types';
 import type { Sep1865Client } from './sep1865Client';
@@ -260,6 +262,22 @@ export class McpGameTransport implements GamePlatformTransport {
       ideaGameId,
       targetGameId,
     });
+  }
+
+  getPromptGuide(): Promise<PromptGuideDoc> {
+    return this.client.callTool<PromptGuideDoc>('game_get_prompt_guide');
+  }
+
+  upsertCustomPromptRule(rule: CustomPromptRuleInput): Promise<PromptGuideDoc> {
+    return this.client.callTool<PromptGuideDoc>('game_upsert_prompt_rule', { rule });
+  }
+
+  deleteCustomPromptRule(ruleId: string): Promise<PromptGuideDoc> {
+    return this.client.callTool<PromptGuideDoc>('game_delete_prompt_rule', { ruleId });
+  }
+
+  exportPromptGuideMarkdown(): Promise<string> {
+    return this.client.callTool<string>('game_export_prompt_guide_markdown');
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {

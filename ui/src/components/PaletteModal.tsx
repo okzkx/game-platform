@@ -11,6 +11,7 @@ import {
 } from '../types';
 import {
   IconActivity,
+  IconBook,
   IconCube,
   IconDesign,
   IconGamepad,
@@ -166,6 +167,17 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
         run: () => {
           onClose();
           onSelectView('monitor');
+        },
+      },
+      {
+        id: 'act:prompt-guide',
+        title: '切换到「提示词规范」（AI 游戏开发规律库）',
+        subtitle: '查阅 8 章 32 条实战提示词规律、反模式红线、即拷模板与自沉淀规则',
+        kbd: 'Ctrl+5',
+        keywords: '提示词 规范 规律 反模式 模板 清单 prompt guide spec playbook 经验',
+        run: () => {
+          onClose();
+          onSelectView('prompt_guide');
         },
       },
       {
@@ -355,6 +367,7 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
     if (item.id === 'act:design' || item.id === 'act:new-design-idea') return <IconDesign size={14} />;
     if (item.id === 'act:hall') return <IconHall size={14} />;
     if (item.id === 'act:monitor') return <IconActivity size={14} />;
+    if (item.id === 'act:prompt-guide') return <IconBook size={14} />;
     if (item.id === 'act:manage') return <IconManage size={14} />;
     if (item.id === 'act:settings') return <IconSettings size={14} />;
     if (item.id === 'act:free-bg') return <IconStop size={13} />;

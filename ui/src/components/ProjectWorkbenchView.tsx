@@ -56,6 +56,7 @@ interface ProjectWorkbenchViewProps {
   onRemoveGame: (game: GameEntry) => Promise<void>;
   onOpenCreateIdea: () => void;
   onOpenTemplateModal: () => void;
+  onOpenPromptGuide?: () => void;
   onRegistryUpdated: (registry: GameRegistryData, nextSelectedId?: string) => void;
   onOpenFolder?: (path: string) => void;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
@@ -104,6 +105,7 @@ export const ProjectWorkbenchView: React.FC<ProjectWorkbenchViewProps> = ({
   onRemoveGame,
   onOpenCreateIdea,
   onOpenTemplateModal,
+  onOpenPromptGuide,
   onRegistryUpdated,
   onOpenFolder,
   onNotify,
@@ -610,6 +612,7 @@ export const ProjectWorkbenchView: React.FC<ProjectWorkbenchViewProps> = ({
               onCopyText={(text, label, key) => void handleCopyText(text, label, key)}
               copiedKey={copiedKey}
               onGoToDev={() => onSelectTab('dev')}
+              onOpenPromptGuide={onOpenPromptGuide}
               onNotify={onNotify}
             />
           )}
