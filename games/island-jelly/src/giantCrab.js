@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { clamp, lerp, mergeColorGeometries, smoothstep } from './mathNoise.js';
-import { ISLAND_PEAK_CENTER, evalBaseTerrainY } from './terrainStrata.js';
+import { ISLAND_PEAK_CENTER, evalBaseTerrainY, evalRawTerrainY } from './terrainStrata.js';
 
 /** 为任意 BufferGeometry 写入统一线性顶点色（用于单材质高合批） */
 function paintGeometry(geo, hexColor, varyAmp = 0.0) {
@@ -210,7 +210,7 @@ export function createGiantCrab({
   // 巨蟹本体容器：中心位于主岛正下方，面朝 45° 左前正交主视角 (+X, +Z)，让双眼、白斑前甲与大弯钳正对观众
   const CRAB_YAW = Math.PI * 0.22;
   const bodyPivot = new THREE.Group();
-  const baseRestY = evalBaseTerrainY(ISLAND_PEAK_CENTER.x, ISLAND_PEAK_CENTER.z) - 0.18;
+  const baseRestY = evalRawTerrainY(ISLAND_PEAK_CENTER.x, ISLAND_PEAK_CENTER.z) - 0.34;
   bodyPivot.position.set(ISLAND_PEAK_CENTER.x, baseRestY, ISLAND_PEAK_CENTER.z);
   bodyPivot.rotation.y = CRAB_YAW;
   rootGroup.add(bodyPivot);

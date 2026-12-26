@@ -1,4 +1,4 @@
-// L2 地形潮池与五层地层层：左低右高圆角切片高度场、2 个独立蓄水岩间潮池、动态湿沙带、双层 Voronoi 焦散与 5 层噪声地质切面
+// L2 厚比例地形与七层尖灭地质层：宽厚比 2.6:1 圆角海床、3 座分级潮池、主岛真挖暗湿岩坑、三合一可掀岩土断面山帽、7 层深水尖灭切面、实体倒角水晶微边圈与地面悬浮柔影
 
 import * as THREE from 'three';
 import {
@@ -10,99 +10,134 @@ import {
   fbm2D,
   lerp,
   mapGridToRoundedSlice,
+  mergeColorGeometries,
   smoothstep,
 } from './mathNoise.js';
 
-export const TERRAIN_SEG = 96;
+export const TERRAIN_SEG = 112;
 
-/** 两处天然凹陷岩间小潮池定义（退潮后仍保留一汪清澈浅水） */
+/** 三座分级天然岩间潮池（全部位于海岸缓坡带上，仅向下雕刻绝不抬升深海床） */
 export const TIDEPOOLS = [
-  { id: 'poolA', x: 1.62, z: 0.96, radius: 0.54, floorY: 0.9, retainY: 1.15 },
-  { id: 'poolB', x: 0.44, z: 1.74, radius: 0.44, floorY: 0.88, retainY: 1.09 },
+  { id: 'poolMain', x: 1.88, z: 0.42, radius: 0.52, floorY: 1.88, retainY: 2.15 },
+  { id: 'poolEast', x: 2.68, z: -0.38, radius: 0.28, floorY: 2.02, retainY: 2.22 },
+  { id: 'poolSouth', x: 1.98, z: 1.24, radius: 0.34, floorY: 1.88, retainY: 2.12 },
 ];
 
-/** 主岛青苔山冠中心（沉睡巨型岛蟹正下方托举点，与潮池 A 留出清爽沙滩过渡带） */
-export const ISLAND_PEAK_CENTER = { x: 1.48, z: -1.16 };
+/** 主岛青苔山峰与正下方巨蟹深坑中心 */
+export const ISLAND_PEAK_CENTER = { x: 1.54, z: -1.24 };
 
 /**
- * 评估基底地形高度（含左前深海、S 形缓坡沙滩、右后岛座台地与两处岩间潮池）。
- * 保持水体覆盖面积约 62%–65%，岸线呈柔和 S 曲线绝不直线斜切。
+ * 评估山帽与下方岩坑的不规则谐波归一化径向距离 rho：
+ * rho < 1.0 位于山帽与深坑内，rho == 1.0 为严丝合缝裂口线，rho > 1.0 为外围稳固岛坡。
  */
-export function evalBaseTerrainY(x, z) {
-  // 沿左前 (-1,+1) → 右后 (+1,-1) 的主轴梯度 + S 形岸线弯折
-  const curveWarp = Math.sin((x + z) * 0.52) * 0.14 + fbm2D(x * 0.36 + 2.4, z * 0.36 - 1.8, 3) * 0.14;
-  const diag = (x - z) / (SLICE_HALF * 2) + 0.5 + curveWarp;
+export function evalCrownMaskRho(x, z) {
+  const dx = x - ISLAND_PEAK_CENTER.x;
+  const dz = z - ISLAND_PEAK_CENTER.z;
+  const ang = Math.atan2(dz, dx);
+  const harmonic = 1.0 + 0.08 * Math.sin(ang * 3 + 0.7) + 0.05 * Math.cos(ang * 5 - 1.1);
+  return Math.hypot(dx / 1.38, dz / 1.26) / harmonic;
+}
 
-  // 左前深海平坦海床 (0.36~0.50) → 中部缓坡浅滩 → 右后陆地沙岸台地 (1.28~1.44)
-  const shoal = smoothstep(0.32, 0.72, diag);
-  const landRise = smoothstep(0.56, 0.88, diag);
-  let y = 0.38 + shoal * 0.76 + landRise * 0.24;
+/**
+ * 评估未挖坑时的连续基准地形高度：
+ * 左前深海海床 y ≈ 0.42 → 两段坡折浅滩 → 右后有机曲线海岛台地 y ≈ 2.24–2.44，
+ * 保证常态水位 y≈2.11 时开阔水域占约 67%、左前深水净深约 1.69（占总高 60.4% > 55%）。
+ */
+export function evalRawTerrainY(x, z) {
+  const ang = Math.atan2(z + 0.25, x - 0.15);
+  const shoreHarmonic =
+    0.055 * Math.sin(ang * 3 - 0.4) +
+    0.032 * Math.sin(ang * 5 + 1.1) +
+    0.016 * Math.cos(ang * 7 - 0.6);
+  const fbmWarp = fbm2D(x * 0.34 + 2.3, z * 0.34 - 1.7, 3) * 0.12;
+  const diag = (x - z) / (SLICE_HALF * 2) + 0.47 + shoreHarmonic + fbmWarp;
 
-  // 右后主岛座缓坡隆起（四周自然环抱，供上方青苔山冠无缝盖合）
+  // 两段式海床坡折：左前深海平坦平台 (0.42) → 较陡海床坡折 → 缓坡浅滩 → 右后干燥岛座
+  const deepShelf = smoothstep(0.28, 0.60, diag);
+  const shoreSlope = smoothstep(0.55, 0.80, diag);
+  const landShelf = smoothstep(0.70, 0.94, diag);
+  let y = 0.42 + deepShelf * 1.12 + shoreSlope * 0.62 + landShelf * 0.22;
+
+  // 右后主岛肩部缓隆，托起周边草坡与潮池岸缘
   const dxI = x - ISLAND_PEAK_CENTER.x;
   const dzI = z - ISLAND_PEAK_CENTER.z;
-  const rIsland = Math.hypot(dxI * 0.86, dzI * 0.94);
-  const islandShoulder = Math.exp(-rIsland * rIsland * 0.26) * 0.38;
-  y += islandShoulder;
+  const rIsland = Math.hypot(dxI * 0.82, dzI * 0.90);
+  y += Math.exp(-rIsland * rIsland * 0.24) * 0.24;
 
-  // 自然微地形细起伏（海床沙波与沙滩柔和纹理）
-  y += fbm2D(x * 0.82 - 4.1, z * 0.82 + 3.2, 3) * 0.065;
+  // 自然海床沙丘与沙滩细微起伏
+  y += fbm2D(x * 0.78 - 3.9, z * 0.78 + 2.8, 3) * 0.058;
 
-  // 雕刻 2 个带柔和岩缘的环形凹陷潮池
+  // 雕刻 3 座带微隆石缘的分级凹陷潮池（严格只向下凹陷，绝不把深海床拉起成尖锥）
   for (let i = 0; i < TIDEPOOLS.length; i += 1) {
     const p = TIDEPOOLS[i];
     const d = Math.hypot(x - p.x, z - p.z) / p.radius;
     if (d < 1.55) {
-      const basin = 1 - smoothstep(0.0, 0.92, d);
-      const rim = Math.exp(-Math.pow((d - 1.04) / 0.28, 2)) * 0.13;
-      y = lerp(y, p.floorY, basin * 0.88) + rim;
+      const basin = 1 - smoothstep(0.0, 0.90, d);
+      const carved = Math.min(y, lerp(y, p.floorY, basin * 0.90));
+      const rim = y > p.floorY - 0.15 ? Math.exp(-Math.pow((d - 1.04) / 0.26, 2)) * 0.085 : 0;
+      y = carved + rim;
     }
   }
 
-  return clamp(y, 0.26, 1.72);
-}
-
-/** 评估右后主岛青苔山冠增量高度（挂载在可随巨蟹抬升的 crownGroup 上） */
-export function evalIslandCrownOffsetY(x, z) {
-  const dx = x - ISLAND_PEAK_CENTER.x;
-  const dz = z - ISLAND_PEAK_CENTER.z;
-  const dist = Math.hypot(dx * 0.86, dz * 0.94);
-  const mask = 1 - smoothstep(0.55, 1.54, dist);
-  if (mask <= 0.001) return 0;
-  const ridge = Math.exp(-Math.pow((dx - 0.25) * 0.95, 2) - Math.pow((dz + 0.12) * 1.0, 2));
-  const detail = fbm2D(x * 1.15 + 5.2, z * 1.15 - 3.6, 3) * 0.10;
-  return (mask * 0.44 + ridge * 0.26 + detail * mask) * smoothstep(0.0, 0.25, mask);
-}
-
-/** 返回含青苔山冠在内的总地表高度（用于摆放树、灯塔与沉睡态地形查询） */
-export function evalTotalLandY(x, z) {
-  return evalBaseTerrainY(x, z) + evalIslandCrownOffsetY(x, z);
+  return clamp(y, 0.38, 2.52);
 }
 
 /**
- * 计算任意 (x, z) 的静态水位（耦合大海潮位与 2 处退潮独立蓄水潮池）。
- * 退潮时岩缘高于海面露出干沙礁石，潮池内部仍保持清澈蓄水。
+ * 评估主地形真实高程（在主岛山峰正下方真正挖出深暗湿土岩坑）。
+ * 沉睡态上方被可掀山帽无缝封盖，唤醒抬升后露出漏斗状潮湿碎岩坑洞。
  */
+export function evalBaseTerrainY(x, z) {
+  let y = evalRawTerrainY(x, z);
+  const rho = evalCrownMaskRho(x, z);
+  if (rho < 1.0) {
+    const pitWall = smoothstep(1.0, 0.66, rho);
+    const rough = fbm2D(x * 2.3 + 4.1, z * 2.3 - 2.9, 3) * 0.08;
+    const pitDrop = pitWall * (0.86 + rough);
+    y = Math.max(0.88, y - pitDrop);
+  }
+  return clamp(y, 0.38, 2.52);
+}
+
+/** 评估独立可掀青苔山帽相对未挖坑表面的隆起高程（rho == 1.0 处严格为 0，零缝衔接） */
+export function evalIslandCrownOffsetY(x, z) {
+  const rho = evalCrownMaskRho(x, z);
+  if (rho >= 1.0) return 0;
+  const dome = 1 - smoothstep(0.0, 1.0, rho);
+  const dx = x - ISLAND_PEAK_CENTER.x;
+  const dz = z - ISLAND_PEAK_CENTER.z;
+  const peakA = Math.exp(-Math.pow((dx - 0.22) * 1.15, 2) - Math.pow((dz + 0.14) * 1.15, 2));
+  const peakB = Math.exp(-Math.pow((dx + 0.38) * 1.35, 2) - Math.pow((dz - 0.18) * 1.35, 2));
+  const detail = fbm2D(x * 1.35 + 5.2, z * 1.35 - 3.6, 3) * 0.085;
+  return (Math.pow(dome, 0.78) * 0.34 + peakA * 0.24 + peakB * 0.11 + detail * dome) * smoothstep(1.0, 0.78, rho);
+}
+
+/** 返回沉睡合拢态完整地表高度（供摆放岛顶植被、灯塔、潮间带生物与水面交互查询） */
+export function evalTotalLandY(x, z) {
+  return evalRawTerrainY(x, z) + evalIslandCrownOffsetY(x, z);
+}
+
+/** 计算任意 (x, z) 处静态水位（耦合大海潮位与 3 座独立蓄水潮池） */
 export function evalLocalRestWaterY(x, z, tideY) {
   let wY = tideY;
   for (let i = 0; i < TIDEPOOLS.length; i += 1) {
     const p = TIDEPOOLS[i];
     const d = Math.hypot(x - p.x, z - p.z) / p.radius;
     if (d < 0.94) {
-      const poolMask = 1 - smoothstep(0.74, 0.94, d);
+      const poolMask = 1 - smoothstep(0.72, 0.94, d);
       wY = Math.max(wY, lerp(tideY, p.retainY, poolMask));
     }
   }
   return wY;
 }
 
-/** 构造与圆角边界严格咬合的顶面地形 BufferGeometry */
+/** 构造与圆角边界严格咬合的顶面主地形 BufferGeometry（含已雕刻深坑与 3 座潮池） */
 function buildBaseTerrainGeometry() {
   const n = TERRAIN_SEG;
   const stride = n + 1;
   const count = stride * stride;
   const positions = new Float32Array(count * 3);
   const uvs = new Float32Array(count * 2);
+  const pitMasks = new Float32Array(count);
   const tmp = { x: 0, z: 0 };
 
   for (let iz = 0; iz <= n; iz += 1) {
@@ -111,12 +146,14 @@ function buildBaseTerrainGeometry() {
       const u = -1 + (2 * ix) / n;
       mapGridToRoundedSlice(u, v, tmp);
       const y = evalBaseTerrainY(tmp.x, tmp.z);
+      const rho = evalCrownMaskRho(tmp.x, tmp.z);
       const idx = iz * stride + ix;
       positions[idx * 3] = tmp.x;
       positions[idx * 3 + 1] = y;
       positions[idx * 3 + 2] = tmp.z;
       uvs[idx * 2] = (u + 1) * 0.5;
       uvs[idx * 2 + 1] = (v + 1) * 0.5;
+      pitMasks[idx] = smoothstep(1.01, 0.80, rho);
     }
   }
 
@@ -140,56 +177,81 @@ function buildBaseTerrainGeometry() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('aPitMask', new THREE.BufferAttribute(pitMasks, 1));
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   return geo;
 }
 
-/** 构造无缝贴合岛座台地的可抬升青苔草丘山冠（承托棕榈、草簇与灯塔，并随巨蟹苏醒抬升） */
+/** 构造三合一可掀山帽网格：顶面青苔山峰 + 粗糙岩土垂直断面 + 凹凸穹顶底面 */
 function buildIslandCrownGeometry() {
-  const segR = 28;
-  const segA = 48;
-  const maxR = 1.56;
-  const vertCount = (segR + 1) * (segA + 1);
-  const positions = new Float32Array(vertCount * 3);
-  const colors = new Float32Array(vertCount * 3);
-  const baseCol = new THREE.Color('#7f9468');
-  const brightCol = new THREE.Color('#a3b07e');
-  const darkCol = new THREE.Color('#55684a');
-  const sandEdgeCol = new THREE.Color('#c8ba9c');
+  const segR = 24;
+  const segA = 64;
+  const wallRows = 8;
+  const wallDepth = 0.54; // 小于 0.86 坑深，确保沉睡态完全隐藏于深坑空腔内零穿模
+
+  const cGrassMid = new THREE.Color('#6f8f47');
+  const cGrassBright = new THREE.Color('#95b45f');
+  const cGrassDark = new THREE.Color('#4f6d37');
+  const cSandRim = new THREE.Color('#c8b68e');
+  const cHumus = new THREE.Color('#6e4c30');
+  const cLeached = new THREE.Color('#c9beab');
+  const cClay = new THREE.Color('#954a2b');
+  const cUnder = new THREE.Color('#443224');
+  const cRoot = new THREE.Color('#2c1e14');
   const tmpC = new THREE.Color();
 
-  for (let ir = 0; ir <= segR; ir += 1) {
-    const fr = ir / segR;
-    const rad = fr * maxR;
-    for (let ia = 0; ia <= segA; ia += 1) {
-      const ang = (ia / segA) * Math.PI * 2;
-      const wx = clamp(ISLAND_PEAK_CENTER.x + Math.cos(ang) * rad * 1.14, -SLICE_HALF + 0.08, SLICE_HALF - 0.08);
-      const wz = clamp(ISLAND_PEAK_CENTER.z + Math.sin(ang) * rad * 1.04, -SLICE_HALF + 0.08, SLICE_HALF - 0.08);
-      const baseY = evalBaseTerrainY(wx, wz);
-      const offsetY = evalIslandCrownOffsetY(wx, wz);
-      // 外圈裙边向下轻压 0.05 嵌入沙床，沉睡态无缝隙，抬升态自带圆润草丘厚底
-      const skirtDip = smoothstep(0.76, 1.0, fr) * -0.05;
-      const wy = baseY + offsetY + skirtDip;
-
-      const idx = ir * (segA + 1) + ia;
-      positions[idx * 3] = wx;
-      positions[idx * 3 + 1] = wy;
-      positions[idx * 3 + 2] = wz;
-
-      const n = fbm2D(wx * 2.2, wz * 2.2, 3);
-      tmpC.copy(baseCol);
-      if (n > 0) tmpC.lerp(brightCol, n * 0.42);
-      else tmpC.lerp(darkCol, -n * 0.36);
-      tmpC.lerp(sandEdgeCol, smoothstep(0.72, 0.98, fr) * 0.72);
-
-      colors[idx * 3] = tmpC.r;
-      colors[idx * 3 + 1] = tmpC.g;
-      colors[idx * 3 + 2] = tmpC.b;
-    }
+  // 按极角与径向因子计算山帽轮廓世界坐标（限制在切片内边距 0.14 内）
+  function sampleCrownXZ(ang, rhoScale) {
+    const harmonic = 1.0 + 0.08 * Math.sin(ang * 3 + 0.7) + 0.05 * Math.cos(ang * 5 - 1.1);
+    const wx = clamp(
+      ISLAND_PEAK_CENTER.x + Math.cos(ang) * 1.38 * harmonic * rhoScale,
+      -SLICE_HALF + 0.12,
+      SLICE_HALF - 0.12,
+    );
+    const wz = clamp(
+      ISLAND_PEAK_CENTER.z + Math.sin(ang) * 1.26 * harmonic * rhoScale,
+      -SLICE_HALF + 0.12,
+      SLICE_HALF - 0.12,
+    );
+    return { wx, wz };
   }
 
-  const indices = new Uint32Array(segR * segA * 6);
+  // 1) 顶面青苔山穹（rho: 0 -> 1.015，边缘精确对齐 evalRawTerrainY 零缝盖合）
+  const topVerts = (segR + 1) * (segA + 1);
+  const topPos = new Float32Array(topVerts * 3);
+  const topCol = new Float32Array(topVerts * 3);
+  for (let ir = 0; ir <= segR; ir += 1) {
+    const fr = ir / segR;
+    const rhoScale = fr * 1.012;
+    for (let ia = 0; ia <= segA; ia += 1) {
+      const ang = (ia / segA) * Math.PI * 2;
+      const { wx, wz } = sampleCrownXZ(ang, rhoScale);
+      const rawY = evalRawTerrainY(wx, wz);
+      const offY = evalIslandCrownOffsetY(wx, wz);
+      // 极外缘轻压 0.015 嵌入沙缘，沉睡态不露白缝
+      const rimPress = smoothstep(0.92, 1.0, fr) * -0.015;
+      const wy = rawY + offY + rimPress;
+
+      const idx = ir * (segA + 1) + ia;
+      topPos[idx * 3] = wx;
+      topPos[idx * 3 + 1] = wy;
+      topPos[idx * 3 + 2] = wz;
+
+      const n = fbm2D(wx * 2.4, wz * 2.4, 3);
+      const tuft = fbm2D(wx * 8.5 + 3.1, wz * 8.5 - 2.2, 2);
+      tmpC.copy(cGrassMid);
+      if (n > 0) tmpC.lerp(cGrassBright, n * 0.48);
+      else tmpC.lerp(cGrassDark, -n * 0.42);
+      tmpC.offsetHSL(0, 0, tuft * 0.04);
+      tmpC.lerp(cSandRim, smoothstep(0.76, 0.99, fr) * 0.65);
+
+      topCol[idx * 3] = tmpC.r;
+      topCol[idx * 3 + 1] = tmpC.g;
+      topCol[idx * 3 + 2] = tmpC.b;
+    }
+  }
+  const topIdx = new Uint32Array(segR * segA * 6);
   let ptr = 0;
   for (let ir = 0; ir < segR; ir += 1) {
     for (let ia = 0; ia < segA; ia += 1) {
@@ -197,28 +259,150 @@ function buildIslandCrownGeometry() {
       const b = a + 1;
       const c = a + (segA + 1);
       const d = c + 1;
-      indices[ptr++] = a;
-      indices[ptr++] = b;
-      indices[ptr++] = c;
-      indices[ptr++] = b;
-      indices[ptr++] = d;
-      indices[ptr++] = c;
+      topIdx[ptr++] = a;
+      topIdx[ptr++] = b;
+      topIdx[ptr++] = c;
+      topIdx[ptr++] = b;
+      topIdx[ptr++] = d;
+      topIdx[ptr++] = c;
     }
   }
+  const topGeo = new THREE.BufferGeometry();
+  topGeo.setAttribute('position', new THREE.BufferAttribute(topPos, 3));
+  topGeo.setAttribute('color', new THREE.BufferAttribute(topCol, 3));
+  topGeo.setIndex(new THREE.BufferAttribute(topIdx, 1));
+  topGeo.computeVertexNormals();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setIndex(new THREE.BufferAttribute(indices, 1));
-  geo.computeVertexNormals();
-  return geo;
+  // 2) 粗糙岩土垂直侧断面（rho ≈ 0.965 微内收，沉睡隐身于深坑内，起身时露出带岩层与根须的撕裂断面）
+  const wallVerts = (wallRows + 1) * (segA + 1);
+  const wallPos = new Float32Array(wallVerts * 3);
+  const wallCol = new Float32Array(wallVerts * 3);
+  for (let r = 0; r <= wallRows; r += 1) {
+    const vf = r / wallRows; // 0 = 接缝顶缘, 1 = 断面底缘
+    const taperIn = lerp(0.975, 0.78, smoothstep(0.0, 1.0, vf));
+    for (let ia = 0; ia <= segA; ia += 1) {
+      const ang = (ia / segA) * Math.PI * 2;
+      const jag = Math.sin(vf * Math.PI) * fbm2D(Math.cos(ang) * 4.5 + vf * 3.1, Math.sin(ang) * 4.5 - vf * 2.7, 3) * 0.055;
+      const { wx, wz } = sampleCrownXZ(ang, taperIn + jag);
+      const seamY = evalRawTerrainY(wx, wz) - 0.025;
+      const drop = vf * wallDepth * (0.86 + 0.24 * (0.5 + 0.5 * fbm2D(wx * 2.1, wz * 2.1, 2)));
+      const wy = seamY - drop;
+
+      const idx = r * (segA + 1) + ia;
+      wallPos[idx * 3] = wx;
+      wallPos[idx * 3 + 1] = wy;
+      wallPos[idx * 3 + 2] = wz;
+
+      // 断面呈现腐殖表土 → 淋洗浅带 → 赤陶黏土 → 暗土根痕
+      const bandNoise = fbm2D(wx * 3.2 + vf * 1.4, wz * 3.2, 2) * 0.08;
+      const dv = clamp(vf + bandNoise, 0, 1);
+      if (dv < 0.28) {
+        tmpC.copy(cHumus);
+      } else if (dv < 0.42) {
+        tmpC.copy(cHumus).lerp(cLeached, smoothstep(0.28, 0.36, dv));
+      } else if (dv < 0.76) {
+        tmpC.copy(cLeached).lerp(cClay, smoothstep(0.42, 0.52, dv));
+      } else {
+        tmpC.copy(cClay).lerp(cUnder, smoothstep(0.76, 0.96, dv));
+      }
+      const rootStreak = smoothstep(0.68, 0.86, Math.sin(ang * 29.0 + fbm2D(wx * 5, wz * 5, 2) * 4.0) * 0.5 + 0.5);
+      if (vf < 0.55) tmpC.lerp(cRoot, rootStreak * 0.35);
+
+      wallCol[idx * 3] = tmpC.r;
+      wallCol[idx * 3 + 1] = tmpC.g;
+      wallCol[idx * 3 + 2] = tmpC.b;
+    }
+  }
+  const wallIdx = new Uint32Array(wallRows * segA * 6);
+  ptr = 0;
+  for (let r = 0; r < wallRows; r += 1) {
+    for (let ia = 0; ia < segA; ia += 1) {
+      const a = r * (segA + 1) + ia;
+      const b = a + 1;
+      const c = a + (segA + 1);
+      const d = c + 1;
+      // 外法线朝向坑壁外侧
+      wallIdx[ptr++] = a;
+      wallIdx[ptr++] = c;
+      wallIdx[ptr++] = b;
+      wallIdx[ptr++] = b;
+      wallIdx[ptr++] = c;
+      wallIdx[ptr++] = d;
+    }
+  }
+  const wallGeo = new THREE.BufferGeometry();
+  wallGeo.setAttribute('position', new THREE.BufferAttribute(wallPos, 3));
+  wallGeo.setAttribute('color', new THREE.BufferAttribute(wallCol, 3));
+  wallGeo.setIndex(new THREE.BufferAttribute(wallIdx, 1));
+  wallGeo.computeVertexNormals();
+
+  // 3) 不规则凹凸泥岩穹顶底面（从断面底缘向中心闭合，保证低角仰视无空壳穿帮）
+  const botSegR = 10;
+  const botVerts = (botSegR + 1) * (segA + 1);
+  const botPos = new Float32Array(botVerts * 3);
+  const botCol = new Float32Array(botVerts * 3);
+  for (let ir = 0; ir <= botSegR; ir += 1) {
+    const fr = ir / botSegR; // 0 = 中心, 1 = 外缘接断面底边
+    const rhoScale = fr * 0.78;
+    for (let ia = 0; ia <= segA; ia += 1) {
+      const ang = (ia / segA) * Math.PI * 2;
+      const { wx, wz } = sampleCrownXZ(ang, rhoScale);
+      const seamY = evalRawTerrainY(wx, wz) - 0.025;
+      const rimDrop = wallDepth * (0.86 + 0.24 * (0.5 + 0.5 * fbm2D(wx * 2.1, wz * 2.1, 2)));
+      const centerBump = (1 - fr * fr) * 0.08 + fbm2D(wx * 3.6, wz * 3.6, 3) * 0.075 * (1 - fr * 0.5);
+      const wy = seamY - rimDrop + centerBump;
+
+      const idx = ir * (segA + 1) + ia;
+      botPos[idx * 3] = wx;
+      botPos[idx * 3 + 1] = wy;
+      botPos[idx * 3 + 2] = wz;
+
+      const n = fbm2D(wx * 4.5, wz * 4.5, 2);
+      tmpC.copy(cUnder).lerp(cRoot, clamp(0.35 - n * 0.45, 0, 0.7));
+      botCol[idx * 3] = tmpC.r;
+      botCol[idx * 3 + 1] = tmpC.g;
+      botCol[idx * 3 + 2] = tmpC.b;
+    }
+  }
+  const botIdx = new Uint32Array(botSegR * segA * 6);
+  ptr = 0;
+  for (let ir = 0; ir < botSegR; ir += 1) {
+    for (let ia = 0; ia < segA; ia += 1) {
+      const a = ir * (segA + 1) + ia;
+      const b = a + 1;
+      const c = a + (segA + 1);
+      const d = c + 1;
+      // 反向绕序使法线朝下（-Y）
+      botIdx[ptr++] = a;
+      botIdx[ptr++] = c;
+      botIdx[ptr++] = b;
+      botIdx[ptr++] = b;
+      botIdx[ptr++] = c;
+      botIdx[ptr++] = d;
+    }
+  }
+  const botGeo = new THREE.BufferGeometry();
+  botGeo.setAttribute('position', new THREE.BufferAttribute(botPos, 3));
+  botGeo.setAttribute('color', new THREE.BufferAttribute(botCol, 3));
+  botGeo.setIndex(new THREE.BufferAttribute(botIdx, 1));
+  botGeo.computeVertexNormals();
+
+  const merged = mergeColorGeometries([
+    { geometry: topGeo },
+    { geometry: wallGeo },
+    { geometry: botGeo },
+  ]);
+  topGeo.dispose();
+  wallGeo.dispose();
+  botGeo.dispose();
+  return merged;
 }
 
-/** 构造与地形顶网外圈 100% 顶点咬合的 5 层地质垂直切面与底部封盖 */
+/** 构造与地形顶网外圈 100% 顶点咬合的 7 层深水尖灭地质垂直切面 */
 function buildCutawayWallsGeometry() {
   const perimeter = buildSlicePerimeterLoop(TERRAIN_SEG);
   const count = perimeter.length;
-  const rows = 14; // 垂直细分，便于果冻形变弯曲顺滑
+  const rows = 16;
   const ringStride = count + 1;
   const vertCount = (rows + 1) * ringStride;
 
@@ -228,9 +412,8 @@ function buildCutawayWallsGeometry() {
   const uvs = new Float32Array(vertCount * 2);
 
   for (let r = 0; r <= rows; r += 1) {
-    const vFrac = r / rows; // 0 = 顶部地形切线, 1 = y=0 切片底面
-    // 底部极轻微 0.05 圆角收口，增强树脂微缩标本厚重感
-    const bottomInset = vFrac > 0.92 ? smoothstep(0.92, 1.0, vFrac) * 0.045 : 0;
+    const vFrac = r / rows;
+    const bottomInset = vFrac > 0.93 ? smoothstep(0.93, 1.0, vFrac) * 0.042 : 0;
     for (let i = 0; i <= count; i += 1) {
       const p = perimeter[i % count];
       const topY = evalBaseTerrainY(p.x, p.z);
@@ -242,7 +425,7 @@ function buildCutawayWallsGeometry() {
       positions[idx * 3 + 2] = p.z - p.nz * bottomInset;
 
       normals[idx * 3] = p.nx;
-      normals[idx * 3 + 1] = vFrac > 0.94 ? -0.35 : 0;
+      normals[idx * 3 + 1] = vFrac > 0.95 ? -0.35 : 0;
       normals[idx * 3 + 2] = p.nz;
 
       topHeights[idx] = topY;
@@ -277,7 +460,7 @@ function buildCutawayWallsGeometry() {
   return geo;
 }
 
-/** 构造 y=0 底部圆角暗岩封底板（防止低角观察穿底） */
+/** 构造 y=0 底部圆角暗岩封底板 */
 function buildBottomCapGeometry() {
   const shape = new THREE.Shape();
   const h = SLICE_HALF - 0.04;
@@ -292,46 +475,127 @@ function buildBottomCapGeometry() {
   shape.lineTo(-h, -h + r);
   shape.absarc(-h + r, -h + r, r, Math.PI, Math.PI * 1.5, false);
 
-  const geo = new THREE.ShapeGeometry(shape, 12);
+  const geo = new THREE.ShapeGeometry(shape, 14);
   geo.rotateX(Math.PI / 2);
   return geo;
 }
 
-export function createTerrainAndStrata(jellySpring) {
+/**
+ * 构造极细实体倒角水晶微边圈（沿圆角正方形周界闭合的细管几何）。
+ * 返回几何与辅助更新函数，支持顶圈每帧零分配同步水面/地标外圈高度。
+ */
+function createCrystalBevelRing(segPerSide, tubeRadius, baseY, dynamic = false) {
+  const loop = buildSlicePerimeterLoop(segPerSide);
+  const perimCount = loop.length;
+  const radialSegs = 8;
+  const ringStride = radialSegs + 1;
+  const vertCount = (perimCount + 1) * ringStride;
+
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const cosTable = new Float32Array(ringStride);
+  const sinTable = new Float32Array(ringStride);
+  for (let j = 0; j <= radialSegs; j += 1) {
+    const a = (j / radialSegs) * Math.PI * 2;
+    cosTable[j] = Math.cos(a);
+    sinTable[j] = Math.sin(a);
+  }
+
+  function writeHeights(heightFn) {
+    for (let i = 0; i <= perimCount; i += 1) {
+      const p = loop[i % perimCount];
+      const cy = heightFn(i % perimCount, p);
+      for (let j = 0; j <= radialSegs; j += 1) {
+        const c = cosTable[j];
+        const s = sinTable[j];
+        const idx = i * ringStride + j;
+        const nx = p.nx * c;
+        const ny = s;
+        const nz = p.nz * c;
+        positions[idx * 3] = p.x + nx * tubeRadius;
+        positions[idx * 3 + 1] = cy + ny * tubeRadius;
+        positions[idx * 3 + 2] = p.z + nz * tubeRadius;
+        normals[idx * 3] = nx;
+        normals[idx * 3 + 1] = ny;
+        normals[idx * 3 + 2] = nz;
+      }
+    }
+  }
+
+  writeHeights(() => baseY);
+
+  const indices = new Uint32Array(perimCount * radialSegs * 6);
+  let ptr = 0;
+  for (let i = 0; i < perimCount; i += 1) {
+    for (let j = 0; j < radialSegs; j += 1) {
+      const a = i * ringStride + j;
+      const b = (i + 1) * ringStride + j;
+      const c = (i + 1) * ringStride + (j + 1);
+      const d = i * ringStride + (j + 1);
+      indices[ptr++] = a;
+      indices[ptr++] = b;
+      indices[ptr++] = d;
+      indices[ptr++] = b;
+      indices[ptr++] = c;
+      indices[ptr++] = d;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  if (dynamic) posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+
+  return { geo, posAttr, perimCount, loop, writeHeights };
+}
+
+export function createTerrainAndStrata(jellySpring, proceduralAssets) {
   const group = new THREE.Group();
   group.name = 'TerrainAndStrataGroup';
 
-  // 可随巨蟹抬升的岛冠分组（沉睡态 y=0，承载草丘、棕榈、草簇、灯塔与夜间萤火虫）
+  // 可随巨蟹抬升的独立山帽分组（承载三合一岩土山帽、帽内草叶、棕榈、灯塔与萤火虫）
   const crownGroup = new THREE.Group();
   crownGroup.name = 'IslandCrownGroup';
   group.add(crownGroup);
 
   const sharedUniforms = {
     uTime: { value: 0 },
-    uTideY: { value: 1.15 },
-    uHighWaterY: { value: 1.2 },
-    uClarity: { value: 0.78 },
+    uTideY: { value: 2.11 },
+    uHighWaterY: { value: 2.16 },
+    uClarity: { value: 0.80 },
     uTurbidity: { value: 0 },
     uNightFactor: { value: 0 },
-    uSunDir: { value: new THREE.Vector3(-0.4, 0.79, 0.45) },
+    uSunDir: { value: new THREE.Vector3(-0.33, 0.81, 0.49) },
   };
 
-  // 1. 顶面地形材质：干沙 / 湿沙暗带 / 水下青沙 / 双层相移 Voronoi 明锐焦散
+  // 1. 顶面主地形材质：干湿暖沙 / 扭曲海床沙波与砾点 / 岛坡青苔草斑 / 暗湿岩土深坑
   const terrainMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.88,
+    roughness: 0.90,
     metalness: 0.0,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.42,
   });
 
   jellySpring.injectMaterial(terrainMat, {
-    cacheTag: 'gp-terrain-caustics-v1',
+    cacheTag: 'gp-terrain-microtex-v2',
     exportUndeformed: true,
     extraCompile: (shader) => {
       Object.assign(shader.uniforms, sharedUniforms);
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <common>',
+        '#include <common>\nattribute float aPitMask;\nvarying float vGpPitMask;\n',
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvGpPitMask = aPitMask;\n',
+      );
+
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
         `#include <common>
+        varying float vGpPitMask;
         uniform float uTime;
         uniform float uTideY;
         uniform float uHighWaterY;
@@ -343,10 +607,12 @@ export function createTerrainAndStrata(jellySpring) {
 
         float gpLocalWaterY(vec2 xz) {
           float wy = uTideY;
-          float dA = length(xz - vec2(${TIDEPOOLS[0].x.toFixed(2)}, ${TIDEPOOLS[0].z.toFixed(2)})) / ${TIDEPOOLS[0].radius.toFixed(2)};
-          wy = max(wy, mix(uTideY, ${TIDEPOOLS[0].retainY.toFixed(2)}, 1.0 - smoothstep(0.74, 0.94, dA)));
-          float dB = length(xz - vec2(${TIDEPOOLS[1].x.toFixed(2)}, ${TIDEPOOLS[1].z.toFixed(2)})) / ${TIDEPOOLS[1].radius.toFixed(2)};
-          wy = max(wy, mix(uTideY, ${TIDEPOOLS[1].retainY.toFixed(2)}, 1.0 - smoothstep(0.74, 0.94, dB)));
+          float d0 = length(xz - vec2(${TIDEPOOLS[0].x.toFixed(2)}, ${TIDEPOOLS[0].z.toFixed(2)})) / ${TIDEPOOLS[0].radius.toFixed(2)};
+          wy = max(wy, mix(uTideY, ${TIDEPOOLS[0].retainY.toFixed(2)}, 1.0 - smoothstep(0.72, 0.94, d0)));
+          float d1 = length(xz - vec2(${TIDEPOOLS[1].x.toFixed(2)}, ${TIDEPOOLS[1].z.toFixed(2)})) / ${TIDEPOOLS[1].radius.toFixed(2)};
+          wy = max(wy, mix(uTideY, ${TIDEPOOLS[1].retainY.toFixed(2)}, 1.0 - smoothstep(0.72, 0.94, d1)));
+          float d2 = length(xz - vec2(${TIDEPOOLS[2].x.toFixed(2)}, ${TIDEPOOLS[2].z.toFixed(2)})) / ${TIDEPOOLS[2].radius.toFixed(2)};
+          wy = max(wy, mix(uTideY, ${TIDEPOOLS[2].retainY.toFixed(2)}, 1.0 - smoothstep(0.72, 0.94, d2)));
           return wy;
         }
         `,
@@ -357,56 +623,75 @@ export function createTerrainAndStrata(jellySpring) {
         `#include <color_fragment>
         vec3 wp = vGpUndeformedPos;
         float localWaterY = gpLocalWaterY(wp.xz);
-        float waterDepth = localWaterY - wp.y;
-        float grain = (gpNoise3(wp * 14.0) - 0.5) * 0.08 + gpFbm3(wp * 1.4) * 0.04;
+        // 山底干坑被外围岛坡环抱，屏蔽海面水深计算避免海水倒灌进干坑
+        float waterDepth = (localWaterY - wp.y) * (1.0 - vGpPitMask);
+        float fineGrain = (gpNoise3(wp * 18.0) - 0.5) * 0.048 + gpFbm2(wp.xz * 2.2) * 0.032;
 
-        // 莫兰迪低饱和海沙色阶（干沙 #ddd0b4 → 湿沙 #b5a484 → 水下偏青沙 #8f9e95，受光自然不死白）
-        vec3 drySand = vec3(0.605, 0.518, 0.365);
-        vec3 wetSand = vec3(0.398, 0.320, 0.208);
-        vec3 subSand = vec3(0.305, 0.325, 0.275);
-        vec3 rockTint = vec3(0.325, 0.312, 0.282);
+        // 干沙 #e9d3a6 → 湿沙 #b99a6c → 水下暖青海床沙（线性色值）
+        vec3 drySand = vec3(0.780, 0.635, 0.375);
+        vec3 wetSand = vec3(0.465, 0.320, 0.148);
+        vec3 subSand = vec3(0.425, 0.415, 0.315);
+        vec3 mossA   = vec3(0.118, 0.232, 0.056); // #5e8540
+        vec3 mossB   = vec3(0.215, 0.352, 0.088); // #7fa050
+        vec3 rockTint = vec3(0.245, 0.230, 0.205);
 
-        float wetMask = 1.0 - smoothstep(localWaterY - 0.015, uHighWaterY + 0.06, wp.y);
-        float subMask = smoothstep(-0.01, 0.06, waterDepth);
+        float wetMask = 1.0 - smoothstep(localWaterY - 0.015, uHighWaterY + 0.065, wp.y);
+        float subMask = smoothstep(-0.01, 0.07, waterDepth);
         vec3 baseCol = mix(drySand, wetSand, wetMask);
         baseCol = mix(baseCol, subSand, subMask);
 
-        // 潮池边缘与主岛坡脚的自然礁岩肌理
-        float dPoolA = abs(length(wp.xz - vec2(${TIDEPOOLS[0].x.toFixed(2)}, ${TIDEPOOLS[0].z.toFixed(2)})) - ${TIDEPOOLS[0].radius.toFixed(2)});
-        float dPoolB = abs(length(wp.xz - vec2(${TIDEPOOLS[1].x.toFixed(2)}, ${TIDEPOOLS[1].z.toFixed(2)})) - ${TIDEPOOLS[1].radius.toFixed(2)});
-        float rimRock = max(1.0 - smoothstep(0.05, 0.24, dPoolA), 1.0 - smoothstep(0.05, 0.20, dPoolB));
-        baseCol = mix(baseCol, rockTint, rimRock * 0.55);
-
-        // 水下深处 Beer-Lambert 光学吸收（红光先吸收、深海自然偏青碧）
-        if (waterDepth > 0.0) {
-          vec3 beer = exp(-vec3(0.62, 0.22, 0.18) * waterDepth * 1.35);
-          baseCol *= mix(vec3(1.0), beer, 0.68 * (1.0 - uTurbidity * 0.5));
-          // 浑浊泥沙云覆盖海底
-          baseCol = mix(baseCol, vec3(0.24, 0.16, 0.095), uTurbidity * clamp(waterDepth * 1.4, 0.0, 0.82));
+        // 水下扭曲波浪沙纹 + 3% 小深色砾石微点
+        if (subMask > 0.02) {
+          float ripplePhase = dot(wp.xz, normalize(vec2(0.76, -0.65))) * 15.5 + gpFbm2(wp.xz * 2.1) * 2.6;
+          float sandRipple = sin(ripplePhase) * 0.055 * smoothstep(0.02, 0.25, waterDepth);
+          float gritSpot = smoothstep(0.955, 0.988, gpNoise2(wp.xz * 28.0));
+          baseCol += vec3(sandRipple);
+          baseCol = mix(baseCol, vec3(0.15, 0.125, 0.098), gritSpot * 0.65 * subMask);
         }
 
-        // 双层相移 Voronoi 海底焦散（按水深指数衰减 exp(-depth*1.45) 拉开浅滩与深海层次，峰值克制）
-        if (waterDepth > 0.02) {
-          vec2 refractUv = wp.xz - wp.y * (uSunDir.xz / max(uSunDir.y, 0.35)) * 0.32;
-          float caust = pow(clamp(gpCausticPattern(refractUv, uTime), 0.0, 1.0), 1.48);
-          float depthCurve = smoothstep(0.03, 0.24, waterDepth) * exp(-waterDepth * 1.45);
-          float sunVis = smoothstep(0.08, 0.42, uSunDir.y);
-          float clarityPow = pow(clamp(uClarity, 0.0, 1.0), 1.45);
-          float caustAmp = caust * depthCurve * clarityPow * (1.0 - uTurbidity * 0.92)
-                         * mix(sunVis * 0.30, 0.018, uNightFactor);
-          vec3 caustColor = mix(vec3(0.95, 0.98, 0.92), vec3(0.32, 0.56, 0.78), uNightFactor);
-          baseCol += caustColor * min(caustAmp, 0.26);
+        // 高于水线的岛坡过渡为 FBM 多尺度青苔草地与草斑
+        float landHeightAbove = wp.y - (uHighWaterY + 0.06);
+        float grassMask = smoothstep(0.02, 0.19, landHeightAbove) * (1.0 - vGpPitMask);
+        if (grassMask > 0.005) {
+          float gf = gpFbm2(wp.xz * 1.9) * 0.5 + 0.5;
+          float gSpeck = gpNoise2(wp.xz * 18.0);
+          vec3 grassCol = mix(mossA, mossB, clamp(gf + (gSpeck - 0.5) * 0.28, 0.0, 1.0));
+          baseCol = mix(baseCol, grassCol, grassMask);
         }
 
-        diffuseColor.rgb = max(baseCol + grain, vec3(0.02));
+        // 3 座潮池外缘自然礁岩肌理
+        float dP0 = abs(length(wp.xz - vec2(${TIDEPOOLS[0].x.toFixed(2)}, ${TIDEPOOLS[0].z.toFixed(2)})) - ${TIDEPOOLS[0].radius.toFixed(2)});
+        float dP1 = abs(length(wp.xz - vec2(${TIDEPOOLS[1].x.toFixed(2)}, ${TIDEPOOLS[1].z.toFixed(2)})) - ${TIDEPOOLS[1].radius.toFixed(2)});
+        float dP2 = abs(length(wp.xz - vec2(${TIDEPOOLS[2].x.toFixed(2)}, ${TIDEPOOLS[2].z.toFixed(2)})) - ${TIDEPOOLS[2].radius.toFixed(2)});
+        float rimRock = max(1.0 - smoothstep(0.04, 0.20, dP0), max(1.0 - smoothstep(0.03, 0.16, dP1), 1.0 - smoothstep(0.04, 0.18, dP2)));
+        baseCol = mix(baseCol, rockTint, rimRock * 0.58 * (1.0 - vGpPitMask));
+
+        // 主岛正下方已挖出的暗湿碎岩深坑（#3a2a1e 湿暗土 + #5a4c3e 碎石 + 深坑底压暗）
+        if (vGpPitMask > 0.005) {
+          float pitPebble = smoothstep(0.66, 0.88, gpNoise3(wp * 16.0));
+          vec3 pitEarth = mix(vec3(0.044, 0.024, 0.014), vec3(0.105, 0.074, 0.048), pitPebble);
+          float pitDepthAO = mix(1.0, 0.45, smoothstep(1.95, 1.35, wp.y));
+          baseCol = mix(baseCol, pitEarth * pitDepthAO, vGpPitMask);
+        }
+
+        // 水下深处青碧 Beer-Lambert 光学吸收（红光优先衰减，厚水柱自然透出清透海蓝青绿，绝不泛灰白）
+        if (waterDepth > 0.0 && vGpPitMask < 0.5) {
+          vec3 beer = exp(-vec3(0.95, 0.26, 0.17) * waterDepth * 1.18);
+          baseCol *= mix(vec3(1.0), beer, 0.84 * (1.0 - uTurbidity * 0.45));
+          baseCol = mix(baseCol, vec3(0.015, 0.145, 0.185), smoothstep(0.35, 1.55, waterDepth) * 0.34 * (1.0 - uTurbidity));
+          baseCol = mix(baseCol, vec3(0.165, 0.155, 0.068), uTurbidity * clamp(waterDepth * 0.95, 0.0, 0.85));
+        }
+
+        diffuseColor.rgb = max(baseCol + fineGrain, vec3(0.015));
         `,
       );
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float gpWetRough = 1.0 - smoothstep(gpLocalWaterY(vGpUndeformedPos.xz) - 0.02, uHighWaterY + 0.06, vGpUndeformedPos.y);
-        roughnessFactor = mix(0.88, 0.42, gpWetRough);
+        float gpWetR = 1.0 - smoothstep(gpLocalWaterY(vGpUndeformedPos.xz) - 0.015, uHighWaterY + 0.065, vGpUndeformedPos.y);
+        roughnessFactor = mix(0.92, 0.52, gpWetR);
+        roughnessFactor = mix(roughnessFactor, 0.45, vGpPitMask);
         `,
       );
     },
@@ -419,14 +704,14 @@ export function createTerrainAndStrata(jellySpring) {
   baseTerrainMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
   group.add(baseTerrainMesh);
 
-  // 2. 青苔山冠网格（挂在 crownGroup 上，与岛上植物建筑共同随巨蟹抬升）
+  // 2. 三合一独立可掀山帽网格（顶面草皮 + 粗糙岩土垂直断面 + 穹顶底面）
   const crownMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.88,
     metalness: 0.0,
-    envMapIntensity: 0.32,
+    envMapIntensity: 0.34,
   });
-  jellySpring.injectMaterial(crownMat, { cacheTag: 'gp-island-crown-v1' });
+  jellySpring.injectMaterial(crownMat, { cacheTag: 'gp-island-crown-v2' });
   const crownGeo = buildIslandCrownGeometry();
   const crownMesh = new THREE.Mesh(crownGeo, crownMat);
   crownMesh.receiveShadow = true;
@@ -434,15 +719,15 @@ export function createTerrainAndStrata(jellySpring) {
   crownMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
   crownGroup.add(crownMesh);
 
-  // 3. 5 层程序化噪声地质垂直剖面（严禁平直机械色带与白胶条）
+  // 3. 七层深水端自然尖灭地质垂直切面
   const cutawayMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.92,
+    roughness: 0.91,
     metalness: 0.0,
-    envMapIntensity: 0.35,
+    envMapIntensity: 0.32,
   });
   jellySpring.injectMaterial(cutawayMat, {
-    cacheTag: 'gp-strata-cutaway-v1',
+    cacheTag: 'gp-strata-7layer-v2',
     exportUndeformed: true,
     extraCompile: (shader) => {
       Object.assign(shader.uniforms, sharedUniforms);
@@ -466,56 +751,102 @@ export function createTerrainAndStrata(jellySpring) {
         '#include <color_fragment>',
         `#include <color_fragment>
         vec3 p = vGpUndeformedPos;
-        float topY = max(vGpTopY, 0.25);
-        // 归一化埋深 depthFrac：0 = 地表切线，1 = 底部玄武岩基座
-        float depthFrac = clamp((topY - p.y) / topY, 0.0, 1.0);
+        float topY = max(vGpTopY, 0.35);
+        float d = max(0.0, topY - p.y);
 
-        float nLow = gpFbm3(vec3(p.x * 0.55, p.y * 0.65, p.z * 0.55));
-        float nMid = gpFbm3(vec3(p.x * 2.1 + 5.2, p.y * 3.0, p.z * 2.1 - 3.7));
-        float nFine = gpFbm3(p * 7.5) * 0.018 + (gpNoise3(p * 32.0) - 0.5) * 0.016;
+        // 陆相土壤发育尖灭因子 S：右后岛岸 S≈1（七层完整），左前深海端 S≈0（中层依次尖灭，仅留薄沙衣与厚基岩）
+        float S = smoothstep(0.50, 2.02, topY);
+        float nLow = gpFbm3(vec3(p.x * 0.62, p.y * 0.55, p.z * 0.62));
+        float nMid = gpFbm3(vec3(p.x * 2.3 + 5.1, p.y * 2.8, p.z * 2.3 - 3.4));
+        float nFine = (gpNoise3(p * 30.0) - 0.5) * 0.015;
 
-        // 5 层低饱和博物地质色阶（线性空间）
-        vec3 colSandDry = vec3(0.605, 0.518, 0.365);  // #ddd0b4
-        vec3 colSandWet = vec3(0.398, 0.320, 0.208);  // #b5a484
-        vec3 colHumusTop = vec3(0.262, 0.084, 0.030); // #8c5230
-        vec3 colHumusBot = vec3(0.156, 0.045, 0.017); // #6e3c22
-        vec3 colPeat = vec3(0.046, 0.017, 0.009);     // #3d2318
-        vec3 colSandstone = vec3(0.338, 0.178, 0.080);// #9d7550
-        vec3 colBasaltTop = vec3(0.056, 0.050, 0.046);// #433e3a 暖炭岩层
-        vec3 colBasaltBot = vec3(0.036, 0.032, 0.029);// #36322e 减轻底部沉重死黑
+        // 7 层按不同幂次向左前深水端自然收窄尖灭的真实厚度
+        float t1 = 0.042 + 0.055 * S + nMid * 0.012;                         // L1 干湿暖沙 / 表层腐殖（深海留薄沙衣）
+        float t2 = pow(S, 1.15) * max(0.0, 0.24 + nLow * 0.045);             // L2 暖褐表土（含须根痕）
+        float t3 = pow(S, 1.45) * max(0.0, 0.115 + nMid * 0.022);            // L3 淋洗浅灰米色薄层（E层，最早尖灭）
+        float t4 = pow(S, 1.12) * max(0.0, 0.44 + nLow * 0.075);             // L4 赤陶红褐黏土层
+        float t5 = pow(S, 1.38) * max(0.0, 0.095 + nMid * 0.018);            // L5 夹心浅砂薄带
+        float t6 = pow(S, 0.82) * max(0.0, 0.39 + nLow * 0.065);             // L6 暖赭含砾母质层
 
-        // 顶部砂层区分湿沙/干沙
+        float b1 = t1;
+        float b2 = b1 + t2;
+        float b3 = b2 + t3;
+        float b4 = b3 + t4;
+        float b5 = b4 + t5;
+        float b6 = b5 + t6;
+
+        // 7 层线性空间博物地质色板
         float isWetEdge = smoothstep(uTideY + 0.08, uTideY - 0.04, topY);
-        vec3 layerSand = mix(colSandDry, colSandWet, isWetEdge);
+        vec3 colL1Sand = mix(vec3(0.780, 0.635, 0.375), vec3(0.465, 0.320, 0.148), isWetEdge);
+        vec3 colL1Humus = vec3(0.105, 0.056, 0.030);
+        vec3 colL1 = mix(colL1Sand, colL1Humus, smoothstep(uTideY + 0.12, uTideY + 0.26, topY) * 0.72);
 
-        // 腐殖表土（带小石子噪点）
-        float pebble = smoothstep(0.76, 0.84, gpNoise3(p * 26.0)) * 0.07;
-        vec3 layerHumus = mix(colHumusTop, colHumusBot, smoothstep(0.06, 0.30, depthFrac)) + vec3(pebble);
+        // L2 暖褐表土 + 纵向细微植物根痕
+        float rootCoord = (p.x + p.z) * 18.0 + gpFbm2(vec2(p.x - p.z, p.y) * 3.5) * 1.8;
+        float rootLine = smoothstep(0.86, 0.96, sin(rootCoord) * 0.5 + 0.5) * smoothstep(0.18, 0.04, abs(d - b1 - t2 * 0.45));
+        vec3 colL2 = mix(vec3(0.195, 0.094, 0.042), vec3(0.048, 0.024, 0.011), rootLine * 0.68);
 
-        // 细砂岩带细腻矿物颗粒岩屑肌理
-        float rockGrit = gpFbm3(p * 6.5) * 0.024 + (gpNoise3(p * 28.0) - 0.5) * 0.018;
-        vec3 layerSandstone = colSandstone + vec3(rockGrit);
+        // L3 淋洗浅灰米色 E 层（#d8cfbd）
+        vec3 colL3 = vec3(0.682, 0.620, 0.502) + vec3(nMid * 0.03);
 
-        // 暖炭灰玄武岩基座带细腻连续微岩纹（无低频块状噪点）
-        float rockWave = sin(p.y * 24.0 + nLow * 4.2 + nMid * 1.1);
-        float rockLine = smoothstep(0.84, 0.97, rockWave);
-        vec3 layerBasalt = mix(colBasaltTop, colBasaltBot, smoothstep(0.60, 0.98, depthFrac));
-        layerBasalt = mix(layerBasalt, vec3(0.072, 0.066, 0.062), rockLine * 0.36);
+        // L4 赤陶红褐黏土（#a5532f + 暗斑 #8a4226）
+        float clayMottle = smoothstep(-0.15, 0.45, gpFbm3(p * 4.2));
+        vec3 colL4 = mix(vec3(0.252, 0.054, 0.020), vec3(0.372, 0.086, 0.030), clayMottle);
 
-        // 5 层噪声起伏交界（柔和 smoothstep 过渡，绝无机械白线）
-        float b1 = 0.075 + nMid * 0.018;
-        float b2 = 0.295 + nLow * 0.042 + nMid * 0.015;
-        float b3 = 0.375 + nLow * 0.040 + nMid * 0.016;
-        float b4 = 0.615 + nLow * 0.055 + nMid * 0.018;
+        // L5 夹心浅砂薄带（#d9b98a）
+        vec3 colL5 = vec3(0.688, 0.482, 0.255);
 
-        vec3 col = layerSand;
-        col = mix(col, layerHumus, smoothstep(b1 - 0.014, b1 + 0.014, depthFrac));
-        col = mix(col, colPeat, smoothstep(b2 - 0.012, b2 + 0.012, depthFrac));
-        col = mix(col, layerSandstone, smoothstep(b3 - 0.014, b3 + 0.014, depthFrac));
-        col = mix(col, layerBasalt, smoothstep(b4 - 0.016, b4 + 0.016, depthFrac));
+        // L6 暖赭母质（#b07a3f + 散落双色小砾石颗粒）
+        float gr1 = smoothstep(0.76, 0.87, gpNoise3(p * 26.0));
+        float gr2 = smoothstep(0.82, 0.92, gpNoise3(p * 34.0 + 9.2));
+        vec3 colL6 = vec3(0.430, 0.196, 0.052);
+        colL6 = mix(colL6, vec3(0.250, 0.182, 0.118), gr1 * 0.55);
+        colL6 = mix(colL6, vec3(0.580, 0.458, 0.292), gr2 * 0.50);
 
-        // 底部圆角接触压暗 14%
-        float bottomAO = mix(1.0, 0.84, smoothstep(0.86, 1.0, depthFrac));
+        // L7 深炭灰波动层理沉积基岩（#3b3a3c + 波动水平暗纹 #2a292b + 柔和杂斑 #55524f）
+        float bedding = sin(p.y * 23.0 + nLow * 3.8 + nMid * 1.15);
+        float bedDark = smoothstep(0.68, 0.95, bedding);
+        float rockFlecks = smoothstep(0.74, 0.88, gpNoise3(p * 19.0 + 3.7));
+        vec3 colL7 = vec3(0.044, 0.042, 0.045);
+        colL7 = mix(colL7, vec3(0.023, 0.022, 0.024), bedDark * 0.62);
+        colL7 = mix(colL7, vec3(0.092, 0.085, 0.078), rockFlecks * 0.35);
+
+        // 逐层平滑混合 + 每条有效层界下缘 0.010 内微暗接触缝 (-18%)
+        float sm = 0.011;
+        vec3 col = colL1;
+        float seam = 0.0;
+
+        if (t2 > 0.008) {
+          float w = smoothstep(b1 - sm, b1 + sm, d);
+          col = mix(col, colL2, w);
+          seam = max(seam, exp(-pow((d - b1 - 0.006) / 0.010, 2.0)));
+        }
+        if (t3 > 0.008) {
+          float w = smoothstep(b2 - sm, b2 + sm, d);
+          col = mix(col, colL3, w);
+          seam = max(seam, exp(-pow((d - b2 - 0.006) / 0.010, 2.0)));
+        }
+        if (t4 > 0.008) {
+          float w = smoothstep(b3 - sm, b3 + sm, d);
+          col = mix(col, colL4, w);
+          seam = max(seam, exp(-pow((d - b3 - 0.006) / 0.010, 2.0)));
+        }
+        if (t5 > 0.008) {
+          float w = smoothstep(b4 - sm, b4 + sm, d);
+          col = mix(col, colL5, w);
+          seam = max(seam, exp(-pow((d - b4 - 0.006) / 0.010, 2.0)));
+        }
+        if (t6 > 0.008) {
+          float w = smoothstep(b5 - sm, b5 + sm, d);
+          col = mix(col, colL6, w);
+          seam = max(seam, exp(-pow((d - b5 - 0.006) / 0.010, 2.0)));
+        }
+        float w7 = smoothstep(b6 - sm, b6 + sm, d);
+        col = mix(col, colL7, w7);
+        seam = max(seam, exp(-pow((d - b6 - 0.006) / 0.011, 2.0)));
+
+        col *= (1.0 - seam * 0.18);
+        float bottomAO = mix(1.0, 0.82, smoothstep(0.18, 0.0, p.y));
         diffuseColor.rgb = max((col + nFine) * bottomAO, vec3(0.012));
         `,
       );
@@ -532,45 +863,90 @@ export function createTerrainAndStrata(jellySpring) {
   // 4. 切片底部封盖
   const bottomGeo = buildBottomCapGeometry();
   const bottomMat = new THREE.MeshStandardMaterial({
-    color: '#27282b',
+    color: '#29282a',
     roughness: 0.95,
     metalness: 0.0,
-    envMapIntensity: 0.2,
+    envMapIntensity: 0.18,
   });
-  jellySpring.injectMaterial(bottomMat, { cacheTag: 'gp-bottom-cap-v1' });
+  jellySpring.injectMaterial(bottomMat, { cacheTag: 'gp-bottom-cap-v2' });
   const bottomMesh = new THREE.Mesh(bottomGeo, bottomMat);
   bottomMesh.position.y = 0.002;
   group.add(bottomMesh);
 
-  // 5. 柔和画廊落地接触阴影椭圆（放在 y = -0.015，使整块树脂果冻稳落暖纸台面）
-  const shadowCanvas = document.createElement('canvas');
-  shadowCanvas.width = 256;
-  shadowCanvas.height = 256;
-  const sctx = shadowCanvas.getContext('2d');
-  const grad = sctx.createRadialGradient(128, 128, 22, 128, 128, 122);
-  grad.addColorStop(0.0, 'rgba(62, 48, 30, 0.26)');
-  grad.addColorStop(0.55, 'rgba(62, 48, 30, 0.14)');
-  grad.addColorStop(1.0, 'rgba(62, 48, 30, 0.0)');
-  sctx.fillStyle = grad;
-  sctx.fillRect(0, 0, 256, 256);
-  const shadowTex = new THREE.CanvasTexture(shadowCanvas);
-  const groundShadowGeo = new THREE.PlaneGeometry(SLICE_HALF * 2.55, SLICE_HALF * 2.55);
+  // 5. 顶底双圈极细实体倒角水晶微边圈（低透明度精准捕捉水晶折边高光，绝不做成白边框）
+  const topRimMat = new THREE.MeshPhysicalMaterial({
+    color: '#dff6fa',
+    roughness: 0.05,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.35,
+    transparent: true,
+    opacity: 0.13,
+    depthWrite: false,
+  });
+  jellySpring.injectMaterial(topRimMat, { cacheTag: 'gp-crystal-rim-top' });
+
+  const botRimMat = new THREE.MeshPhysicalMaterial({
+    color: '#dff4f8',
+    emissive: new THREE.Color('#ffffff'),
+    emissiveIntensity: 0.04,
+    roughness: 0.06,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.25,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+  });
+  jellySpring.injectMaterial(botRimMat, { cacheTag: 'gp-crystal-rim-bot' });
+
+  const topCrystalRing = createCrystalBevelRing(72, 0.018, 2.11, true);
+  const topCrystalMesh = new THREE.Mesh(topCrystalRing.geo, topRimMat);
+  topCrystalMesh.renderOrder = 4;
+  group.add(topCrystalMesh);
+
+  const botCrystalRing = createCrystalBevelRing(72, 0.017, 0.018, false);
+  const botCrystalMesh = new THREE.Mesh(botCrystalRing.geo, botRimMat);
+  botCrystalMesh.renderOrder = 4;
+  group.add(botCrystalMesh);
+
+  // 预先记录顶圈外周各点地表高度，便于未收到实时水面同步前先贴合基准水线/陆地边缘
+  const topRimTerrainY = new Float32Array(topCrystalRing.perimCount);
+  for (let i = 0; i < topCrystalRing.perimCount; i += 1) {
+    const p = topCrystalRing.loop[i];
+    topRimTerrainY[i] = evalBaseTerrainY(p.x, p.z);
+  }
+  function syncTopCrystalRim(perimHeights, sourceCount) {
+    if (!perimHeights || !sourceCount) return;
+    const dstCount = topCrystalRing.perimCount;
+    topCrystalRing.writeHeights((idx) => {
+      const srcIdx = Math.floor((idx / dstCount) * sourceCount) % sourceCount;
+      return Math.max(topRimTerrainY[idx] + 0.008, perimHeights[srcIdx]);
+    });
+    topCrystalRing.posAttr.needsUpdate = true;
+  }
+
+  // 6. 悬空地面暖棕柔和浮影（位于 y = -0.36，略偏出底缘强化悬浮于宣纸之上的立体体量感）
+  const shadowTex = proceduralAssets?.textures?.floatingShadow;
+  const groundShadowGeo = new THREE.PlaneGeometry(SLICE_HALF * 2.74, SLICE_HALF * 2.52);
   groundShadowGeo.rotateX(-Math.PI / 2);
   const groundShadowMat = new THREE.MeshBasicMaterial({
-    map: shadowTex,
+    map: shadowTex || null,
+    color: '#ffffff',
     transparent: true,
     depthWrite: false,
-    opacity: 0.85,
+    opacity: 0.96,
   });
   const groundShadowMesh = new THREE.Mesh(groundShadowGeo, groundShadowMat);
-  groundShadowMesh.position.set(0.18, -0.018, 0.16);
+  groundShadowMesh.position.set(0.36, -0.36, 0.22);
   groundShadowMesh.renderOrder = -2;
   group.add(groundShadowMesh);
 
-  let highWaterMark = 1.2;
+  let highWaterMark = 2.16;
 
   function update(dt, snap, elapsedSec) {
-    // 退潮后湿沙带缓慢风干（约 6 秒渐退）
     highWaterMark = Math.max(snap.tideY + 0.045, highWaterMark - dt * 0.022);
     sharedUniforms.uTime.value = elapsedSec;
     sharedUniforms.uTideY.value = snap.tideY;
@@ -579,11 +955,17 @@ export function createTerrainAndStrata(jellySpring) {
     sharedUniforms.uTurbidity.value = snap.turbidity;
     sharedUniforms.uNightFactor.value = snap.nightFactor;
     sharedUniforms.uSunDir.value.copy(snap.sunDir);
-    groundShadowMat.opacity = lerp(0.88, 0.35, snap.nightFactor);
+
+    // 底部悬浮柔影随果冻垂直呼吸做 ±4% 轻盈收放，并沿主光反方向偏出底缘营造清晰悬空感
+    const breathMod = 1.0 - clamp(jellySpring.state.squash * 0.16, -0.05, 0.05);
+    groundShadowMat.opacity = lerp(0.96, 0.42, snap.nightFactor) * breathMod;
+    groundShadowMesh.position.x = lerp(0.34, -0.10, snap.nightFactor) - snap.sunDir.x * 0.24;
+    groundShadowMesh.position.z = lerp(0.24, 0.20, snap.nightFactor) - snap.sunDir.z * 0.18;
+    groundShadowMesh.scale.setScalar(1.0 + jellySpring.state.squash * 0.035);
   }
 
   function reset() {
-    highWaterMark = 1.22;
+    highWaterMark = 2.16;
     crownGroup.position.set(0, 0, 0);
     crownGroup.rotation.set(0, 0, 0);
   }
@@ -597,20 +979,29 @@ export function createTerrainAndStrata(jellySpring) {
     cutawayMat.dispose();
     bottomGeo.dispose();
     bottomMat.dispose();
+    topCrystalRing.geo.dispose();
+    botCrystalRing.geo.dispose();
+    topRimMat.dispose();
+    botRimMat.dispose();
     groundShadowGeo.dispose();
     groundShadowMat.dispose();
-    shadowTex.dispose();
   }
 
   return {
     group,
     crownGroup,
+    baseTerrainGeo,
     baseTerrainMesh,
     crownMesh,
     cutawayMesh,
+    topCrystalMesh,
+    botCrystalMesh,
+    evalCrownMaskRho,
+    evalRawTerrainY,
     evalBaseTerrainY,
     evalTotalLandY,
     evalLocalRestWaterY,
+    syncTopCrystalRim,
     update,
     reset,
     dispose,

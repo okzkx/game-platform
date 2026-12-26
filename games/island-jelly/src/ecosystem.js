@@ -546,14 +546,14 @@ export function createEcosystem({ jellySpring, islandProps }) {
     const rec = {
       idx: i,
       x: fx,
-      y: 0.78 + randFish() * 0.16,
+      y: 1.32 + randFish() * 0.36,
       z: fz,
       vx: Math.cos(a) * 0.35,
       vz: Math.sin(a) * 0.35,
       phase: randFish() * Math.PI * 2,
       baseScale: 0.88 + randFish() * 0.24,
       popBounce: 0,
-      worldPos: new THREE.Vector3(fx, 0.82, fz),
+      worldPos: new THREE.Vector3(fx, 1.42, fz),
     };
     fishes.push(rec);
     pickTargets.push({
@@ -963,7 +963,7 @@ export function createEcosystem({ jellySpring, islandProps }) {
 
         const floorY = evalBaseTerrainY(f.x, f.z);
         const ceilY = Math.max(floorY + 0.10, tideY - 0.12);
-        const targetY = clamp(floorY + 0.24 + Math.sin(elapsedSec * 1.1 + f.phase) * 0.08, floorY + 0.09, ceilY);
+        const targetY = clamp(floorY + 0.65 + Math.sin(elapsedSec * 1.1 + f.phase) * 0.16, floorY + 0.16, ceilY);
         f.y = lerp(f.y, targetY, 1 - Math.exp(-dt * 4.0));
 
         f.popBounce *= Math.exp(-dt * 6.0);
