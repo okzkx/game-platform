@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-mode="showcase">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>TURBO KART RUSH · 超级卡丁车大奖赛</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e0433e'/><path d='M6 20h20l-2-7H10z' fill='%23f7f4ec'/><circle cx='10' cy='22' r='3.5' fill='%2322252b'/><circle cx='22' cy='22' r='3.5' fill='%2322252b'/></svg>"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap" aria-label="超级卡丁车大奖赛三维画布"></div>
+    <div id="lightning-flash" class="lightning-flash" aria-hidden="true"></div>
+    <div id="speed-vignette" class="speed-vignette" aria-hidden="true"></div>
+
+    <!-- 开屏航拍与 3D 选车台悬浮层（无黑屏挡板，3D 画面全程可见） -->
+    <section id="showcase-overlay" class="showcase-overlay" aria-label="主标题与选车台">
+      <header class="title-banner">
+        <div class="title-badge">GRAND PRIX · 3D ARCADE</div>
+        <h1 class="game-title">TURBO KART RUSH</h1>
+        <p class="game-subtitle">超级卡丁车大奖赛 · 棕榈海湾 × 霓虹天际</p>
+      </header>
+
+      <div class="garage-dock">
+        <div class="garage-card track-card">
+          <div class="card-kicker">TRACK · 赛道选择</div>
+          <div class="track-switch" id="track-switch" role="tablist" aria-label="选择赛道">
+            <button type="button" class="track-pill active" data-track="palm_cove" role="tab" aria-selected="true">
+              <span class="pill-dot dot-palm"></span>
+              <span class="pill-copy">
+                <strong>棕榈海湾</strong>
+                <small>12° 海岸侧倾 · 跳台与火山隧道</small>
+              </span>
+            </button>
+            <button type="button" class="track-pill" data-track="neon_skyline" role="tab" aria-selected="false">
+              <span class="pill-dot dot-neon"></span>
+              <span class="pill-copy">
+                <strong>霓虹天际夜环</strong>
+                <small>双层立体高架 · 合成波霓虹拱门</small>
+              </span>
+            </button>
+          </div>
+          <div class="track-record" id="track-record">最佳单圈：--:--.--</div>
+        </div>
+
+        <div class="garage-card kart-card">
+          <div class="kart-head">
+            <div>
+              <div class="card-kicker">GARAGE · 拖拽可 360° 检视车漆</div>
+              <h2 class="kart-name" id="garage-kart-name">烈焰鲨 · Blaze Shark</h2>
+              <p class="kart-tagline" id="garage-kart-tag">均衡全能 · 弯心响应干脆</p>
+            </div>
+            <div class="kart-nav">
+              <button type="button" class="icon-btn" id="btn-kart-prev" aria-label="上一辆卡丁车">◀</button>
+              <button type="button" class="icon-btn" id="btn-kart-next" aria-label="下一辆卡丁车">▶</button>
+            </div>
+          </div>
+
+          <div class="kart-dots" id="kart-dots" role="tablist" aria-label="切换卡丁车"></div>
+
+          <div class="stats-grid" id="garage-stats">
+            <div class="stat-row">
+              <span class="stat-label">极速</span>
+              <div class="stat-track"><div class="stat-fill" id="stat-topSpeed"></div></div>
+              <span class="stat-num" id="stat-topSpeed-val">7</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">加速</span>
+              <div class="stat-track"><div class="stat-fill" id="stat-accel"></div></div>
+              <span class="stat-num" id="stat-accel-val">7</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">漂移</span>
+              <div class="stat-track"><div class="stat-fill" id="stat-drift"></div></div>
+              <span class="stat-num" id="stat-drift-val">7</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">操控</span>
+              <div class="stat-track"><div class="stat-fill" id="stat-handling"></div></div>
+              <span class="stat-num" id="stat-handling-val">7</span>
+            </div>
+          </div>
+
+          <div class="garage-actions">
+            <button type="button" class="btn-start" id="btn-start-race">开始大奖赛</button>
+            <button type="button" class="icon-btn" id="btn-showcase-audio" title="切换音效" aria-label="切换音效">🔊</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 发车格 3-2-1-GO 信号灯与火箭起步提示 -->
+    <div id="countdown-banner" class="countdown-banner" hidden aria-live="polite">
+      <div class="traffic-lights" id="traffic-lights">
+        <span class="lamp" id="lamp-1"></span>
+        <span class="lamp" id="lamp-2"></span>
+        <span class="lamp" id="lamp-3"></span>
+      </div>
+      <div class="countdown-text" id="countdown-text">3</div>
+      <div class="countdown-tip" id="countdown-tip">2 熄灭至 1 亮起按油门触发火箭起步</div>
+    </div>
+
+    <!-- 局内竞速四角 HUD（四角距边缘 16px，为中央赛车动作区留 ≥40px 呼吸带） -->
+    <div id="race-hud" class="race-hud" hidden>
+      <!-- 左上：圈数、计时、最佳单圈 -->
+      <div class="hud-tl hud-panel">
+        <div class="lap-line">
+          <span class="hud-kicker">LAP</span>
+          <strong class="lap-value" id="hud-lap">1 / 3</strong>
+        </div>
+        <div class="time-line" id="hud-time">00:00.00</div>
+        <div class="best-line" id="hud-best">BEST --:--.--</div>
+      </div>
+
+      <!-- 顶中：道具轮盘框与动态状态提示 -->
+      <div class="hud-tc">
+        <div class="item-slot" id="hud-item-slot" aria-label="当前道具">
+          <div class="item-icon" id="hud-item-icon">?</div>
+          <div class="item-name" id="hud-item-name">空槽</div>
+        </div>
+        <div class="event-toast" id="hud-toast" hidden></div>
+      </div>
+
+      <!-- 右上：音效、视角、暂停按钮 -->
+      <div class="hud-tr">
+        <button type="button" class="hud-icon-btn" id="btn-hud-audio" title="静音开关" aria-label="切换音效">🔊</button>
+        <button type="button" class="hud-icon-btn" id="btn-hud-cam" title="切换视角 (C)" aria-label="切换视角">🎥</button>
+        <button type="button" class="hud-icon-btn" id="btn-hud-pause" title="暂停 (P/Esc)" aria-label="暂停游戏">⏸</button>
+      </div>
+
+      <!-- 左下：实时赛道小地图 -->
+      <div class="hud-bl hud-panel minimap-wrap">
+        <canvas id="minimap-canvas" width="160" height="160" aria-label="实时赛道小地图"></canvas>
+      </div>
+
+      <!-- 右下：动效名次徽章 + 弧形速度表 + 左低右高三段漂移槽 -->
+      <div class="hud-br">
+        <div class="rank-badge" id="hud-rank" data-rank="1">
+          <span class="rank-num" id="hud-rank-num">1</span>
+          <span class="rank-suffix" id="hud-rank-suf">st</span>
+        </div>
+
+        <div class="speedo-card hud-panel">
+          <svg class="speedo-svg" viewBox="0 0 140 92" aria-hidden="true">
+            <path class="speedo-arc-bg" d="M 18 78 A 54 54 0 1 1 122 78" />
+            <path class="speedo-arc-fill" id="hud-speed-arc" d="M 18 78 A 54 54 0 1 1 122 78" />
+          </svg>
+          <div class="speedo-readout">
+            <strong id="hud-speed">0</strong>
+            <span>KM/H</span>
+          </div>
+          <div class="drift-bar-wrap" aria-label="三段漂移蓄力槽">
+            <div class="drift-bar-track">
+              <div class="drift-bar-fill" id="hud-drift-fill"></div>
+            </div>
+            <div class="drift-tier-label" id="hud-drift-label">DRIFT</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 窄屏/触控虚拟按键（仅窄屏或触控环境显示，≥48px 热区） -->
+      <div class="touch-controls" id="touch-controls" aria-label="触控操作键">
+        <div class="touch-left">
+          <button type="button" class="touch-btn" data-key="left" aria-label="左转">◀</button>
+          <button type="button" class="touch-btn" data-key="right" aria-label="右转">▶</button>
+        </div>
+        <div class="touch-right">
+          <button type="button" class="touch-btn touch-item" data-key="item" aria-label="使用道具">道具</button>
+          <button type="button" class="touch-btn touch-drift" data-key="drift" aria-label="跳跃漂移">漂移</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停菜单（背景保持 3D 实时渲染，切视角/主题/音效即时刷新） -->
+    <div id="pause-overlay" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="比赛已暂停">
+      <div class="modal-card">
+        <div class="card-kicker">PAUSED</div>
+        <h2 class="modal-title">比赛已暂停</h2>
+        <p class="modal-sub">WASD / 方向键驾驶 · Space 小跳漂移 · E/左键道具 · R 复位 · C 切视角</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-start" id="btn-resume">继续比赛</button>
+          <button type="button" class="btn-secondary" id="btn-pause-cam">切换视角 (C)</button>
+          <button type="button" class="btn-secondary" id="btn-pause-restart">重开本局</button>
+          <button type="button" class="btn-secondary" id="btn-pause-garage">返回选车台</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 冲线 8 人彩带结算榜 -->
+    <div id="finish-overlay" class="modal-overlay finish-overlay" hidden role="dialog" aria-modal="true" aria-label="完赛结算榜单">
+      <div class="modal-card finish-card">
+        <div class="finish-head">
+          <div>
+            <div class="card-kicker">GRAND PRIX FINISH</div>
+            <h2 class="modal-title" id="finish-headline">第 1 名冲线！</h2>
+          </div>
+          <div class="finish-score-pill" id="finish-score">综合得分 0</div>
+        </div>
+        <ol class="finish-table" id="finish-table"></ol>
+        <div class="modal-actions finish-actions">
+          <button type="button" class="btn-start" id="btn-finish-again">再来一局</button>
+          <button type="button" class="btn-secondary" id="btn-finish-switch">切换赛道 / 选车</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
