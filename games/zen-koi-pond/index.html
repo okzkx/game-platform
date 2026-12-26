@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-weather="sunlit_zen">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>ZEN KOI POND · 禅意锦鲤庭院</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232b6b62'/><circle cx='16' cy='16' r='10' fill='none' stroke='%23e8f0ec' stroke-width='1.5' opacity='0.5'/><path d='M10 19c4-7 10-8 13-5-2 4-6 7-13 5z' fill='%23d63d2e'/></svg>"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap" aria-label="禅意锦鲤庭院三维水景画布"></div>
+
+    <!-- 右上角极简和风毛玻璃控制胶囊（与池心焦点及地标保持 ≥40px 留白，data-hud-interactive 与 3D 交互互斥） -->
+    <div id="hud-root" class="hud-root">
+      <aside class="zen-dock" id="zen-dock" data-hud-interactive="true" aria-label="禅意庭院控制胶囊">
+        <div class="zen-dock-head">
+          <div class="zen-brand">
+            <span class="zen-seal" aria-hidden="true">禅</span>
+            <div class="zen-title-group">
+              <span class="zen-title">禅意锦鲤庭院</span>
+              <span class="zen-sub" id="hud-stats">投喂 0 · 水灯 0</span>
+            </div>
+          </div>
+          <div class="zen-util-row">
+            <button type="button" class="zen-icon-btn" id="btn-audio" title="音效开关 (M)" aria-label="切换音效">🔊</button>
+            <button type="button" class="zen-icon-btn" id="btn-pause" title="暂停定格赏鱼 (P)" aria-label="暂停或继续">⏸</button>
+            <button type="button" class="zen-icon-btn" id="btn-reset-cam" title="重置视角 (R)" aria-label="重置视角">⌖</button>
+            <button type="button" class="zen-icon-btn" id="btn-pure" title="纯净屏保模式 (H)" aria-label="隐藏控制栏">◌</button>
+          </div>
+        </div>
+
+        <!-- 四重禅意天气（严格按 晴日/朝雾/暮色/细雨夜庭 平滑可逆过渡） -->
+        <div class="zen-seg-group weather-group" role="tablist" aria-label="四重禅意天气">
+          <button type="button" class="zen-seg-btn active" data-weather="0" role="tab" aria-selected="true">晴日</button>
+          <button type="button" class="zen-seg-btn" data-weather="1" role="tab" aria-selected="false">朝雾</button>
+          <button type="button" class="zen-seg-btn" data-weather="2" role="tab" aria-selected="false">暮色</button>
+          <button type="button" class="zen-seg-btn" data-weather="3" role="tab" aria-selected="false">夜雨</button>
+        </div>
+
+        <!-- 池面左键三互动工具（与右键/池外轨道旋镜严格分区隔离） -->
+        <div class="zen-seg-group tool-group" role="tablist" aria-label="池面互动工具">
+          <button type="button" class="zen-seg-btn active" data-tool="feed" role="tab" aria-selected="true">投喂鱼食</button>
+          <button type="button" class="zen-seg-btn" data-tool="ripple" role="tab" aria-selected="false">指尖划水</button>
+          <button type="button" class="zen-seg-btn" data-tool="lantern" role="tab" aria-selected="false">释放水灯</button>
+        </div>
+
+        <div class="zen-hint-line" id="zen-hint">左键池面互动 · 双击拍水惊鱼 · 右键/池外拖拽旋镜</div>
+      </aside>
+
+      <!-- 纯净屏保微透恢复徽标（仅隐藏 UI 时显现，轻点或按 H 恢复） -->
+      <button
+        type="button"
+        class="pure-restore-btn"
+        id="btn-restore-ui"
+        data-hud-interactive="true"
+        title="恢复控制胶囊 (H)"
+        aria-label="恢复控制胶囊"
+        hidden
+      >
+        禅 · 显
+      </button>
+
+      <!-- 暂停定格微标（暂停期间切换天气、隐 UI 或旋转视角仍实时刷新） -->
+      <div class="pause-banner" id="hud-pause-banner" data-hud-interactive="true" hidden>
+        <span>⏸ 已定格 · 仍可切换四重天气、纯净屏保或拖拽环视</span>
+        <button type="button" class="pause-resume-btn" id="btn-resume">继续流动</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
