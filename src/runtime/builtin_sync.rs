@@ -118,6 +118,7 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
                 || existing.version != version
                 || existing.controls != manifest.controls
                 || existing.subtitle != subtitle
+                || existing.engine_tags != engine_tags
                 || (design_origin_id.is_some() && existing.design_origin_id != design_origin_id)
             {
                 existing.subtitle = subtitle;
@@ -249,7 +250,15 @@ mod tests {
             assert_eq!(resp.status, 200);
             let html = String::from_utf8_lossy(&resp.body);
             assert!(html.contains("/__shared__/sdk/gp-sdk.js"));
-            assert!(html.contains("/__shared__/three/three.module.min.js"));
+            let uses_three = g
+                .engine_tags
+                .iter()
+                .any(|t| t.to_ascii_lowercase().contains("three"));
+            if uses_three {
+                assert!(html.contains("/__shared__/three/three.module.min.js"));
+            } else {
+                assert!(!html.contains("/__shared__/three/three.module.min.js"));
+            }
         }
     }
 }
