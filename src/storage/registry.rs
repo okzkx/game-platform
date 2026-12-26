@@ -7,7 +7,7 @@ use chrono::Utc;
 
 use crate::model::{
     GameDesignDoc, GameDesignPrompts, GameDesignSource, GamePreferences, GameRegistryData,
-    GameSaveEnvelope, ScoreRecord, clamp_ui_zoom, default_categories,
+    GameSaveEnvelope, MainView, ProjectTab, ScoreRecord, clamp_ui_zoom, default_categories,
 };
 use crate::storage::atomic::{
     LoadOutcome, atomic_write_utf8, read_json_with_bak_recovery, sanitize_id_filename,
@@ -77,6 +77,10 @@ impl RegistryStore {
         let outcome: LoadOutcome<GamePreferences> =
             read_json_with_bak_recovery(&self.preferences_path())?;
         let mut prefs = outcome.data;
+        if prefs.active_view == MainView::Design {
+            prefs.active_view = MainView::Workbench;
+            prefs.active_project_tab = ProjectTab::Prompts;
+        }
         prefs.ui_zoom = clamp_ui_zoom(prefs.ui_zoom);
         prefs.webgl_keepalive_limit = prefs.webgl_keepalive_limit.clamp(1, 8);
         prefs.default_volume = prefs.default_volume.clamp(0.0, 1.0);
@@ -86,6 +90,10 @@ impl RegistryStore {
 
     pub fn save_preferences(&self, prefs: &GamePreferences) -> Result<GamePreferences> {
         let mut clean = prefs.clone();
+        if clean.active_view == MainView::Design {
+            clean.active_view = MainView::Workbench;
+            clean.active_project_tab = ProjectTab::Prompts;
+        }
         clean.ui_zoom = clamp_ui_zoom(clean.ui_zoom);
         clean.webgl_keepalive_limit = clean.webgl_keepalive_limit.clamp(1, 8);
         clean.default_volume = clean.default_volume.clamp(0.0, 1.0);
@@ -159,6 +167,39 @@ impl RegistryStore {
         atomic_write_utf8(&path, &(json + "\n"))
     }
 
+    /// 若源游戏存在私有存档或高分记录，则无损合入目标游戏的存档封套，返回合并后的最高分（不硬删源文件）。
+    pub fn merge_game_saves(&self, from_game_id: &str, to_game_id: &str) -> Result<Option<i64>> {
+        let from_path = self.save_path_for(from_game_id);
+        if !from_path.is_file() && !crate::storage::atomic::backup_path_for(&from_path).is_file() {
+            return Ok(None);
+        }
+        let from_env = self.load_game_save(from_game_id)?;
+        if from_env.state.is_null() && from_env.high_scores.is_empty() {
+            return Ok(None);
+        }
+
+        let mut to_env = self.load_game_save(to_game_id)?;
+        to_env.game_id = to_game_id.to_string();
+        if to_env.state.is_null() && !from_env.state.is_null() {
+            to_env.state = from_env.state;
+        }
+        for rec in from_env.high_scores {
+            let exists = to_env.high_scores.iter().any(|r| {
+                r.score == rec.score && r.achieved_at == rec.achieved_at && r.label == rec.label
+            });
+            if !exists {
+                to_env.high_scores.push(rec);
+            }
+        }
+        to_env
+            .high_scores
+            .sort_by(|a, b| b.score.cmp(&a.score).then_with(|| b.achieved_at.cmp(&a.achieved_at)));
+        to_env.high_scores.truncate(MAX_HIGH_SCORES);
+        to_env.updated_at = Utc::now().timestamp();
+        self.write_save_envelope(&to_env)?;
+        Ok(to_env.high_scores.first().map(|r| r.score))
+    }
+
     /// 读取平台私有目录中已保存的游戏设计档案（含 `.bak` 自动自愈）；若用户尚未保存则返回 `Ok(None)`。
     pub fn load_saved_game_design(&self, game_id: &str) -> Result<Option<GameDesignDoc>> {
         let path = self.design_path_for(game_id);
@@ -172,7 +213,7 @@ impl RegistryStore {
         Ok(Some(doc))
     }
 
-    /// 将单款游戏的 5 块核心设计提示词原子持久化到私有目录 `designs/<game_id>.json`。
+    /// 将单款游戏的创意简报、反推技巧备注与 5 块核心设计提示词原子持久化到私有目录 `designs/<game_id>.json`。
     pub fn save_game_design(
         &self,
         game_id: &str,
@@ -180,6 +221,8 @@ impl RegistryStore {
     ) -> Result<GameDesignDoc> {
         let doc = GameDesignDoc {
             game_id: game_id.to_string(),
+            idea_brief: prompts.idea_brief,
+            prompt_technique_notes: prompts.prompt_technique_notes,
             gameplay_prompt: prompts.gameplay_prompt,
             art_asset_prompt: prompts.art_asset_prompt,
             ui_hud_prompt: prompts.ui_hud_prompt,
@@ -252,6 +295,8 @@ mod tests {
             .save_game_design(
                 "demo-1",
                 GameDesignPrompts {
+                    idea_brief: "初版创意简报".to_string(),
+                    prompt_technique_notes: "先锁相机再写反模式".to_string(),
                     gameplay_prompt: "初版玩法提示词".to_string(),
                     art_asset_prompt: "初版美术提示词".to_string(),
                     ui_hud_prompt: "初版 HUD 提示词".to_string(),
@@ -262,6 +307,8 @@ mod tests {
             .unwrap();
         assert_eq!(d1.source, GameDesignSource::Saved);
         assert!(d1.updated_at > 0);
+        assert_eq!(d1.idea_brief, "初版创意简报");
+        assert_eq!(d1.prompt_technique_notes, "先锁相机再写反模式");
         assert_eq!(d1.ui_hud_prompt, "初版 HUD 提示词");
         assert_eq!(d1.audio_soundscape_prompt, "初版声景提示词");
         assert_eq!(d1.tech_platform_prompt, "初版工程提示词");
@@ -270,6 +317,8 @@ mod tests {
             .save_game_design(
                 "demo-1",
                 GameDesignPrompts {
+                    idea_brief: "二版创意简报".to_string(),
+                    prompt_technique_notes: "二版技巧".to_string(),
                     gameplay_prompt: "二版玩法提示词".to_string(),
                     art_asset_prompt: "二版美术提示词".to_string(),
                     ui_hud_prompt: "二版 HUD".to_string(),
@@ -280,10 +329,12 @@ mod tests {
             .unwrap();
         assert_eq!(d2.gameplay_prompt, "二版玩法提示词");
 
-        // 模拟主文件损坏，自动从 .bak 自愈恢复到上一版有效 5 块设计稿
+        // 模拟主文件损坏，自动从 .bak 自愈恢复到上一版有效设计稿
         let design_file = store.design_path_for("demo-1");
         std::fs::write(&design_file, "{corrupted-json").unwrap();
         let recovered = store.load_saved_game_design("demo-1").unwrap().unwrap();
+        assert_eq!(recovered.idea_brief, "初版创意简报");
+        assert_eq!(recovered.prompt_technique_notes, "先锁相机再写反模式");
         assert_eq!(recovered.gameplay_prompt, "初版玩法提示词");
         assert_eq!(recovered.art_asset_prompt, "初版美术提示词");
         assert_eq!(recovered.ui_hud_prompt, "初版 HUD 提示词");
@@ -291,7 +342,7 @@ mod tests {
         assert_eq!(recovered.tech_platform_prompt, "初版工程提示词");
         assert_eq!(recovered.source, GameDesignSource::Saved);
 
-        // 旧版 2 块 JSON 平滑兼容加载（新增 3 块默认空串）
+        // 旧版 2 块 JSON 平滑兼容加载（新增字段默认空串）
         let legacy_file = store.design_path_for("legacy-2block");
         std::fs::create_dir_all(legacy_file.parent().unwrap()).unwrap();
         std::fs::write(
@@ -303,10 +354,23 @@ mod tests {
             .load_saved_game_design("legacy-2block")
             .unwrap()
             .unwrap();
+        assert!(legacy.idea_brief.is_empty());
+        assert!(legacy.prompt_technique_notes.is_empty());
         assert_eq!(legacy.gameplay_prompt, "老玩法");
         assert_eq!(legacy.art_asset_prompt, "老美术");
         assert!(legacy.ui_hud_prompt.is_empty());
         assert!(legacy.audio_soundscape_prompt.is_empty());
         assert!(legacy.tech_platform_prompt.is_empty());
+
+        // 历史 MainView::Design 偏好自动平滑升级为 Workbench + Prompts 页签
+        std::fs::write(
+            store.preferences_path(),
+            r#"{"theme":"light","activeView":"design","selectedGameId":"demo-1"}"#,
+        )
+        .unwrap();
+        let migrated_prefs = store.load_preferences().unwrap();
+        assert_eq!(migrated_prefs.active_view, MainView::Workbench);
+        assert_eq!(migrated_prefs.active_project_tab, ProjectTab::Prompts);
+        assert_eq!(migrated_prefs.selected_game_id.as_deref(), Some("demo-1"));
     }
 }

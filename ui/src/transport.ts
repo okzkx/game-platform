@@ -10,6 +10,7 @@ import {
   type GameDesignDoc,
   type GameDesignPrompts,
   type GameEntry,
+  type GameFilesListing,
   type GamePreferences,
   type GameReadmeAssetDto,
   type GameReadmeDto,
@@ -89,6 +90,8 @@ export interface GamePlatformTransport {
     prompts?: Partial<GameDesignPrompts> | null,
   ): Promise<AddGameResult>;
   linkDesignSource(gameId: string, target: string): Promise<AddGameResult>;
+  listGameFiles(gameId: string): Promise<GameFilesListing>;
+  mergeDesignIdea(ideaGameId: string, targetGameId: string): Promise<AddGameResult>;
   getGameStageUrl(game: GameEntry, nonce: number): string;
 }
 
@@ -268,6 +271,8 @@ class TauriGameTransport implements GamePlatformTransport {
   saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc> {
     return invoke<GameDesignDoc>('game_save_design', {
       gameId,
+      ideaBrief: prompts.ideaBrief,
+      promptTechniqueNotes: prompts.promptTechniqueNotes,
       gameplayPrompt: prompts.gameplayPrompt,
       artAssetPrompt: prompts.artAssetPrompt,
       uiHudPrompt: prompts.uiHudPrompt,
@@ -286,6 +291,8 @@ class TauriGameTransport implements GamePlatformTransport {
       name,
       subtitle: subtitle ?? null,
       category: category ?? null,
+      ideaBrief: prompts?.ideaBrief ?? null,
+      promptTechniqueNotes: prompts?.promptTechniqueNotes ?? null,
       gameplayPrompt: prompts?.gameplayPrompt ?? null,
       artAssetPrompt: prompts?.artAssetPrompt ?? null,
       uiHudPrompt: prompts?.uiHudPrompt ?? null,
@@ -296,6 +303,14 @@ class TauriGameTransport implements GamePlatformTransport {
 
   linkDesignSource(gameId: string, target: string): Promise<AddGameResult> {
     return invoke<AddGameResult>('game_link_design_source', { gameId, target });
+  }
+
+  listGameFiles(gameId: string): Promise<GameFilesListing> {
+    return invoke<GameFilesListing>('game_list_files', { gameId });
+  }
+
+  mergeDesignIdea(ideaGameId: string, targetGameId: string): Promise<AddGameResult> {
+    return invoke<AddGameResult>('game_merge_design_idea', { ideaGameId, targetGameId });
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {
@@ -668,6 +683,8 @@ export class MockGameTransport implements GamePlatformTransport {
   async saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc> {
     const doc: GameDesignDoc = {
       gameId,
+      ideaBrief: prompts.ideaBrief ?? '',
+      promptTechniqueNotes: prompts.promptTechniqueNotes ?? '',
       gameplayPrompt: prompts.gameplayPrompt,
       artAssetPrompt: prompts.artAssetPrompt,
       uiHudPrompt: prompts.uiHudPrompt,
@@ -720,6 +737,8 @@ export class MockGameTransport implements GamePlatformTransport {
     };
     this.registry.games.push(entry);
     const normalized: GameDesignPrompts = {
+      ideaBrief: prompts?.ideaBrief ?? '',
+      promptTechniqueNotes: prompts?.promptTechniqueNotes ?? '',
       gameplayPrompt: prompts?.gameplayPrompt ?? '',
       artAssetPrompt: prompts?.artAssetPrompt ?? '',
       uiHudPrompt: prompts?.uiHudPrompt ?? '',
@@ -741,6 +760,17 @@ export class MockGameTransport implements GamePlatformTransport {
     if (current.sourceKind !== 'design_only') {
       throw new Error(`「${current.name}」已关联可运行入口，无需重复关联`);
     }
+    const builtinMatch = trimmed.match(/^builtin:(.+)$/i);
+    if (builtinMatch) {
+      const slug = builtinMatch[1].trim().toLowerCase();
+      const targetGame = this.registry.games.find(
+        (g) =>
+          g.sourceKind === 'builtin' &&
+          (g.id.toLowerCase() === slug || g.rootPath.toLowerCase() === slug),
+      );
+      if (!targetGame) throw new Error(`未找到内置游戏：${slug}`);
+      return this.mergeDesignIdea(gameId, targetGame.id);
+    }
     const isUrl = /^https?:\/\//i.test(trimmed);
     const cand = isUrl ? await this.detectUrl(trimmed, current.name) : await this.detectPath(trimmed);
     const updated: GameEntry = {
@@ -759,6 +789,115 @@ export class MockGameTransport implements GamePlatformTransport {
     };
     this.registry.games[idx] = updated;
     return { game: structuredClone(updated), registry: structuredClone(this.registry), deduplicated: false };
+  }
+
+  async listGameFiles(gameId: string): Promise<GameFilesListing> {
+    const game = this.registry.games.find((g) => g.id === gameId);
+    if (!game) throw new Error(`未找到游戏：${gameId}`);
+    if (game.sourceKind === 'design_only' || game.sourceKind === 'web_url') {
+      return {
+        gameId: game.id,
+        sourceKind: game.sourceKind,
+        rootPath: game.rootPath,
+        entryFile: game.entryFile,
+        readable: false,
+        totalFiles: 0,
+        totalBytes: 0,
+        truncated: false,
+        files: [],
+      };
+    }
+    const files = [
+      {
+        relPath: game.entryFile || 'index.html',
+        name: game.entryFile || 'index.html',
+        category: 'code' as const,
+        sizeBytes: 2048,
+        isEntry: true,
+        isImage: false,
+      },
+      {
+        relPath: 'game.js',
+        name: 'game.js',
+        category: 'code' as const,
+        sizeBytes: 8192,
+        isEntry: false,
+        isImage: false,
+      },
+      {
+        relPath: 'cover.svg',
+        name: 'cover.svg',
+        category: 'art' as const,
+        sizeBytes: 3420,
+        isEntry: false,
+        isImage: true,
+      },
+      {
+        relPath: 'README.md',
+        name: 'README.md',
+        category: 'doc' as const,
+        sizeBytes: 1280,
+        isEntry: false,
+        isImage: false,
+      },
+    ];
+    return {
+      gameId: game.id,
+      sourceKind: game.sourceKind,
+      rootPath: game.rootPath,
+      entryFile: game.entryFile,
+      readable: true,
+      totalFiles: files.length,
+      totalBytes: files.reduce((s, f) => s + f.sizeBytes, 0),
+      truncated: false,
+      files,
+    };
+  }
+
+  async mergeDesignIdea(ideaGameId: string, targetGameId: string): Promise<AddGameResult> {
+    const idea = this.registry.games.find((g) => g.id === ideaGameId);
+    const target = this.registry.games.find((g) => g.id === targetGameId);
+    if (!idea || !target) throw new Error('未找到构想或目标游戏');
+    if (idea.sourceKind !== 'design_only') throw new Error('源条目不是纯构想');
+    if (target.sourceKind === 'design_only') throw new Error('目标条目尚未关联可运行本体');
+
+    const ideaDesign = this.designs.get(ideaGameId);
+    const targetDesign = this.designs.get(targetGameId);
+    if (ideaDesign) {
+      const mergedDoc: GameDesignDoc = {
+        gameId: targetGameId,
+        ideaBrief: targetDesign?.ideaBrief || ideaDesign.ideaBrief,
+        promptTechniqueNotes: targetDesign?.promptTechniqueNotes || ideaDesign.promptTechniqueNotes,
+        gameplayPrompt: targetDesign?.gameplayPrompt || ideaDesign.gameplayPrompt,
+        artAssetPrompt: targetDesign?.artAssetPrompt || ideaDesign.artAssetPrompt,
+        uiHudPrompt: targetDesign?.uiHudPrompt || ideaDesign.uiHudPrompt,
+        audioSoundscapePrompt:
+          targetDesign?.audioSoundscapePrompt || ideaDesign.audioSoundscapePrompt,
+        techPlatformPrompt: targetDesign?.techPlatformPrompt || ideaDesign.techPlatformPrompt,
+        updatedAt: Math.floor(Date.now() / 1000),
+        source: 'saved',
+      };
+      this.designs.set(targetGameId, mergedDoc);
+    }
+
+    const mergedEntry: GameEntry = {
+      ...target,
+      pinned: target.pinned || idea.pinned,
+      favorite: target.favorite || idea.favorite,
+      designOriginId: target.designOriginId ?? idea.id,
+    };
+    this.registry.games = this.registry.games
+      .filter((g) => g.id !== ideaGameId)
+      .map((g) => (g.id === targetGameId ? mergedEntry : g));
+    this.registry.collections = this.registry.collections.map((c) => ({
+      ...c,
+      gameIds: Array.from(new Set(c.gameIds.map((id) => (id === ideaGameId ? targetGameId : id)))),
+    }));
+    return {
+      game: structuredClone(mergedEntry),
+      registry: structuredClone(this.registry),
+      deduplicated: true,
+    };
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {

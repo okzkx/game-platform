@@ -37,6 +37,8 @@ pub struct GameManifest {
     pub version: Option<String>,
     pub accent_color: Option<String>,
     pub engine: Option<String>,
+    /// 可选：声明该游戏本体源自哪条历史纯提示词构想 ID，用于启动时自动无损合体防双卡分裂。
+    pub design_origin_id: Option<String>,
     pub controls: Vec<ControlHint>,
 }
 
@@ -71,6 +73,9 @@ pub struct GameEntry {
     pub play_count: u64,
     pub total_play_seconds: u64,
     pub best_score: Option<i64>,
+    /// 可选：记录合并/承接的原设计构想 ID，便于追溯与幂等去重。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design_origin_id: Option<String>,
 }
 
 impl Default for GameEntry {
@@ -99,6 +104,7 @@ impl Default for GameEntry {
             play_count: 0,
             total_play_seconds: 0,
             best_score: None,
+            design_origin_id: None,
         }
     }
 }
@@ -178,10 +184,14 @@ pub enum GameDesignSource {
     LocalSeed,
 }
 
-/// 五块核心游戏设计提示词载荷（全部字段带 `default`，平滑兼容历史 2 块入参）。
+/// 五块核心游戏设计提示词 + 创意先行简报与反推技巧备注（全部字段带 `default`，平滑兼容历史 JSON）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GameDesignPrompts {
+    /// 00 创意先行简报（一句话灵感、参考标杆、风格定位与待验证点）
+    pub idea_brief: String,
+    /// 可选：提示词反推与编排技巧备注
+    pub prompt_technique_notes: String,
     pub gameplay_prompt: String,
     pub art_asset_prompt: String,
     pub ui_hud_prompt: String,
@@ -190,22 +200,30 @@ pub struct GameDesignPrompts {
 }
 
 impl GameDesignPrompts {
-    pub fn is_all_empty(&self) -> bool {
+    pub fn is_all_prompts_empty(&self) -> bool {
         self.gameplay_prompt.trim().is_empty()
             && self.art_asset_prompt.trim().is_empty()
             && self.ui_hud_prompt.trim().is_empty()
             && self.audio_soundscape_prompt.trim().is_empty()
             && self.tech_platform_prompt.trim().is_empty()
     }
+
+    pub fn is_all_empty(&self) -> bool {
+        self.idea_brief.trim().is_empty()
+            && self.prompt_technique_notes.trim().is_empty()
+            && self.is_all_prompts_empty()
+    }
 }
 
 /// 单款游戏的设计提示词档案（`designs/<game_id>.json`）。
-/// 包含 5 块核心提示词：玩法、美术资产、界面与交互（UI / HUD）、音频与声景、技术与平台工程；
-/// 所有正文段均带 `default`，100% 向后兼容旧版仅含前两块的持久化 JSON 与 `design.json` 种子。
+/// 包含创意先行简报（`ideaBrief`）、提示词编排备注（`promptTechniqueNotes`）与 5 块核心提示词；
+/// 所有正文段均带 `default`，100% 向后兼容旧版持久化 JSON 与 `design.json` 种子。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GameDesignDoc {
     pub game_id: String,
+    pub idea_brief: String,
+    pub prompt_technique_notes: String,
     pub gameplay_prompt: String,
     pub art_asset_prompt: String,
     pub ui_hud_prompt: String,
@@ -223,6 +241,51 @@ impl GameDesignDoc {
             && self.audio_soundscape_prompt.trim().is_empty()
             && self.tech_platform_prompt.trim().is_empty()
     }
+
+    pub fn is_all_empty(&self) -> bool {
+        self.idea_brief.trim().is_empty()
+            && self.prompt_technique_notes.trim().is_empty()
+            && self.is_all_prompts_empty()
+    }
+}
+
+/// 单项目「03 AI 开发」文件分类（严格只读清点，绝不写入用户游戏目录）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GameFileCategory {
+    #[default]
+    Code,
+    Art,
+    Doc,
+    Other,
+}
+
+/// 单款游戏目录内的只读文件条目。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameFileEntry {
+    /// 相对游戏根目录的 POSIX 路径（如 `src/water.js`、`cover.svg`、`README.md`）
+    pub rel_path: String,
+    pub name: String,
+    pub category: GameFileCategory,
+    pub size_bytes: u64,
+    pub is_entry: bool,
+    pub is_image: bool,
+}
+
+/// 单款游戏只读文件清单 DTO（供「03 AI 开发」代码/美术/文档三栏一体展示）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameFilesListing {
+    pub game_id: String,
+    pub source_kind: GameSourceKind,
+    pub root_path: String,
+    pub entry_file: String,
+    pub readable: bool,
+    pub total_files: usize,
+    pub total_bytes: u64,
+    pub truncated: bool,
+    pub files: Vec<GameFileEntry>,
 }
 
 /// 游戏截图画廊条目。

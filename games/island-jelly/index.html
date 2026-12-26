@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-tone="day" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>果冻海屿 · Island Jelly</title>
+    <title>Tidepool Jelly · 果冻海屿</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2349aeb9'/><circle cx='20' cy='14' r='6' fill='%237f9468'/></svg>" />
     <script type="importmap">
       {
         "imports": {
@@ -16,70 +17,114 @@
   <body>
     <div id="canvas-wrap" aria-label="果冻海屿三维画布"></div>
 
-    <header class="title-block" id="title-block">
-      <div class="title-row">
-        <div>
-          <h1 class="brand-title">ISLAND JELLY</h1>
-          <p class="brand-sub">果冻海屿 · 微缩潮汐沙盒</p>
-        </div>
-        <button class="hint-toggle" id="btn-hint-toggle" type="button" title="显示或隐藏操作提示" aria-label="切换操作提示">?</button>
-      </div>
-      <p class="hint-line" id="hint-line">
-        拖拽果冻揉捏 · 划水起波 · 右键扔椰子 · 戳生态彩蛋
-      </p>
+    <!-- 左上角博物画册编辑风铭牌 -->
+    <header class="editorial-plaque" id="editorial-plaque">
+      <h1 class="plaque-title">Tidepool Jelly</h1>
+      <p class="plaque-sub">果冻海屿 · A SOFT LITTORAL STUDY</p>
+      <span class="plaque-rule" aria-hidden="true"></span>
     </header>
 
-    <aside class="studio-panel" id="studio-panel" aria-label="果冻参数面板">
-      <div class="panel-head">
-        <div class="panel-title-wrap">
-          <span class="panel-kicker">FLAVOR & PHYSICS</span>
-          <span class="panel-flavor-name" id="flavor-name">蓝柑泻湖</span>
+    <!-- 左下角点击生物弹出的极简博物物种小卡 -->
+    <article class="species-card" id="species-card" aria-live="polite" hidden>
+      <div class="species-card-top">
+        <div class="species-kicker-wrap">
+          <span class="species-dot" id="sp-dot"></span>
+          <span class="species-kicker" id="sp-kicker">SPECIMEN · No.01</span>
         </div>
-        <button class="collapse-btn" id="btn-collapse" type="button" title="折叠或展开面板" aria-label="折叠面板">
-          <span class="collapse-icon" id="collapse-icon">−</span>
+        <button class="species-close" id="sp-close" type="button" aria-label="关闭物种小卡">×</button>
+      </div>
+      <h2 class="species-name" id="sp-name">潮汐小蟹</h2>
+      <p class="species-latin" id="sp-latin">Littoral Shore Crab</p>
+      <span class="species-habitat" id="sp-habitat">礁石与湿沙潮线</span>
+      <p class="species-note" id="sp-note">习惯沿湿润沙线横行巡游，水波涌来时会轻巧缩起螯足躲避。</p>
+    </article>
+
+    <!-- 右侧可折叠半透明磨砂控制面板（窄屏自动转为底抽屉） -->
+    <aside class="control-panel" id="control-panel" aria-label="潮汐与生态控制面板">
+      <div class="panel-handle" id="panel-handle" aria-hidden="true"></div>
+      <div class="panel-head" id="panel-head">
+        <div class="panel-head-titles">
+          <span class="panel-kicker">CONTROLS</span>
+          <span class="panel-serif-sub">tide &amp; touch</span>
+        </div>
+        <button class="panel-collapse-btn" id="btn-collapse" type="button" title="收起或展开面板" aria-label="切换控制面板">
+          <span id="collapse-glyph">−</span>
         </button>
       </div>
 
       <div class="panel-body" id="panel-body">
-        <section class="panel-section">
-          <div class="section-label">果冻风味</div>
-          <div class="swatch-row" id="swatch-row" role="radiogroup" aria-label="果冻风味预设"></div>
+        <section class="slider-group">
+          <label class="slider-row" for="sl-tide">
+            <span class="slider-label">潮汐高度</span>
+            <input id="sl-tide" type="range" min="0" max="100" step="1" value="55" />
+            <output class="slider-val" id="val-tide">55</output>
+          </label>
+          <label class="check-row" for="chk-auto-tide">
+            <input id="chk-auto-tide" type="checkbox" checked />
+            <span>自动潮汐循环</span>
+          </label>
+
+          <label class="slider-row" for="sl-wave">
+            <span class="slider-label">海浪强度</span>
+            <input id="sl-wave" type="range" min="0" max="100" step="1" value="38" />
+            <output class="slider-val" id="val-wave">38</output>
+          </label>
+
+          <label class="slider-row" for="sl-clarity">
+            <span class="slider-label">水体清澈度</span>
+            <input id="sl-clarity" type="range" min="0" max="100" step="1" value="78" />
+            <output class="slider-val" id="val-clarity">78</output>
+          </label>
+
+          <label class="slider-row" for="sl-softness">
+            <span class="slider-label">果冻柔软度</span>
+            <input id="sl-softness" type="range" min="0" max="100" step="1" value="58" />
+            <output class="slider-val" id="val-softness">58</output>
+          </label>
+
+          <label class="slider-row" for="sl-daynight">
+            <span class="slider-label">昼夜光照</span>
+            <input id="sl-daynight" type="range" min="0" max="100" step="1" value="30" />
+            <output class="slider-val" id="val-daynight">30</output>
+          </label>
         </section>
 
-        <section class="panel-section sliders">
-          <label class="slider-item" for="slider-firmness">
-            <span class="slider-meta"><span>果冻硬度</span><strong id="val-firmness">50%</strong></span>
-            <input id="slider-firmness" type="range" min="0" max="1" step="0.01" value="0.50" />
-          </label>
-          <label class="slider-item" for="slider-damping">
-            <span class="slider-meta"><span>晃动阻尼</span><strong id="val-damping">38%</strong></span>
-            <input id="slider-damping" type="range" min="0" max="1" step="0.01" value="0.38" />
-          </label>
-          <label class="slider-item" for="slider-tide">
-            <span class="slider-meta"><span>潮汐水位</span><strong id="val-tide">58%</strong></span>
-            <input id="slider-tide" type="range" min="1.84" max="2.32" step="0.01" value="2.12" />
-          </label>
-          <label class="slider-item" for="slider-clarity">
-            <span class="slider-meta"><span>清澈度</span><strong id="val-clarity">72%</strong></span>
-            <input id="slider-clarity" type="range" min="0" max="1" step="0.01" value="0.72" />
-          </label>
-        </section>
-
-        <section class="panel-section">
-          <div class="action-grid">
-            <button class="action-btn" id="btn-throw" type="button">🥥 投掷椰子</button>
-            <button class="action-btn" id="btn-shake" type="button">✨ 摇一摇</button>
-            <button class="action-btn" id="btn-mute" type="button">🔊 音效开</button>
-            <button class="action-btn" id="btn-reset-view" type="button">↺ 重置视角</button>
+        <section class="species-section">
+          <div class="section-meta-row">
+            <span class="section-title">物种</span>
+            <span class="section-hint">tap to toggle</span>
           </div>
+          <div class="species-grid" id="species-grid" role="group" aria-label="潮间带物种显隐"></div>
         </section>
 
-        <footer class="panel-foot">
-          <span class="foot-label">治愈互动分</span>
-          <strong class="foot-score" id="score-val">0</strong>
-        </footer>
+        <section class="utility-row">
+          <div class="utility-links">
+            <button class="text-action" id="btn-pause" type="button">暂停</button>
+            <span class="sep" aria-hidden="true">·</span>
+            <button class="text-action" id="btn-reset" type="button">重置</button>
+            <span class="sep" aria-hidden="true">·</span>
+            <button class="text-action" id="btn-randomize" type="button">随机生态</button>
+          </div>
+          <button class="audio-btn" id="btn-audio" type="button" title="切换声景音效" aria-label="切换音效">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+              <path class="audio-waves" d="M11 5.6a3.4 3.4 0 0 1 0 4.8M12.8 4a5.6 5.6 0 0 1 0 8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+              <path class="audio-cross" d="M11 6L14 10M14 6L11 10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+            </svg>
+          </button>
+        </section>
+
+        <button class="wake-btn" id="btn-wake" type="button">
+          <span class="wake-cn" id="wake-cn">唤醒岛蟹</span>
+          <span class="wake-en" id="wake-en">WAKE THE ISLAND</span>
+        </button>
       </div>
     </aside>
+
+    <!-- 底部极低存在感操作提示 -->
+    <p class="bottom-hint" id="bottom-hint">
+      拖动方块里的水面制造涟漪 · 拖动岛屿旋转 · 滚轮缩放 · 点击生物
+    </p>
 
     <script type="module" src="./game.js"></script>
   </body>

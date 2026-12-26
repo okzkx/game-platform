@@ -1,51 +1,101 @@
-// L4 应用编排根：组装棚拍舞台、软体果冻、64×64 浅水、微缩生态、分区交互、毛玻璃 HUD、治愈声景与 GP_GAME_SDK v1
+// L4 应用编排根：组装正交微距舞台、3-Pass 后期、五层噪声地层、无罩透明水体、分区交互、编辑风 HUD、声景与 GP_GAME_SDK v1
 
 import { createAudioEngine } from './src/audio.js';
-import { createFlavorController } from './src/flavors.js';
+import { createEcosystem } from './src/ecosystem.js';
+import { createGiantCrab } from './src/giantCrab.js';
 import { createHud } from './src/hud.js';
 import { createInteraction } from './src/interaction.js';
-import { createIslandWorld } from './src/islandWorld.js';
-import { createJellySystem } from './src/jellyPhysics.js';
-import { createLagoonWater } from './src/lagoonWater.js';
-import { createStage } from './src/stage.js';
+import { createIslandProps } from './src/islandProps.js';
+import { createJellySpring } from './src/jellySpring.js';
+import { createLightingState } from './src/lightingState.js';
+import { createStageAndPost } from './src/stageAndPost.js';
+import { createTerrainAndStrata } from './src/terrainStrata.js';
+import { createWaterSystem } from './src/waterSystem.js';
 
-const STORAGE_KEY = 'gp_island_jelly_v1';
+const STORAGE_KEY = 'gp_tidepool_jelly_v2';
 const sdk = window.GamePlatform;
 
-const flavors = createFlavorController();
+const lightingState = createLightingState();
+const jellySpring = createJellySpring();
 const audio = createAudioEngine();
+
+const canvasWrap = document.getElementById('canvas-wrap');
+const stage = createStageAndPost(canvasWrap);
+const terrain = createTerrainAndStrata(jellySpring);
+const water = createWaterSystem(jellySpring);
+const islandProps = createIslandProps({ jellySpring, terrain, stage });
+const ecosystem = createEcosystem({ jellySpring, islandProps });
+const giantCrab = createGiantCrab({
+  jellySpring,
+  terrain,
+  islandProps,
+  lightingState,
+  onStateChange: (awake) => {
+    hud.setWakeStateUI(awake);
+  },
+  onMilestone: (kind) => {
+    if (kind === 'rumble') {
+      audio.playCrabRumble?.();
+      interaction.addWakeAchievement(120);
+    } else if (kind === 'shatter') {
+      audio.playWoodShatter?.();
+      audio.playSeagullCry?.(true);
+    } else if (kind === 'settle') {
+      audio.playCrabSettle?.();
+    }
+  },
+});
+
+stage.scene.add(terrain.group);
+stage.scene.add(giantCrab.group);
+stage.scene.add(islandProps.baseGroup);
+stage.scene.add(ecosystem.group);
+stage.scene.add(water.group);
 
 let localMuted = false;
 let platformMuted = Boolean(sdk?.isMuted?.());
 let platformVolume = typeof sdk?.getRawVolume === 'function' ? sdk.getRawVolume() : 0.75;
+let hostPaused = false;
+let userPaused = false;
+let rafId = 0;
+let lastTime = performance.now();
+let elapsedSec = 0;
+let telemetryAcc = 0;
+let telemetryFrames = 0;
+let warmupFramesLeft = 4;
+let userEditedBeforeHydrate = false;
 let bestScore = 0;
 let lastSubmittedScore = 0;
 let lastSubmitAt = 0;
 let pendingSubmitTimer = 0;
 let saveDebounceTimer = 0;
-let userEditedConfig = false;
+let hintFadeTimer = 0;
 
-let paused = false;
-let rafId = 0;
-let lastTime = performance.now();
-let telemetryAcc = 0;
-let telemetryFrames = 0;
-let warmupFramesLeft = 4;
+/** 同步平台静音、游戏内静音、面板暂停态与音量至声景引擎和音效图标 */
+function syncEffectiveAudio() {
+  const muted = localMuted || platformMuted;
+  audio.setAudioState({ platformMuted, localMuted, platformVolume, userPaused });
+  hud.setAudioMutedUI(muted);
+}
 
-let interaction = null;
-
+/** 将当前滑块、物种开关、静音状态与发现进度落盘至本地缓存与平台存档 */
 function flushSaveState() {
   if (saveDebounceTimer) {
     window.clearTimeout(saveDebounceTimer);
     saveDebounceTimer = 0;
   }
+  const s = lightingState.settings;
   const payload = {
-    v: 1,
-    flavorId: flavors.params.flavorId,
-    firmness: flavors.params.firmness,
-    damping: flavors.params.damping,
-    tideLevel: flavors.params.tideLevel,
-    clarity: flavors.params.clarity,
+    v: 2,
+    themeId: lightingState.snapshot.themeId,
+    tideHeight: s.tideHeight,
+    autoTide: s.autoTide,
+    waveStrength: s.waveStrength,
+    waterClarity: s.waterClarity,
+    jellySoftness: s.jellySoftness,
+    dayNight: s.dayNight,
+    species: { ...s.species },
+    discoveredSpecies: interaction.getScoreState().discovered,
     localMuted,
     bestScore,
   };
@@ -55,15 +105,14 @@ function flushSaveState() {
   sdk?.saveState?.(payload)?.catch?.(() => {});
 }
 
-// 400ms 防抖写入风味与 4 项滑块参数（退出或暂停前强制同步刷盘）
+/** 防抖调度状态持久化，避免滑块高频拖动触发过多写盘 */
 function scheduleSaveState() {
   if (saveDebounceTimer) window.clearTimeout(saveDebounceTimer);
-  saveDebounceTimer = window.setTimeout(flushSaveState, 400);
+  saveDebounceTimer = window.setTimeout(flushSaveState, 420);
 }
 
-// 4 秒节流上报治愈互动高分，切后台或退出前强制刷出未提交新高分
+/** 按 4 秒节流上报博物潮汐探索成就分，停留在后台或卸载时立即强刷 */
 function submitScoreNow(force = false) {
-  if (!interaction) return;
   const cur = interaction.getScoreState().total;
   if (cur <= 0 || cur <= lastSubmittedScore) return;
   const now = performance.now();
@@ -78,210 +127,312 @@ function submitScoreNow(force = false) {
   }
   lastSubmittedScore = cur;
   lastSubmitAt = now;
-  if (cur > bestScore) {
-    bestScore = cur;
-    scheduleSaveState();
-  }
-  const st = interaction.getScoreState();
-  sdk?.submitScore?.(cur, `${flavors.current.id} · 投椰 ${st.plunges}`, {
-    flavorId: flavors.params.flavorId,
-    plunges: st.plunges,
-    crabs: st.crabs,
-    wobbles: st.wobbles,
+  bestScore = Math.max(bestScore, cur);
+  sdk?.submitScore?.(cur, '博物潮汐探索', {
+    discovered: interaction.getScoreState().discovered.length,
   })?.catch?.(() => {});
 }
 
-const hud = createHud(document, flavors.params, {
-  onFlavorSelect(id) {
-    audio.unlock();
-    userEditedConfig = true;
-    flavors.setFlavor(id, false);
-    hud.syncParams(flavors.params);
-    jelly.addImpulse(0.95, -0.72, -0.5);
-    audio.playWobble(0.55);
-    scheduleSaveState();
-  },
-  onParamChange(key, value) {
-    audio.unlock();
-    userEditedConfig = true;
-    flavors.setParam(key, value);
-    if (key === 'tideLevel') {
-      lagoon.setTideLevel(flavors.params.tideLevel);
+const hud = createHud({
+  lightingState,
+  onSliderChange: (key, val) => {
+    userEditedBeforeHydrate = true;
+    if (key === 'dayNight') {
+      lightingState.setDayNightSlider(val, false);
+    } else if (key === 'tideHeight') {
+      lightingState.settings.tideHeight = val;
+      lightingState.settings.autoTide = false;
+      hud.syncFromState();
+    } else {
+      lightingState.settings[key] = val;
     }
     scheduleSaveState();
   },
-  onToggleThrow() {
-    audio.unlock();
-    const next = !interaction.getThrowMode();
-    interaction.setThrowMode(next);
-    hud.setThrowActive(next);
-    if (next) {
-      interaction.throwRandomFromView();
-    }
-  },
-  onShake() {
-    audio.unlock();
-    jelly.triggerShake(1.15);
-    stage.orbitCamera.addShake(0.068);
-    audio.playWobble(1.05);
-  },
-  onToggleMute() {
-    audio.unlock();
-    userEditedConfig = true;
-    // 平台顶栏已静音时保持本地非静音，避免平台解除静音后游戏依然无声
-    localMuted = platformMuted ? false : !localMuted;
-    syncAudioSettings();
+  onAutoTideChange: (checked) => {
+    userEditedBeforeHydrate = true;
+    lightingState.settings.autoTide = checked;
     scheduleSaveState();
   },
-  onResetView() {
+  onToggleSpecies: (id) => {
+    userEditedBeforeHydrate = true;
+    lightingState.settings.species[id] = !lightingState.settings.species[id];
+    hud.syncFromState();
+    scheduleSaveState();
+  },
+  onTogglePause: () => {
+    userPaused = !userPaused;
+    hud.setPausedUI(userPaused);
+    syncEffectiveAudio();
+  },
+  onReset: () => {
+    resetAll();
+  },
+  onRandomize: () => {
+    const seed = Math.floor(Math.random() * 999999) + 1;
+    ecosystem.randomize(seed);
+    islandProps.randomizeVariants?.(seed);
+    jellySpring.addVerticalBounce(-0.45);
+    water.disturb(-1.35, 1.45, 0.085, 6, true);
+    audio.playChime?.(true);
+  },
+  onToggleAudio: () => {
     audio.unlock();
-    stage.orbitCamera.resetView();
+    const nextMuted = !(localMuted || platformMuted);
+    localMuted = nextMuted;
+    if (!nextMuted) platformMuted = false;
+    syncEffectiveAudio();
+    scheduleSaveState();
+  },
+  onToggleWake: () => {
+    audio.unlock();
+    giantCrab.toggleWake(water);
+  },
+  onCloseSpeciesCard: () => {
+    stage.clearFocus();
+  },
+  onPanelCollapseChange: (expanded) => {
+    stage.setPanelExpanded(expanded);
   },
 });
 
-const stage = createStage(hud.getCanvasContainer());
-const jelly = createJellySystem(stage.scene);
-const lagoon = createLagoonWater(stage.scene, jelly);
-const world = createIslandWorld(stage.scene, jelly, lagoon);
-
-interaction = createInteraction(stage.renderer.domElement, stage, jelly, lagoon, world, {
-  onFirstInteract() {
-    audio.unlock();
-    hud.scheduleHintFade();
+const interaction = createInteraction({
+  domElement: stage.renderer.domElement,
+  stage,
+  jellySpring,
+  waterSystem: water,
+  lightingState,
+  onPickSpecies: (ray) => {
+    const hit = ecosystem.pickSpecies(ray);
+    if (hit) {
+      hud.showSpeciesCard(hit);
+      stage.focusOnWorldPoint(hit.worldPos);
+      audio.playChime?.(true);
+    }
+    return hit;
   },
-  onWobble(energy) {
-    audio.unlock();
-    audio.playWobble(energy);
+  onClearSpecies: () => {
+    hud.hideSpeciesCard();
+    stage.clearFocus();
   },
-  onWaterStir(speedNorm) {
-    audio.unlock();
-    audio.updateWaterStir(speedNorm);
+  onDoubleTapSquish: (x, z) => {
+    ecosystem.triggerGlobalSquish(x, z);
+    audio.playDoubleTapChord?.();
   },
-  onPlop(intensity) {
-    audio.unlock();
-    audio.playPlop(intensity);
+  onWaterDragSfx: (intensity) => {
+    audio.updateWaterStir?.(intensity);
   },
-  onCrab() {
-    audio.unlock();
-    audio.playCrabClick();
+  onWaterTapSfx: () => {
+    audio.playPlop?.(0.65);
   },
-  onPalm(dropped) {
-    audio.unlock();
-    audio.playWobble(dropped ? 0.65 : 0.35);
+  onJellyBounceSfx: (intensity) => {
+    audio.playWobble?.(intensity);
   },
-  onLighthouse(on) {
-    audio.unlock();
-    audio.playChime(on);
-  },
-  onScoreChange(sc) {
-    hud.updateScore(sc.total);
+  onScoreChanged: () => {
     submitScoreNow(false);
   },
-});
-
-function syncAudioSettings() {
-  audio.setAudioState({ platformMuted, localMuted, platformVolume });
-  hud.setMuted(audio.isEffectivelyMuted());
-}
-
-function syncFlavorVisuals() {
-  stage.applyFlavorVisuals(flavors.current);
-  jelly.applyFlavor(flavors.current);
-  hud.applyVisualTheme(flavors.current);
-}
-
-function applyLoadedState(saved) {
-  if (!saved || typeof saved !== 'object') return;
-  if (Number.isFinite(Number(saved.bestScore))) {
-    bestScore = Math.max(bestScore, Math.round(Number(saved.bestScore)));
-  }
-  // 若异步读档返回前玩家已手动调参，仅保留最高分记录，不回滚用户刚做的改动
-  if (userEditedConfig) return;
-
-  if (typeof saved.flavorId === 'string') {
-    flavors.setFlavor(saved.flavorId, true);
-  }
-  if (saved.firmness !== undefined) flavors.setParam('firmness', saved.firmness);
-  if (saved.damping !== undefined) flavors.setParam('damping', saved.damping);
-  if (saved.tideLevel !== undefined) flavors.setParam('tideLevel', saved.tideLevel);
-  if (saved.clarity !== undefined) flavors.setParam('clarity', saved.clarity);
-  if (typeof saved.localMuted === 'boolean') localMuted = saved.localMuted;
-
-  lagoon.setTideLevel(flavors.params.tideLevel);
-  syncFlavorVisuals();
-  hud.syncParams(flavors.params);
-  syncAudioSettings();
-}
-
-window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'F11') return;
-  audio.unlock();
-});
-
-if (sdk?.getTheme) {
-  flavors.applyPlatformTheme(sdk.getTheme(), true);
-  flavors.update(10);
-}
-syncFlavorVisuals();
-lagoon.setTideLevel(flavors.params.tideLevel);
-hud.syncParams(flavors.params);
-syncAudioSettings();
-
-(async function hydrateSave() {
-  let loaded = null;
-  try {
-    const res = await sdk?.loadState?.();
-    if (res && typeof res === 'object') {
-      loaded = res.state && typeof res.state === 'object' ? res.state : res;
+  onFirstUserGesture: () => {
+    audio.unlock();
+    if (!hintFadeTimer) {
+      hintFadeTimer = window.setTimeout(() => hud.fadeBottomHint(), 8000);
     }
+  },
+});
+
+/** 将本地或平台异步读取的存档回填至状态（深色主题启动时不因旧浅色存档闪回白昼） */
+function applySavedData(data) {
+  if (!data || typeof data !== 'object') return;
+  if (typeof data.bestScore === 'number') bestScore = Math.max(bestScore, data.bestScore);
+  interaction.hydrateDiscovered(data.discoveredSpecies);
+  if (userEditedBeforeHydrate) return;
+
+  const s = lightingState.settings;
+  if (typeof data.tideHeight === 'number') s.tideHeight = data.tideHeight;
+  if (typeof data.autoTide === 'boolean') s.autoTide = data.autoTide;
+  if (typeof data.waveStrength === 'number') s.waveStrength = data.waveStrength;
+  if (typeof data.waterClarity === 'number') s.waterClarity = data.waterClarity;
+  if (typeof data.jellySoftness === 'number') s.jellySoftness = data.jellySoftness;
+  if (typeof data.dayNight === 'number') {
+    const curTheme = lightingState.snapshot.themeId;
+    const darkConflict = curTheme === 'dark' && data.dayNight <= 72;
+    const themeMismatch = typeof data.themeId === 'string' && data.themeId !== curTheme;
+    if (!darkConflict && !themeMismatch) {
+      lightingState.setDayNightSlider(data.dayNight, true);
+    }
+  }
+  if (data.species && typeof data.species === 'object') {
+    for (const k of Object.keys(s.species)) {
+      if (typeof data.species[k] === 'boolean') s.species[k] = data.species[k];
+    }
+  }
+  if (typeof data.localMuted === 'boolean') localMuted = data.localMuted;
+  hud.syncFromState();
+  syncEffectiveAudio();
+}
+
+/** 优先同步恢复 localStorage 缓存，再异步与平台持久化存档对齐 */
+function hydrateState() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) applySavedData(JSON.parse(raw));
   } catch {}
-  if (!loaded) {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) loaded = JSON.parse(raw);
-    } catch {}
+  sdk?.loadState?.()?.then?.((res) => {
+    if (res && typeof res === 'object') applySavedData(res);
+  })?.catch?.(() => {});
+}
+
+/** 重置全部沙盒参数、水波、巨蟹姿态、相机聚焦与探索分 */
+function resetAll() {
+  lightingState.reset();
+  jellySpring.reset();
+  water.reset();
+  terrain.reset();
+  giantCrab.reset();
+  islandProps.reset();
+  stage.resetCamera();
+  hud.hideSpeciesCard();
+  userPaused = false;
+  hud.setPausedUI(false);
+  hud.syncFromState();
+  syncEffectiveAudio();
+  interaction.resetScore();
+  scheduleSaveState();
+}
+
+// 接入平台三主题联动与 GP_GAME_SDK v1 全生命周期钩子
+const initialTheme = sdk?.getTheme?.();
+if (initialTheme) lightingState.applyTheme(initialTheme, true);
+hud.syncFromState();
+syncEffectiveAudio();
+hydrateState();
+
+sdk?.onThemeChange?.((theme) => {
+  lightingState.applyTheme(theme, false);
+  hud.syncFromState();
+});
+
+sdk?.onAudioChange?.(({ muted, volume }) => {
+  platformMuted = Boolean(muted);
+  if (typeof volume === 'number') platformVolume = volume;
+  if (!platformMuted && localMuted) localMuted = false;
+  syncEffectiveAudio();
+});
+
+sdk?.onPause?.(() => {
+  hostPaused = true;
+  interaction.cancelDrag();
+  if (rafId) {
+    window.cancelAnimationFrame(rafId);
+    rafId = 0;
   }
-  if (loaded) {
-    applyLoadedState(loaded);
+  audio.suspend?.();
+  flushSaveState();
+  submitScoreNow(true);
+});
+
+sdk?.onResume?.(() => {
+  hostPaused = false;
+  lastTime = performance.now();
+  audio.resume?.();
+  syncEffectiveAudio();
+  if (!rafId) rafId = window.requestAnimationFrame(tick);
+});
+
+sdk?.onRestart?.(() => {
+  resetAll();
+});
+
+function onWindowResize() {
+  stage.resize();
+}
+
+function onWindowKeyDown(e) {
+  if (e.key === 'Escape') {
+    hud.hideSpeciesCard();
+    stage.clearFocus();
   }
-})();
+}
 
-// 开屏轻颤迎宾，首帧呈现生动弹性与海浪微光
-jelly.triggerShake(0.42);
+/** 释放定时器、全局事件监听、WebAudio 上下文与全部 WebGL 显存资源 */
+function disposeAll() {
+  flushSaveState();
+  submitScoreNow(true);
+  if (rafId) {
+    window.cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  if (pendingSubmitTimer) window.clearTimeout(pendingSubmitTimer);
+  if (saveDebounceTimer) window.clearTimeout(saveDebounceTimer);
+  if (hintFadeTimer) window.clearTimeout(hintFadeTimer);
+  window.removeEventListener('resize', onWindowResize);
+  window.removeEventListener('keydown', onWindowKeyDown);
+  window.removeEventListener('pagehide', disposeAll);
+  interaction.dispose();
+  hud.dispose();
+  ecosystem.dispose();
+  islandProps.dispose();
+  giantCrab.dispose();
+  water.dispose();
+  terrain.dispose();
+  jellySpring.dispose();
+  audio.dispose();
+  stage.dispose();
+}
 
-function frame(now) {
-  if (paused) return;
-  rafId = window.requestAnimationFrame(frame);
+window.addEventListener('resize', onWindowResize);
+window.addEventListener('keydown', onWindowKeyDown);
+window.addEventListener('pagehide', disposeAll);
 
-  const rawDt = Math.max((now - lastTime) * 0.001, 0);
-  const dt = Math.min(rawDt, 0.033);
+// 首帧前完成全管线着色器与阴影 PSO 预热（含隐藏巨蟹、泥沙碎土与 3-Pass 后期）
+const initSnap = lightingState.update(0.016);
+terrain.update(0.016, initSnap, 0);
+water.step(0.016, initSnap, 0);
+giantCrab.update(0.016, initSnap, water, 0);
+islandProps.update(0.016, initSnap, water, 0);
+ecosystem.update(0.016, initSnap, water, 0);
+stage.warmupPipeline([...giantCrab.warmupObjects, ...islandProps.warmupObjects]);
+
+/** 主渲染与物理步进循环（钳位 dt<=33ms，后台暂停立即停跑 rAF） */
+function tick(now) {
+  if (hostPaused) {
+    rafId = 0;
+    return;
+  }
+  rafId = window.requestAnimationFrame(tick);
+
+  const rawDt = (now - lastTime) * 0.001;
   lastTime = now;
+  const dt = Math.min(Math.max(rawDt, 0), 0.033);
+  const simDt = userPaused ? 0 : dt;
+  elapsedSec += simDt;
 
-  // 仅在风味或清澈度过渡期间同步舞台、果冻材质与 DOM 主题变量，静止态零冗余开销
-  if (flavors.update(Math.min(rawDt, 0.25))) {
-    syncFlavorVisuals();
+  const snap = lightingState.update(simDt);
+  jellySpring.setSoftness(snap.softness);
+  if (simDt > 0) {
+    jellySpring.step(simDt);
+    terrain.update(simDt, snap, elapsedSec);
+    water.step(simDt, snap, elapsedSec);
+    giantCrab.update(simDt, snap, water, elapsedSec);
+    islandProps.update(simDt, snap, water, elapsedSec);
+    ecosystem.update(simDt, snap, water, elapsedSec);
+    audio.update?.(simDt, snap);
   }
-  jelly.update(dt, flavors.params.firmness, flavors.params.damping);
-  interaction.update(dt, jelly.state);
-  lagoon.update(dt, jelly.state, flavors.current);
-  world.update(dt, jelly.state, interaction.getFloatingObstacles(), flavors.current);
-  audio.update(dt);
-  stage.orbitCamera.update(dt);
+  hud.syncDynamicReadouts(snap);
 
-  stage.renderer.render(stage.scene, stage.camera);
+  stage.renderFrame(
+    dt,
+    snap,
+    elapsedSec,
+    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'RISING' || giantCrab.getState() === 'SETTLING',
+  );
 
-  // 跳过首几帧着色器编译热身耗时，避免把冷启动编译卡顿误报为正常帧率
   if (warmupFramesLeft > 0) {
     warmupFramesLeft -= 1;
-    telemetryAcc = 0;
-    telemetryFrames = 0;
   } else {
-    telemetryAcc += rawDt;
+    telemetryAcc += dt;
     telemetryFrames += 1;
     if (telemetryAcc >= 1.0) {
       const fps = Math.round(telemetryFrames / telemetryAcc);
-      const frameMs = Math.round((telemetryAcc * 10000) / Math.max(1, telemetryFrames)) / 10;
+      const frameMs = Math.round((telemetryAcc / telemetryFrames) * 10000) / 10;
       sdk?.reportTelemetry?.({
         fps,
         frameMs,
@@ -293,72 +444,4 @@ function frame(now) {
   }
 }
 
-window.addEventListener('resize', () => stage.resize());
-
-sdk?.onPause?.(() => {
-  paused = true;
-  interaction.cancelActiveDrag();
-  submitScoreNow(true);
-  if (saveDebounceTimer) flushSaveState();
-  audio.suspend();
-  if (rafId) {
-    window.cancelAnimationFrame(rafId);
-    rafId = 0;
-  }
-});
-
-sdk?.onResume?.(() => {
-  if (!paused) return;
-  paused = false;
-  audio.resume();
-  lastTime = performance.now();
-  rafId = window.requestAnimationFrame(frame);
-});
-
-sdk?.onAudioChange?.(({ muted, rawVolume, volume }) => {
-  const nextMuted = Boolean(muted);
-  if (platformMuted && !nextMuted) {
-    localMuted = false;
-  }
-  platformMuted = nextMuted;
-  if (typeof rawVolume === 'number') platformVolume = rawVolume;
-  else if (typeof volume === 'number') platformVolume = volume;
-  syncAudioSettings();
-});
-
-sdk?.onThemeChange?.((theme) => {
-  flavors.applyPlatformTheme(theme, true);
-  hud.syncParams(flavors.params);
-});
-
-sdk?.onRestart?.(() => {
-  submitScoreNow(true);
-  if (pendingSubmitTimer) {
-    window.clearTimeout(pendingSubmitTimer);
-    pendingSubmitTimer = 0;
-  }
-  lastSubmittedScore = 0;
-  jelly.reset();
-  lagoon.reset();
-  world.reset();
-  interaction.reset();
-  interaction.setThrowMode(false);
-  hud.setThrowActive(false);
-  stage.orbitCamera.resetView();
-  hud.updateScore(0);
-});
-
-window.addEventListener('beforeunload', () => {
-  submitScoreNow(true);
-  if (saveDebounceTimer) flushSaveState();
-  if (pendingSubmitTimer) window.clearTimeout(pendingSubmitTimer);
-  audio.dispose();
-  hud.dispose();
-  interaction.dispose();
-  world.dispose();
-  lagoon.dispose();
-  jelly.dispose();
-  stage.dispose();
-});
-
-rafId = window.requestAnimationFrame(frame);
+rafId = window.requestAnimationFrame(tick);
