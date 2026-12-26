@@ -91,6 +91,9 @@ describe('Sep1865Client / McpGameTransport / McpHostBridge', () => {
                 gameId: callArgs?.gameId ?? 'neon-orbit-runner',
                 gameplayPrompt: 'MCP 玩法提示词',
                 artAssetPrompt: 'MCP 美术资产提示词',
+                uiHudPrompt: 'MCP 界面提示词',
+                audioSoundscapePrompt: 'MCP 声景提示词',
+                techPlatformPrompt: 'MCP 工程提示词',
                 updatedAt: 1700000000,
                 source: 'saved',
               },
@@ -188,6 +191,9 @@ describe('Sep1865Client / McpGameTransport / McpHostBridge', () => {
     const designDoc = await transport.getGameDesign('neon-orbit-runner');
     expect(designDoc.gameplayPrompt).toBe('MCP 玩法提示词');
     expect(designDoc.artAssetPrompt).toBe('MCP 美术资产提示词');
+    expect(designDoc.uiHudPrompt).toBe('MCP 界面提示词');
+    expect(designDoc.audioSoundscapePrompt).toBe('MCP 声景提示词');
+    expect(designDoc.techPlatformPrompt).toBe('MCP 工程提示词');
 
     // 验证工具错误透传
     await expect(transport.togglePin('missing')).rejects.toThrow('游戏不存在');

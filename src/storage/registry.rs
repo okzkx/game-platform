@@ -6,8 +6,8 @@ use anyhow::{Context, Result};
 use chrono::Utc;
 
 use crate::model::{
-    GameDesignDoc, GameDesignSource, GamePreferences, GameRegistryData, GameSaveEnvelope,
-    ScoreRecord, clamp_ui_zoom, default_categories,
+    GameDesignDoc, GameDesignPrompts, GameDesignSource, GamePreferences, GameRegistryData,
+    GameSaveEnvelope, ScoreRecord, clamp_ui_zoom, default_categories,
 };
 use crate::storage::atomic::{
     LoadOutcome, atomic_write_utf8, read_json_with_bak_recovery, sanitize_id_filename,
@@ -172,17 +172,19 @@ impl RegistryStore {
         Ok(Some(doc))
     }
 
-    /// 将单款游戏的设计提示词（玩法 + 美术资产）原子持久化到私有目录 `designs/<game_id>.json`。
+    /// 将单款游戏的 5 块核心设计提示词原子持久化到私有目录 `designs/<game_id>.json`。
     pub fn save_game_design(
         &self,
         game_id: &str,
-        gameplay_prompt: String,
-        art_asset_prompt: String,
+        prompts: GameDesignPrompts,
     ) -> Result<GameDesignDoc> {
         let doc = GameDesignDoc {
             game_id: game_id.to_string(),
-            gameplay_prompt,
-            art_asset_prompt,
+            gameplay_prompt: prompts.gameplay_prompt,
+            art_asset_prompt: prompts.art_asset_prompt,
+            ui_hud_prompt: prompts.ui_hud_prompt,
+            audio_soundscape_prompt: prompts.audio_soundscape_prompt,
+            tech_platform_prompt: prompts.tech_platform_prompt,
             updated_at: Utc::now().timestamp(),
             source: GameDesignSource::Saved,
         };
@@ -244,25 +246,67 @@ mod tests {
             .unwrap();
         assert_eq!(with_state.state["level"], 4);
 
-        // 游戏设计提示词原子持久化与 .bak 自愈恢复
+        // 游戏设计 5 块提示词原子持久化、旧 2 块兼容与 .bak 自愈恢复
         assert!(store.load_saved_game_design("demo-1").unwrap().is_none());
         let d1 = store
-            .save_game_design("demo-1", "初版玩法提示词".to_string(), "初版美术提示词".to_string())
+            .save_game_design(
+                "demo-1",
+                GameDesignPrompts {
+                    gameplay_prompt: "初版玩法提示词".to_string(),
+                    art_asset_prompt: "初版美术提示词".to_string(),
+                    ui_hud_prompt: "初版 HUD 提示词".to_string(),
+                    audio_soundscape_prompt: "初版声景提示词".to_string(),
+                    tech_platform_prompt: "初版工程提示词".to_string(),
+                },
+            )
             .unwrap();
         assert_eq!(d1.source, GameDesignSource::Saved);
         assert!(d1.updated_at > 0);
+        assert_eq!(d1.ui_hud_prompt, "初版 HUD 提示词");
+        assert_eq!(d1.audio_soundscape_prompt, "初版声景提示词");
+        assert_eq!(d1.tech_platform_prompt, "初版工程提示词");
 
         let d2 = store
-            .save_game_design("demo-1", "二版玩法提示词".to_string(), "二版美术提示词".to_string())
+            .save_game_design(
+                "demo-1",
+                GameDesignPrompts {
+                    gameplay_prompt: "二版玩法提示词".to_string(),
+                    art_asset_prompt: "二版美术提示词".to_string(),
+                    ui_hud_prompt: "二版 HUD".to_string(),
+                    audio_soundscape_prompt: "二版声景".to_string(),
+                    tech_platform_prompt: "二版工程".to_string(),
+                },
+            )
             .unwrap();
         assert_eq!(d2.gameplay_prompt, "二版玩法提示词");
 
-        // 模拟主文件损坏，自动从 .bak 自愈恢复到上一版有效设计稿
+        // 模拟主文件损坏，自动从 .bak 自愈恢复到上一版有效 5 块设计稿
         let design_file = store.design_path_for("demo-1");
         std::fs::write(&design_file, "{corrupted-json").unwrap();
         let recovered = store.load_saved_game_design("demo-1").unwrap().unwrap();
         assert_eq!(recovered.gameplay_prompt, "初版玩法提示词");
         assert_eq!(recovered.art_asset_prompt, "初版美术提示词");
+        assert_eq!(recovered.ui_hud_prompt, "初版 HUD 提示词");
+        assert_eq!(recovered.audio_soundscape_prompt, "初版声景提示词");
+        assert_eq!(recovered.tech_platform_prompt, "初版工程提示词");
         assert_eq!(recovered.source, GameDesignSource::Saved);
+
+        // 旧版 2 块 JSON 平滑兼容加载（新增 3 块默认空串）
+        let legacy_file = store.design_path_for("legacy-2block");
+        std::fs::create_dir_all(legacy_file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &legacy_file,
+            r#"{"gameId":"legacy-2block","gameplayPrompt":"老玩法","artAssetPrompt":"老美术","updatedAt":123,"source":"saved"}"#,
+        )
+        .unwrap();
+        let legacy = store
+            .load_saved_game_design("legacy-2block")
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy.gameplay_prompt, "老玩法");
+        assert_eq!(legacy.art_asset_prompt, "老美术");
+        assert!(legacy.ui_hud_prompt.is_empty());
+        assert!(legacy.audio_soundscape_prompt.is_empty());
+        assert!(legacy.tech_platform_prompt.is_empty());
     }
 }

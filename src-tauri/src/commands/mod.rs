@@ -2,8 +2,8 @@
 
 use game_platform::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameDesignDoc, GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
-    GameSaveEnvelope, ScreenshotEntry,
+    GameDesignDoc, GameDesignPrompts, GameEntry, GamePreferences, GameReadmeAssetDto,
+    GameReadmeDto, GameRegistryData, GameSaveEnvelope, ScreenshotEntry,
 };
 use tauri::State;
 
@@ -366,22 +366,32 @@ pub async fn game_get_design(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn game_save_design(
     state: State<'_, AppState>,
     game_id: String,
     gameplay_prompt: String,
     art_asset_prompt: String,
+    ui_hud_prompt: Option<String>,
+    audio_soundscape_prompt: Option<String>,
+    tech_platform_prompt: Option<String>,
 ) -> Result<GameDesignDoc, String> {
     let svc = state.service.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        svc.save_game_design(&game_id, gameplay_prompt, art_asset_prompt)
-    })
-    .await
-    .map_err(|e| format!("保存游戏设计档案异常：{e}"))?
-    .map_err(|e| e.to_string())
+    let prompts = GameDesignPrompts {
+        gameplay_prompt,
+        art_asset_prompt,
+        ui_hud_prompt: ui_hud_prompt.unwrap_or_default(),
+        audio_soundscape_prompt: audio_soundscape_prompt.unwrap_or_default(),
+        tech_platform_prompt: tech_platform_prompt.unwrap_or_default(),
+    };
+    tauri::async_runtime::spawn_blocking(move || svc.save_game_design(&game_id, prompts))
+        .await
+        .map_err(|e| format!("保存游戏设计档案异常：{e}"))?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn game_create_design_idea(
     state: State<'_, AppState>,
     name: String,
@@ -389,10 +399,20 @@ pub async fn game_create_design_idea(
     category: Option<String>,
     gameplay_prompt: Option<String>,
     art_asset_prompt: Option<String>,
+    ui_hud_prompt: Option<String>,
+    audio_soundscape_prompt: Option<String>,
+    tech_platform_prompt: Option<String>,
 ) -> Result<AddGameResult, String> {
     let svc = state.service.clone();
+    let prompts = GameDesignPrompts {
+        gameplay_prompt: gameplay_prompt.unwrap_or_default(),
+        art_asset_prompt: art_asset_prompt.unwrap_or_default(),
+        ui_hud_prompt: ui_hud_prompt.unwrap_or_default(),
+        audio_soundscape_prompt: audio_soundscape_prompt.unwrap_or_default(),
+        tech_platform_prompt: tech_platform_prompt.unwrap_or_default(),
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        svc.create_design_idea(name, subtitle, category, gameplay_prompt, art_asset_prompt)
+        svc.create_design_idea(name, subtitle, category, prompts)
     })
     .await
     .map_err(|e| format!("新建纯提示词灵感设计异常：{e}"))?

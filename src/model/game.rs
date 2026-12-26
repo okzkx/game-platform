@@ -178,16 +178,51 @@ pub enum GameDesignSource {
     LocalSeed,
 }
 
+/// 五块核心游戏设计提示词载荷（全部字段带 `default`，平滑兼容历史 2 块入参）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameDesignPrompts {
+    pub gameplay_prompt: String,
+    pub art_asset_prompt: String,
+    pub ui_hud_prompt: String,
+    pub audio_soundscape_prompt: String,
+    pub tech_platform_prompt: String,
+}
+
+impl GameDesignPrompts {
+    pub fn is_all_empty(&self) -> bool {
+        self.gameplay_prompt.trim().is_empty()
+            && self.art_asset_prompt.trim().is_empty()
+            && self.ui_hud_prompt.trim().is_empty()
+            && self.audio_soundscape_prompt.trim().is_empty()
+            && self.tech_platform_prompt.trim().is_empty()
+    }
+}
+
 /// 单款游戏的设计提示词档案（`designs/<game_id>.json`）。
-/// 首期聚焦「玩法提示词」与「美术资产提示词」两块，字段均带 `default` 便于后续平滑扩展新分块。
+/// 包含 5 块核心提示词：玩法、美术资产、界面与交互（UI / HUD）、音频与声景、技术与平台工程；
+/// 所有正文段均带 `default`，100% 向后兼容旧版仅含前两块的持久化 JSON 与 `design.json` 种子。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GameDesignDoc {
     pub game_id: String,
     pub gameplay_prompt: String,
     pub art_asset_prompt: String,
+    pub ui_hud_prompt: String,
+    pub audio_soundscape_prompt: String,
+    pub tech_platform_prompt: String,
     pub updated_at: i64,
     pub source: GameDesignSource,
+}
+
+impl GameDesignDoc {
+    pub fn is_all_prompts_empty(&self) -> bool {
+        self.gameplay_prompt.trim().is_empty()
+            && self.art_asset_prompt.trim().is_empty()
+            && self.ui_hud_prompt.trim().is_empty()
+            && self.audio_soundscape_prompt.trim().is_empty()
+            && self.tech_platform_prompt.trim().is_empty()
+    }
 }
 
 /// 游戏截图画廊条目。

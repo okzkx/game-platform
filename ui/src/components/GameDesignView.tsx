@@ -1,10 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  DESIGN_SECTIONS,
+  arePromptsEqual,
+  buildCombinedDesignMarkdown,
+  countChars,
+  countFilledSections,
+  countTotalDesignChars,
+  type PromptFieldKey,
+  type PromptSectionMeta,
+} from '../designPresets';
 import type { HostBridge } from '../host/types';
 import type { GamePlatformTransport } from '../transport';
 import {
+  EMPTY_DESIGN_PROMPTS,
   designSourceLabel,
   isPlayableGame,
   sourceKindLabel,
+  type GameDesignPrompts,
   type GameDesignSource,
   type GameEntry,
   type GameRegistryData,
@@ -25,46 +37,8 @@ import {
 } from './Icons';
 import { MarkdownViewer } from './MarkdownViewer';
 
-type PromptFieldKey = 'gameplayPrompt' | 'artAssetPrompt';
-type DesignLayoutMode = 'split' | PromptFieldKey;
+type DesignLayoutMode = 'all' | PromptFieldKey;
 type SectionViewMode = 'edit' | 'preview';
-
-interface PromptSectionMeta {
-  key: PromptFieldKey;
-  indexLabel: string;
-  title: string;
-  subtitle: string;
-  placeholder: string;
-  template: (gameName: string) => string;
-}
-
-const DESIGN_SECTIONS: readonly PromptSectionMeta[] = [
-  {
-    key: 'gameplayPrompt',
-    indexLabel: '01',
-    title: '玩法提示词',
-    subtitle: '核心循环、操控手感、关卡节奏、计分规则与正反馈机制',
-    placeholder:
-      '在这里记录给 AI 或自己参考的玩法设计提示词，支持 Markdown 标题与列表……\n\n例如：\n- 核心循环：一局 2 分钟的 3D 动作/解谜体验\n- 操控方式：键盘 / 鼠标交互与即时反馈\n- 难度推进与高分激励：连击倍率、道具与存档节点',
-    template: (gameName) =>
-      `## 核心玩法定位\n为《${gameName}》设计清晰紧凑的单局核心循环与即时正反馈。\n\n## 操控手感与核心机制\n- **主操控键位**：明确移动/动作/交互键位及容错手感。\n- **核心机制与变数**：列出 2～3 个推动局势变化的障碍、机关或道具。\n- **难度与节奏**：随时间或关卡递增挑战，始终保留可预判的操作空间。\n\n## 计分、音效与存档\n- 明确得分与连击倍率规则，局末接入高分榜与关键进度存档。`,
-  },
-  {
-    key: 'artAssetPrompt',
-    indexLabel: '02',
-    title: '美术资产提示词',
-    subtitle: '视觉风格、配色材质、3D 模型几何、光影氛围与 UI 资产规范',
-    placeholder:
-      '在这里记录视觉与美术资产生成提示词，支持 Markdown……\n\n例如：\n- 整体风格：低多边形手账木质 / 复古赛博光轨 / 极简暖纸等距 3D\n- 主辅色板与材质：粗糙度、金属度、自发光对比\n- 3D 资产清单：主角模型、场景模块、特效粒子、镜头与光照',
-    template: (gameName) =>
-      `## 整体视觉风格\n为《${gameName}》设定统一的美术主题、镜头视角与空间景深层次。\n\n## 色板与材质定义\n- **主色与环境底色**：区分背景氛围色与前景高辨识度交互元素。\n- **材质质感**：明确哑光漫反射、金属高光或自发光点缀的比例。\n\n## 3D 资产与特效清单\n- **主角与关键道具**：轮廓一眼可辨的轻量程序化几何或低模资产。\n- **场景与光照**：环境光 + 主方向光 + 柔和阴影，兼顾 60 FPS 流畅渲染。`,
-  },
-] as const;
-
-interface PromptDraft {
-  gameplayPrompt: string;
-  artAssetPrompt: string;
-}
 
 interface GameDesignViewProps {
   game: GameEntry;
@@ -84,10 +58,6 @@ function formatSavedTime(ts: number): string {
   const d = new Date(ts * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function countChars(text: string): number {
-  return text.replace(/\s/g, '').length;
 }
 
 async function copyToClipboard(text: string): Promise<boolean> {
@@ -114,18 +84,29 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
+function createInitialSectionModes(): Record<PromptFieldKey, SectionViewMode> {
+  return {
+    gameplayPrompt: 'edit',
+    artAssetPrompt: 'edit',
+    uiHudPrompt: 'edit',
+    audioSoundscapePrompt: 'edit',
+    techPlatformPrompt: 'edit',
+  };
+}
+
 interface PromptSectionCardProps {
   section: PromptSectionMeta;
   gameId: string;
   gameName: string;
   value: string;
   disabled: boolean;
+  isWide: boolean;
   mode: SectionViewMode;
   copied: boolean;
   onChangeMode: (mode: SectionViewMode) => void;
   onChangeValue: (next: string) => void;
   onCopy: () => void;
-  onInsertTemplate: () => void;
+  onApplyText: (text: string, label: string) => void;
   transport: GamePlatformTransport;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
 }
@@ -136,12 +117,13 @@ const PromptSectionCard: React.FC<PromptSectionCardProps> = ({
   gameName,
   value,
   disabled,
+  isWide,
   mode,
   copied,
   onChangeMode,
   onChangeValue,
   onCopy,
-  onInsertTemplate,
+  onApplyText,
   transport,
   onNotify,
 }) => {
@@ -149,12 +131,18 @@ const PromptSectionCard: React.FC<PromptSectionCardProps> = ({
   const chars = countChars(value);
 
   return (
-    <section className="gp-card gp-design-section-card" aria-label={`${section.title}板块`}>
+    <section
+      className={`gp-card gp-design-section-card ${isWide ? 'is-wide' : ''}`}
+      aria-label={`${section.title}板块`}
+    >
       <div className="gp-design-sec-head">
         <div className="gp-design-sec-title-wrap">
           <span className="gp-design-sec-index gp-mono">{section.indexLabel}</span>
           <div className="gp-design-sec-titles">
-            <h3>{section.title}</h3>
+            <div className="gp-design-sec-title-line">
+              <h3>{section.title}</h3>
+              <span className="gp-design-owner-tag">{section.ownerLabel}</span>
+            </div>
             <p>{section.subtitle}</p>
           </div>
         </div>
@@ -185,18 +173,32 @@ const PromptSectionCard: React.FC<PromptSectionCardProps> = ({
             </button>
           </div>
 
-          {isEmpty && (
+          {isEmpty && section.quickPresets && section.quickPresets.length > 0 ? (
+            section.quickPresets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="gp-btn gp-btn-sm gp-btn-subtle"
+                disabled={disabled}
+                onClick={() => onApplyText(preset.build(gameName), preset.label)}
+                title={preset.description}
+              >
+                <IconSpark size={11} />
+                <span>套用 {preset.label}</span>
+              </button>
+            ))
+          ) : isEmpty ? (
             <button
               type="button"
               className="gp-btn gp-btn-sm gp-btn-subtle"
               disabled={disabled}
-              onClick={onInsertTemplate}
+              onClick={() => onApplyText(section.template(gameName), `${section.title}框架`)}
               title={`为《${gameName}》填入${section.title}结构框架`}
             >
               <IconSpark size={11} />
               <span>填入框架</span>
             </button>
-          )}
+          ) : null}
 
           <button
             type="button"
@@ -225,7 +227,14 @@ const PromptSectionCard: React.FC<PromptSectionCardProps> = ({
         ) : isEmpty ? (
           <div className="gp-design-preview-empty">
             <p>「{section.title}」当前还没有内容。</p>
-            <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                gap: 8,
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+              }}
+            >
               <button
                 type="button"
                 className="gp-btn gp-btn-sm gp-btn-primary"
@@ -234,18 +243,36 @@ const PromptSectionCard: React.FC<PromptSectionCardProps> = ({
               >
                 开始撰写
               </button>
-              <button
-                type="button"
-                className="gp-btn gp-btn-sm"
-                disabled={disabled}
-                onClick={() => {
-                  onInsertTemplate();
-                  onChangeMode('edit');
-                }}
-              >
-                <IconSpark size={11} />
-                <span>填入结构化框架</span>
-              </button>
+              {section.quickPresets && section.quickPresets.length > 0 ? (
+                section.quickPresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="gp-btn gp-btn-sm"
+                    disabled={disabled}
+                    onClick={() => {
+                      onApplyText(preset.build(gameName), preset.label);
+                      onChangeMode('edit');
+                    }}
+                  >
+                    <IconSpark size={11} />
+                    <span>套用 {preset.label}</span>
+                  </button>
+                ))
+              ) : (
+                <button
+                  type="button"
+                  className="gp-btn gp-btn-sm"
+                  disabled={disabled}
+                  onClick={() => {
+                    onApplyText(section.template(gameName), `${section.title}框架`);
+                    onChangeMode('edit');
+                  }}
+                >
+                  <IconSpark size={11} />
+                  <span>填入结构化框架</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -277,17 +304,16 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
 }) => {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<PromptDraft>({ gameplayPrompt: '', artAssetPrompt: '' });
-  const [saved, setSaved] = useState<PromptDraft>({ gameplayPrompt: '', artAssetPrompt: '' });
+  const [draft, setDraft] = useState<GameDesignPrompts>({ ...EMPTY_DESIGN_PROMPTS });
+  const [saved, setSaved] = useState<GameDesignPrompts>({ ...EMPTY_DESIGN_PROMPTS });
   const [source, setSource] = useState<GameDesignSource>('empty');
   const [updatedAt, setUpdatedAt] = useState(0);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [layoutMode, setLayoutMode] = useState<DesignLayoutMode>('split');
-  const [sectionModes, setSectionModes] = useState<Record<PromptFieldKey, SectionViewMode>>({
-    gameplayPrompt: 'edit',
-    artAssetPrompt: 'edit',
-  });
+  const [layoutMode, setLayoutMode] = useState<DesignLayoutMode>('all');
+  const [sectionModes, setSectionModes] = useState<Record<PromptFieldKey, SectionViewMode>>(
+    createInitialSectionModes,
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // 纯提示词构想：后期原位关联游戏本体 + 移除确认
@@ -308,16 +334,12 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
     gameId: game.id,
     loaded: false,
     loadError: null as string | null,
-    draft: { gameplayPrompt: '', artAssetPrompt: '' },
-    saved: { gameplayPrompt: '', artAssetPrompt: '' },
+    draft: { ...EMPTY_DESIGN_PROMPTS },
+    saved: { ...EMPTY_DESIGN_PROMPTS },
   });
 
   const playable = isPlayableGame(game);
-  const isDirty =
-    loaded &&
-    !loadError &&
-    (draft.gameplayPrompt !== saved.gameplayPrompt ||
-      draft.artAssetPrompt !== saved.artAssetPrompt);
+  const isDirty = loaded && !loadError && !arePromptsEqual(draft, saved);
 
   latestRef.current = {
     gameId: game.id,
@@ -335,9 +357,12 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
     try {
       const doc = await transport.getGameDesign(game.id);
       if (!mountedRef.current) return;
-      const initial: PromptDraft = {
+      const initial: GameDesignPrompts = {
         gameplayPrompt: doc.gameplayPrompt ?? '',
         artAssetPrompt: doc.artAssetPrompt ?? '',
+        uiHudPrompt: doc.uiHudPrompt ?? '',
+        audioSoundscapePrompt: doc.audioSoundscapePrompt ?? '',
+        techPlatformPrompt: doc.techPlatformPrompt ?? '',
       };
       setDraft(initial);
       setSaved(initial);
@@ -369,13 +394,10 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
         !skipAutoSaveRef.current &&
         snap.loaded &&
         !snap.loadError &&
-        (snap.draft.gameplayPrompt !== snap.saved.gameplayPrompt ||
-          snap.draft.artAssetPrompt !== snap.saved.artAssetPrompt);
+        !arePromptsEqual(snap.draft, snap.saved);
       if (dirtyOnUnmount) {
         const finalSave = () => {
-          void transport
-            .saveGameDesign(snap.gameId, snap.draft.gameplayPrompt, snap.draft.artAssetPrompt)
-            .catch(() => {});
+          void transport.saveGameDesign(snap.gameId, { ...snap.draft }).catch(() => {});
         };
         if (inFlightPromiseRef.current) {
           void inFlightPromiseRef.current.finally(finalSave);
@@ -394,12 +416,9 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
       }
       const snap = latestRef.current;
       if (skipAutoSaveRef.current || !snap.loaded || snap.loadError) return;
-      const dirtyNow =
-        snap.draft.gameplayPrompt !== snap.saved.gameplayPrompt ||
-        snap.draft.artAssetPrompt !== snap.saved.artAssetPrompt;
-      if (!dirtyNow) {
+      if (arePromptsEqual(snap.draft, snap.saved)) {
         if (manualFeedback) {
-          onNotify('当前设计提示词已是最新保存状态', 'info');
+          onNotify('当前 5 块核心设计提示词已是最新保存状态', 'info');
         }
         return;
       }
@@ -414,12 +433,8 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
         setSaveError(null);
       }
 
-      const payload = { ...snap.draft };
-      const req = transport.saveGameDesign(
-        snap.gameId,
-        payload.gameplayPrompt,
-        payload.artAssetPrompt,
-      );
+      const payload: GameDesignPrompts = { ...snap.draft };
+      const req = transport.saveGameDesign(snap.gameId, payload);
       inFlightPromiseRef.current = req;
       try {
         const doc = await req;
@@ -430,7 +445,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
           setSaveState('saved');
           setSaveError(null);
           if (manualFeedback) {
-            onNotify(`已保存「${game.name}」的游戏设计提示词`, 'ok');
+            onNotify(`已保存「${game.name}」的 5 块核心游戏设计提示词`, 'ok');
           }
         }
       } catch (e) {
@@ -468,7 +483,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
         debounceTimerRef.current = null;
       }
     };
-  }, [isDirty, draft.gameplayPrompt, draft.artAssetPrompt, flushSave]);
+  }, [isDirty, draft, flushSave]);
 
   // Ctrl+S / Cmd+S 立即保存当前游戏设计（浮层弹窗/设置面板打开时不穿透）
   useEffect(() => {
@@ -504,35 +519,23 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
     const ok = await copyToClipboard(content);
     if (ok) {
       markCopied(section.key);
-      onNotify(`已复制「${section.title}」到剪贴板`, 'ok');
+      onNotify(`已复制「${section.indexLabel} · ${section.title}」到剪贴板`, 'ok');
     } else {
       onNotify('复制失败，请手动选中文本复制', 'error');
     }
   };
 
   const handleCopyAll = async () => {
-    const gp = draft.gameplayPrompt.trim();
-    const art = draft.artAssetPrompt.trim();
-    if (!gp && !art) {
-      onNotify('玩法提示词与美术资产提示词目前均为空', 'info');
+    const filled = countFilledSections(draft);
+    if (filled === 0) {
+      onNotify('5 块核心提示词目前均为空', 'info');
       return;
     }
-    const combined = [
-      `# ${game.name} · 游戏设计`,
-      '',
-      '## 1. 玩法提示词',
-      '',
-      gp || '（尚未填写）',
-      '',
-      '## 2. 美术资产提示词',
-      '',
-      art || '（尚未填写）',
-      '',
-    ].join('\n');
+    const combined = buildCombinedDesignMarkdown(game.name, draft);
     const ok = await copyToClipboard(combined);
     if (ok) {
       markCopied('all');
-      onNotify(`已合并复制「${game.name}」的全部设计提示词`, 'ok');
+      onNotify(`已合并复制「${game.name}」的全部 5 块核心设计提示词`, 'ok');
     } else {
       onNotify('复制失败，请手动选中文本复制', 'error');
     }
@@ -551,7 +554,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
       setLinkOpen(false);
       setLinkTarget('');
       await loadDesign();
-      onNotify(`已将游戏本体原位关联至「${res.game.name}」，原有提示词已完整保留`, 'ok');
+      onNotify(`已将游戏本体原位关联至「${res.game.name}」，全部 5 块提示词已完整保留`, 'ok');
     } catch (err) {
       setLinkError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -560,11 +563,12 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
   };
 
   const visibleSections =
-    layoutMode === 'split'
+    layoutMode === 'all'
       ? DESIGN_SECTIONS
       : DESIGN_SECTIONS.filter((s) => s.key === layoutMode);
 
-  const totalChars = countChars(draft.gameplayPrompt) + countChars(draft.artAssetPrompt);
+  const filledCount = countFilledSections(draft);
+  const totalChars = countTotalDesignChars(draft);
 
   return (
     <div className="gp-pane-scroll gp-scroll-col gp-design-page">
@@ -598,6 +602,9 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
                   {sourceKindLabel(game.sourceKind)}
                 </span>
                 <span className="gp-pill">{game.category}</span>
+                <span className={`gp-pill gp-mono ${filledCount === DESIGN_SECTIONS.length ? 'is-ok' : ''}`}>
+                  已完成 {filledCount}/{DESIGN_SECTIONS.length} 块
+                </span>
                 <span className={`gp-pill ${source === 'saved' ? 'is-ok' : ''}`}>
                   {designSourceLabel(source)}
                 </span>
@@ -616,8 +623,8 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
               <p className="gp-design-sub">
                 {game.subtitle ||
                   (playable
-                    ? '集中沉淀该游戏的玩法提示词与美术资产提示词，随时复制用于 AI 迭代。'
-                    : '纯提示词灵感构想——先记录玩法与美术资产提示词，后续做好游戏可随时原位关联。')}
+                    ? '按 5 块核心结构沉淀玩法、美术、UI/HUD、音频声景与技术工程提示词，直供双总监开发。'
+                    : '纯提示词灵感构想——先完整记录 5 块核心开发提示词，后续做好游戏可随时原位关联。')}
                 <span className="gp-design-meta-sep">·</span>
                 <span className="gp-mono">
                   合计 {totalChars} 字 · 最近保存：{formatSavedTime(updatedAt)}
@@ -642,7 +649,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
               className={`gp-btn ${copiedKey === 'all' ? 'gp-btn-accent-soft' : ''}`}
               disabled={!loaded || totalChars === 0}
               onClick={() => void handleCopyAll()}
-              title="将玩法提示词与美术资产提示词合并为完整 Markdown 复制"
+              title="将 5 块核心提示词合并为完整 Markdown 复制"
             >
               {copiedKey === 'all' ? <IconCheck size={12} /> : <IconCopy size={12} />}
               <span>{copiedKey === 'all' ? '已复制全部' : '复制全部'}</span>
@@ -750,34 +757,44 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
           </div>
         </div>
 
-        {/* 布局与板块切换栏：默认双栏同时展示两块，也可切到任一块全宽专注撰写 */}
+        {/* 布局与 5 块切换栏：默认对称 2+2+1 全览五块，也可单块全宽专注撰写 */}
         <div className="gp-design-bar">
           <div className="gp-design-layout-tabs" role="tablist" aria-label="设计板块视图切换">
             <button
               type="button"
               role="tab"
-              aria-selected={layoutMode === 'split'}
-              className={`gp-design-layout-tab ${layoutMode === 'split' ? 'is-active' : ''}`}
-              onClick={() => setLayoutMode('split')}
+              aria-selected={layoutMode === 'all'}
+              className={`gp-design-layout-tab ${layoutMode === 'all' ? 'is-active' : ''}`}
+              onClick={() => setLayoutMode('all')}
             >
-              双块同屏（2）
+              全览（{DESIGN_SECTIONS.length}）
             </button>
-            {DESIGN_SECTIONS.map((sec) => (
-              <button
-                key={sec.key}
-                type="button"
-                role="tab"
-                aria-selected={layoutMode === sec.key}
-                className={`gp-design-layout-tab ${layoutMode === sec.key ? 'is-active' : ''}`}
-                onClick={() => setLayoutMode(sec.key)}
-              >
-                {sec.indexLabel} · {sec.title}
-              </button>
-            ))}
+            {DESIGN_SECTIONS.map((sec) => {
+              const hasContent = draft[sec.key].trim().length > 0;
+              return (
+                <button
+                  key={sec.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={layoutMode === sec.key}
+                  className={`gp-design-layout-tab ${layoutMode === sec.key ? 'is-active' : ''}`}
+                  onClick={() => setLayoutMode(sec.key)}
+                  title={`${sec.indexLabel} · ${sec.title}（${sec.ownerLabel}）`}
+                >
+                  <span
+                    className={`gp-design-tab-dot ${hasContent ? 'is-filled' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {sec.indexLabel} {sec.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <span className="gp-settings-hint">
-            支持自动保存与 <span className="gp-kbd">Ctrl + S</span> 手动落盘；私有目录独立隔离保存，绝不改动原游戏源码。
+            自动保存 + <span className="gp-kbd">Ctrl + S</span> 立即落盘 · 私有目录隔离保存，绝不改游戏源码
           </span>
         </div>
 
@@ -788,7 +805,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
               <div>
                 <strong>制作完成后原位关联游戏本体</strong>
                 <span className="gp-settings-hint" style={{ marginLeft: 8 }}>
-                  支持本地目录、单文件 `.html` 或开发服 URL；关联后完整保留你的全部玩法与美术资产提示词。
+                  支持本地目录、单文件 `.html` 或开发服 URL；关联后完整保留你的全部 5 块核心提示词。
                 </span>
               </div>
               <button
@@ -866,7 +883,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
           </div>
         </section>
       ) : (
-        <div className={`gp-design-grid ${layoutMode !== 'split' ? 'is-focus' : ''}`}>
+        <div className={`gp-design-grid ${layoutMode !== 'all' ? 'is-focus' : ''}`}>
           {visibleSections.map((section) => (
             <PromptSectionCard
               key={section.key}
@@ -875,6 +892,7 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
               gameName={game.name}
               value={draft[section.key]}
               disabled={!loaded}
+              isWide={layoutMode === 'all' && section.key === 'techPlatformPrompt'}
               mode={sectionModes[section.key]}
               copied={copiedKey === section.key}
               onChangeMode={(mode) =>
@@ -884,12 +902,13 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
                 setDraft((prev) => ({ ...prev, [section.key]: next }))
               }
               onCopy={() => void handleCopySection(section)}
-              onInsertTemplate={() =>
+              onApplyText={(text, label) => {
                 setDraft((prev) => ({
                   ...prev,
-                  [section.key]: section.template(game.name),
-                }))
-              }
+                  [section.key]: text,
+                }));
+                onNotify(`已填入「${label}」`, 'ok');
+              }}
               transport={transport}
               onNotify={onNotify}
             />

@@ -280,7 +280,10 @@ mod tests {
             &format!(
                 r#"{{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{{"name":"game_get_design","arguments":{{"gameId":"{first_game_id}"}}}}}}"#
             ),
-            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"game_create_design_idea","arguments":{"name":"MCP灵感测试","gameplayPrompt":"MCP玩法","artAssetPrompt":"MCP美术"}}}"#,
+            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"game_create_design_idea","arguments":{"name":"MCP灵感测试","gameplayPrompt":"MCP玩法","artAssetPrompt":"MCP美术","uiHudPrompt":"MCP界面","audioSoundscapePrompt":"MCP声景","techPlatformPrompt":"MCP工程"}}}"#,
+            &format!(
+                r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"game_save_design","arguments":{{"gameId":"{first_game_id}","gameplayPrompt":"P1","artAssetPrompt":"P2","uiHudPrompt":"P3","audioSoundscapePrompt":"P4","techPlatformPrompt":"P5"}}}}}}"#
+            ),
         ]
         .join("\n")
             + "\n";
@@ -301,8 +304,8 @@ mod tests {
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
 
-        // 通知与空行不回包，共 12 条精准 JSON-RPC 响应
-        assert_eq!(lines.len(), 12);
+        // 通知与空行不回包，共 13 条精准 JSON-RPC 响应
+        assert_eq!(lines.len(), 13);
         assert_eq!(lines[0]["result"]["serverInfo"]["name"], "game-platform");
         assert_eq!(lines[1]["id"], 2);
         assert_eq!(lines[2]["result"]["resources"][0]["uri"], APP_RESOURCE_URI);
@@ -342,6 +345,18 @@ mod tests {
         assert_eq!(
             lines[11]["result"]["structuredContent"]["data"]["game"]["sourceKind"],
             "design_only"
+        );
+        assert_eq!(
+            lines[12]["result"]["structuredContent"]["data"]["uiHudPrompt"],
+            "P3"
+        );
+        assert_eq!(
+            lines[12]["result"]["structuredContent"]["data"]["audioSoundscapePrompt"],
+            "P4"
+        );
+        assert_eq!(
+            lines[12]["result"]["structuredContent"]["data"]["techPlatformPrompt"],
+            "P5"
         );
     }
 }
