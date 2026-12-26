@@ -9,6 +9,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 
 **必读上下文（开工前按需读取）**：
 - 仓库架构红线：[AGENTS.md](../../../AGENTS.md)
+- AI 游戏提示词开发规范正本：[ai-game-prompt-spec.md](../../../docs/ai-game-prompt-spec.md)（开工前同时建议经 `game-platform-mcp.exe` 调用 `game_get_prompt_guide` / `game_export_prompt_guide_markdown` 纳入用户自沉淀补充规则）
 - 纯 Web 游戏与 SDK 接入规范：[threejs-game-sdk-guide.md](../../../docs/threejs-game-sdk-guide.md) 与 [gp-sdk.js](../../../shared/gp-sdk.js)
 - 双总监审核权威细则（审核阶段必读，不在此重复抄录）：`C:\Users\zkx\.agents\skills\code-review\SKILL.md` 与 `C:\Users\zkx\.agents\skills\art-review\SKILL.md`
 
@@ -31,8 +32,9 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 
 ### 1. 装载提示词与平台上下文
 
-1. 按上方输入规则读取目标游戏的完整 **5 块核心提示词**（`gameplayPrompt`、`artAssetPrompt`、`uiHudPrompt`、`audioSoundscapePrompt`、`techPlatformPrompt`），并读取 `AGENTS.md` 与 `docs/threejs-game-sdk-guide.md`。
-2. 确定目标英文 `slug`、产出目录与交付模式（外置原位关联 / `builtin` 内置），核查目标目录不存在非空意外覆盖。
+1. 按上方输入规则读取目标游戏的完整 **5 块核心提示词**（`gameplayPrompt`、`artAssetPrompt`、`uiHudPrompt`、`audioSoundscapePrompt`、`techPlatformPrompt`），并读取 `AGENTS.md`、`docs/ai-game-prompt-spec.md`（优先同步拉取 MCP `game_get_prompt_guide` 中的最新自沉淀规则）与 `docs/threejs-game-sdk-guide.md`。
+2. 对照 `docs/ai-game-prompt-spec.md` 的 12 项发稿自检清单快速核验目标提示词是否存在关键盲区（量化比例、视觉反模式红线、显示空间背景与 Alpha 保护、数值稳定阻尼、多机位验收矩阵），如有缺漏先在设计蓝图阶段补齐明确口径。
+3. 确定目标英文 `slug`、产出目录与交付模式（外置原位关联 / `builtin` 内置），核查目标目录不存在非空意外覆盖。
 
 ### 2. 前置双总监联合设计（并行派发，只读出方案）
 
@@ -54,7 +56,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
      - 色彩体系（主色/辅色/点缀色 HEX 比例、素描明暗层级、平台三主题切换氛围策略）；
      - 光影与材质配方（离线 `PMREMGenerator` 棚拍灯箱方案、主/辅/轮廓光方向色温、柔和阴影范围、PBR/Toon/SDF 质感与防塑料感规范）；
      - 核心主角、场景、道具的程序化多部件几何拼装方案与视觉锚点（拒绝简陋单盒敷衍，明确二次动态细节与特效节制规则）；
-     - 镜头焦段构图、轻量化 HUD 视觉层级及 `cover.svg`（480×280）封面视觉构图。
+     - 镜头焦段构图、轻量化 HUD 视觉层级及响应式 `cover.svg`（仅用 `viewBox="0 0 800 500"` + `preserveAspectRatio="xMidYMid meet"`，禁写死像素宽高，确保 `400×250` 缩略图核心焦点清晰无裁切）。
 
 3. **主 Agent 拍板融合（统筹 `04 音频与声景` 及跨板块对齐）**：收齐两份设计方案后，补齐 `04 音频与声景` 的 Web Audio 合成与动作帧同步落点，对性能预算与画面复杂度冲突点做最小折中，形成可执行施工清单；若存在需用户裁定的大方向分歧先请示，否则直接进入编码。
 
@@ -75,7 +77,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 ### 4. 双总监独立审核与自动修复闭环（`/code-review` + `/art-review`）
 
 1. **技术总监代码审核（遵循 `code-review` Skill）**：
-   - 派发 `Gemini Carbon (High)` 独立只读子 Agent（`TypeName: "research"`、`Role: "Carbon Code Reviewer"`、`Workspace: "inherit"`）对本次游戏全部源码执行五维审核（没 Bug、没遗漏、最简不冗余、分层分明、内聚解耦），重点加审：
+   - 派发 `Gemini Carbon (High)` 独立只读子 Agent（`TypeName: "research"`、`Role: "Carbon Code Reviewer"`、`Workspace: "inherit"`）对本次游戏全部源码执行六维审核（没 Bug、没遗漏、最简不冗余、分层分明、内聚解耦、规范当前态中文注释），重点加审：
      - 离线 `/__shared__/three/three.module.min.js` 加载与零 `three/addons/` 外链、零 `@tauri-apps/*` 耦合；
      - 物理步长钳位、对象池与显存释放、射线交互与轨道相机隔离、`GP_GAME_SDK v1` 全部钩子闭环与无控制台异常风险。
    - 主 Agent 逐条甄别并自动修复确认属实的 `P0–P3` 问题；若修复含 `P0/P1` 或跨模块重构，补做 1 轮 `Gemini Carbon (High)` 收口复审。
@@ -93,7 +95,8 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
    - 外置新建模式（来自文件/内联提示词）：调用 `game_add_from_path(<产出目录>)` 并 `game_save_design` 同步记录全部 5 块核心提示词；
    - `builtin` 内置模式：运行 `npm run check:arch`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`，并按需执行 `scripts/build-release.ps1` 更新离线打包产物（默认不自动 `git commit` 或推送，除非用户要求）。
 2. **清理临时文件**：删除临时 `--state-dir`、临时无头提示文件与临时截图，确保仓库与工作区整洁。
-3. **大白话交付汇报**：列明游戏产出目录与平台入库/原位关联状态、核心玩法与美术实现亮点、技术总监 Carbon 审核结论与修复项、美术总监 Claude Opus 5.5（或如实注明的实际模型）审核结论与修复项，以及实跑帧率/连拍验收证据。
+3. **复盘沉淀新规律（可选推荐）**：若本轮双总监审修中发现跨题材可复用的新视觉反模式或物理/工程规律，可通过 `game_upsert_prompt_rule`（或在平台「提示词规范」专页）沉淀为自沉淀规则，持续抬高后续作品首轮成图基线。
+4. **大白话交付汇报**：列明游戏产出目录与平台入库/原位关联状态、核心玩法与美术实现亮点、技术总监 Carbon 审核结论与修复项、美术总监 Claude Opus 5.5（或如实注明的实际模型）审核结论与修复项，以及实跑帧率/连拍验收证据。
 
 ## 失败与降级处理
 

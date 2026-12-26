@@ -1,10 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
+  MOCK_PROMPT_CHAPTER_IDS,
+  createMockPromptGuideBase,
+  renderMockPromptGuideMarkdown,
+} from './promptGuideMockData';
+import {
   DEFAULT_PREFERENCES,
   EMPTY_DESIGN_PROMPTS,
   type AddGameResult,
   type BatchAddGamesResult,
   type BootstrapPayload,
+  type CustomPromptRuleInput,
   type DetectedGameCandidate,
   type GameCollection,
   type GameDesignDoc,
@@ -16,6 +22,8 @@ import {
   type GameReadmeDto,
   type GameRegistryData,
   type GameSaveEnvelope,
+  type PromptGuideDoc,
+  type PromptGuideRule,
   type ScreenshotEntry,
 } from './types';
 
@@ -92,6 +100,10 @@ export interface GamePlatformTransport {
   linkDesignSource(gameId: string, target: string): Promise<AddGameResult>;
   listGameFiles(gameId: string): Promise<GameFilesListing>;
   mergeDesignIdea(ideaGameId: string, targetGameId: string): Promise<AddGameResult>;
+  getPromptGuide(): Promise<PromptGuideDoc>;
+  upsertCustomPromptRule(rule: CustomPromptRuleInput): Promise<PromptGuideDoc>;
+  deleteCustomPromptRule(ruleId: string): Promise<PromptGuideDoc>;
+  exportPromptGuideMarkdown(): Promise<string>;
   getGameStageUrl(game: GameEntry, nonce: number): string;
 }
 
@@ -313,6 +325,22 @@ class TauriGameTransport implements GamePlatformTransport {
     return invoke<AddGameResult>('game_merge_design_idea', { ideaGameId, targetGameId });
   }
 
+  getPromptGuide(): Promise<PromptGuideDoc> {
+    return invoke<PromptGuideDoc>('game_get_prompt_guide');
+  }
+
+  upsertCustomPromptRule(rule: CustomPromptRuleInput): Promise<PromptGuideDoc> {
+    return invoke<PromptGuideDoc>('game_upsert_prompt_rule', { rule });
+  }
+
+  deleteCustomPromptRule(ruleId: string): Promise<PromptGuideDoc> {
+    return invoke<PromptGuideDoc>('game_delete_prompt_rule', { ruleId });
+  }
+
+  exportPromptGuideMarkdown(): Promise<string> {
+    return invoke<string>('game_export_prompt_guide_markdown');
+  }
+
   getGameStageUrl(game: GameEntry, nonce: number): string {
     if (game.sourceKind === 'design_only') {
       return 'about:blank';
@@ -338,6 +366,7 @@ export class MockGameTransport implements GamePlatformTransport {
   private designs = new Map<string, GameDesignDoc>();
   private screenshots: ScreenshotEntry[] = [];
   private screenshotData = new Map<string, string>();
+  private customPromptRules: PromptGuideRule[] = [];
 
   async bootstrap(): Promise<BootstrapPayload> {
     return {
@@ -898,6 +927,101 @@ export class MockGameTransport implements GamePlatformTransport {
       registry: structuredClone(this.registry),
       deduplicated: true,
     };
+  }
+
+  async getPromptGuide(): Promise<PromptGuideDoc> {
+    return {
+      ...createMockPromptGuideBase(),
+      customRules: structuredClone(this.customPromptRules),
+    };
+  }
+
+  async upsertCustomPromptRule(rule: CustomPromptRuleInput): Promise<PromptGuideDoc> {
+    const title = rule.title.trim();
+    const summary = rule.summary.trim();
+    if (!title) throw new Error('规则标题不能为空');
+    if (!summary) throw new Error('规律要点不能为空');
+    if (rule.id && /^r\d+-\d+$/.test(rule.id.trim())) {
+      throw new Error(`内置规范规则（${rule.id.trim()}）为只读正本`);
+    }
+    const chapterId = MOCK_PROMPT_CHAPTER_IDS.has(rule.chapterId)
+      ? rule.chapterId
+      : 'ch8-verification';
+    const dedupTags: string[] = [];
+    const seenTags = new Set<string>();
+    for (const raw of rule.tags) {
+      const cleaned = raw.trim().slice(0, 32);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seenTags.has(key)) continue;
+      seenTags.add(key);
+      dedupTags.push(cleaned);
+      if (dedupTags.length >= 8) break;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const copySnippet =
+      rule.copySnippet.trim() ||
+      (rule.goodPrompt.trim() ? `- **${title}**：${rule.goodPrompt.trim()}` : `- **${title}**：${summary}`);
+    const existingIdx = rule.id
+      ? this.customPromptRules.findIndex((item) => item.id === rule.id)
+      : -1;
+    if (existingIdx >= 0) {
+      this.customPromptRules[existingIdx] = {
+        ...this.customPromptRules[existingIdx],
+        chapterId,
+        title,
+        priority: rule.priority,
+        targetSection: rule.targetSection,
+        summary,
+        badPrompt: rule.badPrompt.trim(),
+        goodPrompt: rule.goodPrompt.trim(),
+        whyItWorks: rule.whyItWorks.trim(),
+        caseEvidence: rule.caseEvidence.trim(),
+        copySnippet,
+        tags: dedupTags,
+        builtin: false,
+        updatedAt: now,
+      };
+    } else {
+      this.customPromptRules.push({
+        id: `prule_${this.customPromptRules.length + 1}_${Date.now()}`,
+        chapterId,
+        code: `C${String(this.customPromptRules.length + 1).padStart(2, '0')}`,
+        title,
+        priority: rule.priority,
+        targetSection: rule.targetSection,
+        summary,
+        badPrompt: rule.badPrompt.trim(),
+        goodPrompt: rule.goodPrompt.trim(),
+        whyItWorks: rule.whyItWorks.trim(),
+        caseEvidence: rule.caseEvidence.trim(),
+        copySnippet,
+        tags: dedupTags,
+        builtin: false,
+        updatedAt: now,
+      });
+    }
+    this.customPromptRules = this.customPromptRules.map((item, idx) => ({
+      ...item,
+      code: `C${String(idx + 1).padStart(2, '0')}`,
+    }));
+    return this.getPromptGuide();
+  }
+
+  async deleteCustomPromptRule(ruleId: string): Promise<PromptGuideDoc> {
+    const prev = this.customPromptRules.length;
+    this.customPromptRules = this.customPromptRules
+      .filter((item) => item.id !== ruleId)
+      .map((item, idx) => ({ ...item, code: `C${String(idx + 1).padStart(2, '0')}` }));
+    if (this.customPromptRules.length === prev) {
+      throw new Error(`未找到可删除的自定义规则：${ruleId}`);
+    }
+    return this.getPromptGuide();
+  }
+
+  async exportPromptGuideMarkdown(): Promise<string> {
+    const doc = await this.getPromptGuide();
+    return renderMockPromptGuideMarkdown(doc);
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {

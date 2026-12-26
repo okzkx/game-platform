@@ -4,6 +4,7 @@ pub mod asset_server;
 pub mod builtin_sync;
 pub mod embedded;
 pub mod loopback_server;
+pub mod prompt_guide_builtin;
 pub mod template;
 
 pub use asset_server::{
@@ -14,4 +15,5 @@ pub use builtin_sync::{
     sync_builtin_games_into_registry,
 };
 pub use loopback_server::LoopbackAssetServer;
+pub use prompt_guide_builtin::{build_prompt_guide_doc, render_prompt_guide_markdown};
 pub use template::scaffold_threejs_game_template;

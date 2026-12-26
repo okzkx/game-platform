@@ -1,6 +1,6 @@
 export type ThemeId = 'light' | 'dark' | 'warm_beige';
 
-export type MainView = 'workbench' | 'design' | 'manage' | 'hall' | 'monitor';
+export type MainView = 'workbench' | 'design' | 'manage' | 'hall' | 'monitor' | 'prompt_guide';
 
 export type ProjectTab = 'idea' | 'prompts' | 'dev' | 'play' | 'records';
 
@@ -128,6 +128,94 @@ export interface GameFilesListing {
   totalBytes: number;
   truncated: boolean;
   files: GameFileEntry[];
+}
+
+/** 单条提示词规范的约束级别（硬红线 / 反模式避坑 / 核心提质）。 */
+export type PromptRulePriority = 'must' | 'pitfall' | 'quality';
+
+/** 提示词规范适用的设计板块落点。 */
+export type PromptTargetSection =
+  | 'all'
+  | 'idea'
+  | 'gameplay'
+  | 'art'
+  | 'ui_hud'
+  | 'audio'
+  | 'tech';
+
+/** 规范大章节元信息。 */
+export interface PromptGuideChapter {
+  id: string;
+  indexLabel: string;
+  title: string;
+  subtitle: string;
+  principle: string;
+}
+
+/** 单条内置或自沉淀的提示词编写规律（含正反对比、案例印证与即拷片段）。 */
+export interface PromptGuideRule {
+  id: string;
+  chapterId: string;
+  code: string;
+  title: string;
+  priority: PromptRulePriority;
+  targetSection: PromptTargetSection;
+  summary: string;
+  badPrompt: string;
+  goodPrompt: string;
+  whyItWorks: string;
+  caseEvidence: string;
+  copySnippet: string;
+  tags: string[];
+  builtin: boolean;
+  updatedAt: number;
+}
+
+/** 可一键复制到提示词工坊的高价值标准模板块。 */
+export interface PromptGuideTemplate {
+  id: string;
+  title: string;
+  badge: string;
+  targetSection: PromptTargetSection;
+  description: string;
+  content: string;
+}
+
+/** 提示词发稿前自检清单项。 */
+export interface PromptChecklistItem {
+  id: string;
+  indexLabel: string;
+  title: string;
+  detail: string;
+  targetSection: PromptTargetSection;
+}
+
+/** 新增或编辑用户自沉淀规则的提交载荷。 */
+export interface CustomPromptRuleInput {
+  id?: string | null;
+  chapterId: string;
+  title: string;
+  priority: PromptRulePriority;
+  targetSection: PromptTargetSection;
+  summary: string;
+  badPrompt: string;
+  goodPrompt: string;
+  whyItWorks: string;
+  caseEvidence: string;
+  copySnippet: string;
+  tags: string[];
+}
+
+/** 完整的提示词开发规范文档（内置正本 + 自沉淀规则 + 模板 + 自检清单）。 */
+export interface PromptGuideDoc {
+  version: string;
+  updatedAt: string;
+  sourceSummary: string;
+  chapters: PromptGuideChapter[];
+  builtinRules: PromptGuideRule[];
+  customRules: PromptGuideRule[];
+  templates: PromptGuideTemplate[];
+  checklist: PromptChecklistItem[];
 }
 
 export interface ScreenshotEntry {
@@ -353,4 +441,36 @@ export function formatFileSize(bytes: number): string {
   const kb = bytes / 1024;
   if (kb < 1024) return `${kb.toFixed(1)} KB`;
   return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+/** 返回提示词规范约束级别的中文展示标签。 */
+export function promptRulePriorityLabel(priority: PromptRulePriority): string {
+  switch (priority) {
+    case 'must':
+      return '硬红线';
+    case 'pitfall':
+      return '反模式避坑';
+    case 'quality':
+      return '核心提质';
+  }
+}
+
+/** 返回提示词规范适用板块的中文展示标签。 */
+export function promptTargetSectionLabel(section: PromptTargetSection): string {
+  switch (section) {
+    case 'all':
+      return '全局通用';
+    case 'idea':
+      return '00 创意先行';
+    case 'gameplay':
+      return '01 玩法提示词';
+    case 'art':
+      return '02 美术资产';
+    case 'ui_hud':
+      return '03 UI / HUD';
+    case 'audio':
+      return '04 音频声景';
+    case 'tech':
+      return '05 技术工程';
+  }
 }

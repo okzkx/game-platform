@@ -55,6 +55,12 @@ export const PLATFORM_SHORTCUTS: readonly ShortcutDefinition[] = [
     description: '切换到「运行与战绩」监控与截图画廊视图',
   },
   {
+    id: 'view-prompt-guide',
+    combo: 'Ctrl + 5',
+    group: '视图与布局',
+    description: '切换到「提示词规范」（AI 游戏提示词规律、反模式与模板库）',
+  },
+  {
     id: 'design-save',
     combo: 'Ctrl + S',
     group: '视图与布局',

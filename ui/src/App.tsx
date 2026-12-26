@@ -12,6 +12,7 @@ import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
 import { ManageLibraryView } from './components/ManageLibraryView';
 import { MonitorStatsView } from './components/MonitorStatsView';
 import { PaletteModal } from './components/PaletteModal';
+import { PromptGuideView } from './components/PromptGuideView';
 import { ProjectWorkbenchView } from './components/ProjectWorkbenchView';
 import { ProjectRecordsTab } from './components/project/ProjectRecordsTab';
 import { ScreenshotGallery } from './components/ScreenshotGallery';
@@ -81,6 +82,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
   const [navHistory, setNavHistory] = useState<{ view: MainView; gameId: string | null }[]>([]);
   const [navIndex, setNavIndex] = useState(-1);
   const navSkipPushRef = useRef(false);
+  const bootAppliedRef = useRef(false);
 
   const stageRef = useRef<GameStageHostHandle>(null);
 
@@ -110,6 +112,9 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       setRegistry(payload.registry);
       setDataDir(payload.dataDir);
       setVersion(payload.version);
+      const isInitialBoot = !bootAppliedRef.current;
+      bootAppliedRef.current = true;
+
       let nextPrefs: GamePreferences = {
         ...DEFAULT_PREFERENCES,
         ...payload.preferences,
@@ -118,8 +123,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
         nextPrefs = { ...nextPrefs, activeView: 'workbench', activeProjectTab: 'prompts' };
       }
       if (
+        isInitialBoot &&
         payload.initialView &&
-        ['workbench', 'design', 'manage', 'hall', 'monitor'].includes(payload.initialView)
+        ['workbench', 'design', 'manage', 'hall', 'monitor', 'prompt_guide'].includes(
+          payload.initialView,
+        )
       ) {
         if (payload.initialView === 'design') {
           nextPrefs = { ...nextPrefs, activeView: 'workbench', activeProjectTab: 'prompts' };
@@ -130,18 +138,29 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       if (
         !nextPrefs.selectedGameId &&
         payload.registry.games.length > 0 &&
-        nextPrefs.activeView === 'workbench'
+        nextPrefs.activeView !== 'manage'
       ) {
         nextPrefs = { ...nextPrefs, selectedGameId: payload.registry.games[0].id };
       }
-      setPrefs(nextPrefs);
+      setPrefs((prev) =>
+        isInitialBoot
+          ? nextPrefs
+          : {
+              ...prev,
+              selectedGameId:
+                prev.selectedGameId &&
+                payload.registry.games.some((g) => g.id === prev.selectedGameId)
+                  ? prev.selectedGameId
+                  : (payload.registry.games[0]?.id ?? null),
+            },
+      );
       setPrefsLoaded(true);
 
-      if (payload.openSettingsOnBoot) {
+      if (isInitialBoot && payload.openSettingsOnBoot) {
         setSettingsSection('all');
         setSettingsOpen(true);
       }
-      if (payload.autoPlayGameId) {
+      if (isInitialBoot && payload.autoPlayGameId) {
         const target = payload.registry.games.find(
           (g) =>
             g.id === payload.autoPlayGameId ||
@@ -169,7 +188,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
           }
         }
       }
-      if (payload.recoveredFromBackup) {
+      if (isInitialBoot && payload.recoveredFromBackup) {
         notify('检测到清册损坏，已自动从 .bak 备份自愈恢复', 'info');
       }
     } catch (e) {
@@ -436,6 +455,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       if (e.key === '4') {
         e.preventDefault();
         handleSelectView('monitor');
+        return;
+      }
+      if (e.key === '5') {
+        e.preventDefault();
+        handleSelectView('prompt_guide');
         return;
       }
 
@@ -712,6 +736,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                 setImportInitialTab('template');
                 setImportOpen(true);
               }}
+              onOpenPromptGuide={() => handleSelectView('prompt_guide')}
               onRegistryUpdated={(nextReg, nextSelectedId) => {
                 setRegistry(nextReg);
                 if (nextSelectedId && nextSelectedId !== selectedGame.id) {
@@ -889,6 +914,20 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
               }
             />
           )}
+
+          {!stageVisible && prefs.activeView === 'prompt_guide' && (() => {
+            const guideTargetGame = selectedGame ?? registry.games[0] ?? null;
+            return (
+              <PromptGuideView
+                transport={transport}
+                activeGame={guideTargetGame}
+                onBackToPrompts={
+                  guideTargetGame ? () => handleOpenDesign(guideTargetGame) : undefined
+                }
+                onNotify={notify}
+              />
+            );
+          })()}
 
           {!stageVisible && prefs.activeView === 'manage' && (
             <ManageLibraryView

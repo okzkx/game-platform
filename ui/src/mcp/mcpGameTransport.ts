@@ -3,6 +3,7 @@ import type {
   AddGameResult,
   BatchAddGamesResult,
   BootstrapPayload,
+  CustomPromptRuleInput,
   DetectedGameCandidate,
   GameCollection,
   GameDesignDoc,
@@ -14,13 +15,14 @@ import type {
   GameReadmeDto,
   GameRegistryData,
   GameSaveEnvelope,
+  PromptGuideDoc,
   ScreenshotEntry,
 } from '../types';
 import type { Sep1865Client } from './sep1865Client';
 
 /**
  * SEP-1865 MCP App 业务传输实现（零 `@tauri-apps/*` 依赖）：
- * - 全部 32 项业务调用经 `Sep1865Client.callTool` 转发至纯 Rust `game-platform-mcp.exe`；
+ * - 全部业务调用经 `Sep1865Client.callTool` 转发至纯 Rust `game-platform-mcp.exe`；
  * - 从 `game_bootstrap` 获取伴生的本机回环资源服地址 `assetBaseUrl`，让内置与本地 Three.js 3D 小游戏无缝跑在子 iframe 中。
  */
 export class McpGameTransport implements GamePlatformTransport {
@@ -260,6 +262,22 @@ export class McpGameTransport implements GamePlatformTransport {
       ideaGameId,
       targetGameId,
     });
+  }
+
+  getPromptGuide(): Promise<PromptGuideDoc> {
+    return this.client.callTool<PromptGuideDoc>('game_get_prompt_guide');
+  }
+
+  upsertCustomPromptRule(rule: CustomPromptRuleInput): Promise<PromptGuideDoc> {
+    return this.client.callTool<PromptGuideDoc>('game_upsert_prompt_rule', { rule });
+  }
+
+  deleteCustomPromptRule(ruleId: string): Promise<PromptGuideDoc> {
+    return this.client.callTool<PromptGuideDoc>('game_delete_prompt_rule', { ruleId });
+  }
+
+  exportPromptGuideMarkdown(): Promise<string> {
+    return this.client.callTool<string>('game_export_prompt_guide_markdown');
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {

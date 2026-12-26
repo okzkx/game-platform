@@ -4,8 +4,8 @@ kind: step
 id: 15
 title: AI提示词游戏开发规范页与经验沉淀闭环
 milestone: M15
-status: planned
-status_label: 已立案待开工
+status: completed
+status_label: 全段收官
 summary: 系统提炼多轮 3D 小游戏实战总结出的 8 章 32 条高质量提示词编写规律与反模式红线，在游戏创意中心新增独立「提示词规范」专页（双宿可用、支持自定义规则原子沉淀与一键复制模板），并同步接入 /game-dev 成为后续 AI 游戏开发的统一规范
 updated_at: "2026-12-26"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 15：AI 提示词游戏开发规范页与经验沉淀闭环
 
-> 状态：**⬜ 已立案待开工（2026-12-26 已立案）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-26）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 经过步骤 7《果冻海屿》初版、V1 博物标本版到 V2 原创视觉跃升三代演进与多轮双总监（Carbon + Claude Opus 5.5）严苛审修，我们已经摸清“怎样写提示词，才能稳定产出画面惊艳、高帧率、零穿帮的纯 Web 3D 小游戏”的成体系硬规律。本步骤在 `game-platform · 游戏创意中心` 新增独立的「提示词规范」专页，并同步沉淀纯 Rust/MCP 双宿知识接口与开发规范文档，让后续步骤 8～14 及所有新创意都能直接复用并持续追加经验。
 
@@ -42,15 +42,19 @@ docs:
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+本步骤全部 3 个分段（`15.1`～`15.3`）均已验收收官并汇入 `step/15`（合并提交 `3fca8de`、`2f20bcc`、`148cf38`），双总监独立审核（`Gemini Carbon (High)` 两轮通过、`Claude Opus 5.5 (High)` 四轮零 P0/P1/P2 通过）、全仓 5 项权威门禁、双宿 Release 构建及 `game-platform.exe` 真机三主题高倍缩放与重启持久化终验全绿：
+
+- **`15.1`（已收官）**：纯 Rust 8 章 32 条提示词规范正本、私有目录 `prompt-guide-custom.json`（含 `.bak` 自愈）原子持久化、Tauri/MCP 双宿 4 项接口、`docs/ai-game-prompt-spec.md` 与 `.agents/skills/game-dev/SKILL.md` 规范联动全部落地，`check:arch`、`clippy` 零告警与 31 项 Rust 单测全绿。
+- **`15.2`（已收官）**：前端双宿传输、顶栏第 4 主视图「提示词规范」、`Ctrl+5`/`Ctrl+K` 与 `02 提示词工坊` 双向直达、`PromptGuideView`（分章阅读 / 好坏对照 / 12 项发稿自检与 3 套即拷模板 / 自沉淀规则增删改）与 `.gp-root` 三主题样式落地，`tsc`、18 项 Vitest、双 Vite 打包与 `check:arch` 全绿。
+- **`15.3`（已收官）**：技术总监 `Gemini Carbon (High)` 两轮六维审修与美术总监 `Claude Opus 5.5 (High)` 四轮看图审修双双通过（0 P0 / 0 P1 / 0 P2），全仓 5 项门禁（19 项 Vitest、31 项 Rust 测试、`clippy` 零告警、`typecheck`、`check:arch`）、双宿增量 Release 构建与 `game-platform.exe` 三主题三档缩放、冷重启 33 条持久化及 `WM_CLOSE` 0.5 秒退出终验全部绿灯（`ffd2278`）。
 
 ## 施工顺序
 
 | 段 | 文件夹 | 计划做什么 | 实际结果 | 状态 |
 |---|---|---|---|---|
-| 15.1 | [15.1-纯Rust提示词规范底座与双宿接口](15.1-纯Rust提示词规范底座与双宿接口/README.md) | 落地纯 Rust 8 章 32 条规范正本模型、自定义规则 `.bak` 原子存储、Markdown 导出、`MainView::PromptGuide`、Tauri/MCP 双宿接口及 `docs/ai-game-prompt-spec.md` + `game-dev` Skill 规范联动 | 尚未开工 | ⬜ 待开工 |
-| 15.2 | [15.2-提示词规范专页与工坊双向联动](15.2-提示词规范专页与工坊双向联动/README.md) | 接通双宿前端传输，新增顶栏「提示词规范」视图与 `02 提示词工坊` 双向跳转，落地分章阅读、好坏提示词对照、即拷模板、发稿自检清单、自定义规则管理、三主题暖纸样式与 Vitest 单测 | 尚未开工 | ⬜ 待开工 |
-| 15.3 | [15.3-双总监审修全仓门禁与双宿真机终验](15.3-双总监审修全仓门禁与双宿真机终验/README.md) | 执行 Carbon 六维代码审修与 Claude Opus 5.5 真机多视角 UI 看图审修，跑通全仓 5 项门禁、双宿增量 Release 构建与独立桌面 `game-platform.exe` 端到端实跑及 `WM_CLOSE` 终验 | 尚未开工 | ⬜ 待开工 |
+| 15.1 | [15.1-纯Rust提示词规范底座与双宿接口](15.1-纯Rust提示词规范底座与双宿接口/README.md) | 落地纯 Rust 8 章 32 条规范正本模型、自定义规则 `.bak` 原子存储、Markdown 导出、`MainView::PromptGuide`、Tauri/MCP 双宿接口及 `docs/ai-game-prompt-spec.md` + `game-dev` Skill 规范联动 | 已落地纯 Rust 8 章 32 条底座、`.bak` 原子存储、Tauri/MCP 双宿接口与 Skill 同步，31 项 Rust 单测与 `clippy`/`check:arch` 全绿（`86becb6`、`8459f10`） | ✅ 收官 |
+| 15.2 | [15.2-提示词规范专页与工坊双向联动](15.2-提示词规范专页与工坊双向联动/README.md) | 接通双宿前端传输，新增顶栏「提示词规范」视图与 `02 提示词工坊` 双向跳转，落地分章阅读、好坏提示词对照、即拷模板、发稿自检清单、自定义规则管理、三主题暖纸样式与 Vitest 单测 | 已落地双宿传输、顶栏专页、三子视图与自沉淀弹窗及工坊双向直达，18 项 Vitest、双 Vite 构建与 `check:arch` 全绿（`6b72262`、`16f226f`） | ✅ 收官 |
+| 15.3 | [15.3-双总监审修全仓门禁与双宿真机终验](15.3-双总监审修全仓门禁与双宿真机终验/README.md) | 执行 Carbon 六维代码审修与 Claude Opus 5.5 真机多视角 UI 看图审修，跑通全仓 5 项门禁、双宿增量 Release 构建与独立桌面 `game-platform.exe` 端到端实跑及 `WM_CLOSE` 终验 | Carbon 两轮与 Claude Opus 5.5 四轮双终审通过（零 P0/P1/P2），全仓 5 项门禁、双宿 Release 构建与独立桌面冷重启持久化/`WM_CLOSE` 终验全绿（`ffd2278`） | ✅ 收官 |
 
 ## 详细材料
 

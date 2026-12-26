@@ -25,6 +25,8 @@ pub enum MainView {
     Manage,
     Hall,
     Monitor,
+    /// AI 游戏提示词开发规范与实战经验沉淀专页。
+    PromptGuide,
 }
 
 /// 单项目工作台内部五页全生命周期流程页签。
