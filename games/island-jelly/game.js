@@ -1,7 +1,8 @@
-// L4 应用编排根：初始化棚拍舞台、风味控制、果冻载体与主渲染循环
+// L4 应用编排根：组装棚拍舞台、风味控制、软体果冻物理与 64×64 浅水波动底座
 
 import { createFlavorController } from './src/flavors.js';
 import { createJellySystem } from './src/jellyPhysics.js';
+import { createLagoonWater } from './src/lagoonWater.js';
 import { createStage } from './src/stage.js';
 
 const container = document.getElementById('canvas-wrap');
@@ -10,6 +11,7 @@ const sdk = window.GamePlatform;
 const flavors = createFlavorController();
 const stage = createStage(container);
 const jelly = createJellySystem(stage.scene);
+const lagoon = createLagoonWater(stage.scene, jelly);
 
 let paused = false;
 let rafId = 0;
@@ -23,6 +25,10 @@ if (sdk?.getTheme) {
 }
 stage.applyFlavorVisuals(flavors.current);
 jelly.applyFlavor(flavors.current);
+lagoon.setTideLevel(flavors.params.tideLevel);
+
+// 开屏轻颤迎宾，凸显 Q 弹果冻质感
+jelly.triggerShake(0.45);
 
 function frame(now) {
   if (paused) return;
@@ -34,7 +40,8 @@ function frame(now) {
   flavors.update(dt);
   stage.applyFlavorVisuals(flavors.current);
   jelly.applyFlavor(flavors.current);
-  jelly.update(dt);
+  jelly.update(dt, flavors.params.firmness, flavors.params.damping);
+  lagoon.update(dt, jelly.state, flavors.current);
   stage.orbitCamera.update(dt);
 
   stage.renderer.render(stage.scene, stage.camera);
@@ -76,6 +83,8 @@ sdk?.onThemeChange?.((theme) => {
 });
 
 sdk?.onRestart?.(() => {
+  jelly.reset();
+  lagoon.reset();
   stage.orbitCamera.resetView();
 });
 
