@@ -106,7 +106,13 @@ function createLighthouseBeamMaterial(jellySpring) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+    blendEquationAlpha: THREE.AddEquation,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
   });
 }
 
@@ -1447,7 +1453,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
 
     // 灯塔长光束在黄昏后（nightFactor > 0.02）渐亮并按 0.12 圈/s 优雅旋转
     beamPivot.rotation.y = elapsedSec * 0.12 * Math.PI * 2;
-    beamMat.uniforms.uOpacity.value = n > 0.02 ? 0.52 * n : 0;
+    beamMat.uniforms.uOpacity.value = n > 0.02 ? 0.36 * n : 0;
 
     // 将灯塔与栈桥点光源位置精确同步到灯室和吊灯（含巨蟹抬升岛冠时的实时高度！）
     if (stage?.lights?.lighthouseLight) {

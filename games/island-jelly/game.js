@@ -1,6 +1,7 @@
 // L4 应用编排根：组装正交微距舞台、3-Pass 后期、五层噪声地层、无罩透明水体、分区交互、编辑风 HUD、声景与 GP_GAME_SDK v1
 
 import { createAudioEngine } from './src/audio.js';
+import { createEcosystem } from './src/ecosystem.js';
 import { createHud } from './src/hud.js';
 import { createInteraction } from './src/interaction.js';
 import { createIslandProps } from './src/islandProps.js';
@@ -22,9 +23,11 @@ const stage = createStageAndPost(canvasWrap);
 const terrain = createTerrainAndStrata(jellySpring);
 const water = createWaterSystem(jellySpring);
 const islandProps = createIslandProps({ jellySpring, terrain, stage });
+const ecosystem = createEcosystem({ jellySpring, islandProps });
 
 stage.scene.add(terrain.group);
 stage.scene.add(islandProps.baseGroup);
+stage.scene.add(ecosystem.group);
 stage.scene.add(water.group);
 
 let localMuted = false;
@@ -138,9 +141,10 @@ const hud = createHud({
   },
   onRandomize: () => {
     const seed = Math.floor(Math.random() * 999999) + 1;
-    islandProps.randomizeBoat(seed);
+    ecosystem.randomize(seed);
     jellySpring.addVerticalBounce(-0.45);
     water.disturb(-1.35, 1.45, 0.085, 6, true);
+    audio.playChime?.(true);
   },
   onToggleAudio: () => {
     audio.unlock();
@@ -169,13 +173,21 @@ const interaction = createInteraction({
   jellySpring,
   waterSystem: water,
   lightingState,
-  onPickSpecies: () => null,
+  onPickSpecies: (ray) => {
+    const hit = ecosystem.pickSpecies(ray);
+    if (hit) {
+      hud.showSpeciesCard(hit);
+      stage.focusOnWorldPoint(hit.worldPos);
+      audio.playChime?.(true);
+    }
+    return hit;
+  },
   onClearSpecies: () => {
     hud.hideSpeciesCard();
     stage.clearFocus();
   },
-  onDoubleTapSquish: () => {
-    islandProps.triggerBoatSquish();
+  onDoubleTapSquish: (x, z) => {
+    ecosystem.triggerGlobalSquish(x, z);
   },
   onWaterDragSfx: (intensity) => {
     audio.updateWaterStir?.(intensity);
@@ -306,6 +318,7 @@ initSnap.speciesVisible = lightingState.settings.species;
 terrain.update(0.016, initSnap, 0);
 water.step(0.016, initSnap, 0);
 islandProps.update(0.016, initSnap, water, 0);
+ecosystem.update(0.016, initSnap, water, 0);
 stage.warmupPipeline([]);
 
 function tick(now) {
@@ -329,6 +342,7 @@ function tick(now) {
     terrain.update(simDt, snap, elapsedSec);
     water.step(simDt, snap, elapsedSec);
     islandProps.update(simDt, snap, water, elapsedSec);
+    ecosystem.update(simDt, snap, water, elapsedSec);
     audio.update?.(simDt);
   }
   hud.syncDynamicReadouts(snap);
