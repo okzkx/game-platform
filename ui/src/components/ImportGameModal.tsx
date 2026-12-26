@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import {
+  TECH_PLATFORM_PRESETS,
+  type TechTemplateId,
+} from '../designPresets';
 import type { HostBridge } from '../host/types';
 import type { GamePlatformTransport } from '../transport';
 import {
@@ -52,11 +56,16 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
   const [tplName, setTplName] = useState('');
   const [tplSlug, setTplSlug] = useState('');
 
-  // 新建纯提示词灵感设计（无需游戏本体）
+  // 新建纯提示词灵感设计（无需游戏本体，支持全部 5 块核心提示词与一键套用平台工程模板）
   const [ideaName, setIdeaName] = useState('');
   const [ideaSubtitle, setIdeaSubtitle] = useState('');
   const [ideaGameplay, setIdeaGameplay] = useState('');
   const [ideaArt, setIdeaArt] = useState('');
+  const [ideaUiHud, setIdeaUiHud] = useState('');
+  const [ideaAudio, setIdeaAudio] = useState('');
+  const [ideaTech, setIdeaTech] = useState('');
+  const [ideaTechPreset, setIdeaTechPreset] = useState<'none' | TechTemplateId>('threejs_offline');
+  const [ideaShowMore, setIdeaShowMore] = useState(false);
 
   const runDetectPath = async (raw: string) => {
     const trimmed = raw.trim();
@@ -196,19 +205,32 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
   };
 
   const handleCreateDesignIdea = async () => {
-    if (!ideaName.trim()) return;
+    const trimmedName = ideaName.trim();
+    if (!trimmedName) return;
     setBusy(true);
     setError(null);
     try {
+      let techPrompt = ideaTech;
+      if (!techPrompt.trim() && ideaTechPreset !== 'none') {
+        const preset = TECH_PLATFORM_PRESETS.find((p) => p.id === ideaTechPreset);
+        if (preset) {
+          techPrompt = preset.build(trimmedName);
+        }
+      }
       const res = await transport.createDesignIdea(
-        ideaName.trim(),
+        trimmedName,
         ideaSubtitle.trim() || null,
         category || null,
-        ideaGameplay || null,
-        ideaArt || null,
+        {
+          gameplayPrompt: ideaGameplay,
+          artAssetPrompt: ideaArt,
+          uiHudPrompt: ideaUiHud,
+          audioSoundscapePrompt: ideaAudio,
+          techPlatformPrompt: techPrompt,
+        },
       );
       onImported(res.registry, res.game.id, 'design');
-      onNotify(`已创建游戏灵感「${res.game.name}」，可随时补充提示词或后期关联游戏本体`, 'ok');
+      onNotify(`已创建游戏灵感「${res.game.name}」，可随时在 5 块核心工坊完善提示词`, 'ok');
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -609,31 +631,95 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
               </div>
 
               <div className="gp-field">
-                <label htmlFor="gp-idea-gameplay">1. 玩法提示词（可选，创建后可在专页详写）</label>
+                <label htmlFor="gp-idea-gameplay">01. 玩法提示词（可选，创建后可在专页详写）</label>
                 <textarea
                   id="gp-idea-gameplay"
                   className="gp-textarea"
                   rows={3}
                   value={ideaGameplay}
                   onChange={(e) => setIdeaGameplay(e.target.value)}
-                  placeholder="先随手记几句核心玩法循环或操控点子……"
+                  placeholder="先随手记几句核心玩法循环、操控或物理点子……"
                 />
               </div>
 
               <div className="gp-field">
-                <label htmlFor="gp-idea-art">2. 美术资产提示词（可选）</label>
+                <label htmlFor="gp-idea-art">02. 美术资产提示词（可选）</label>
                 <textarea
                   id="gp-idea-art"
                   className="gp-textarea"
                   rows={3}
                   value={ideaArt}
                   onChange={(e) => setIdeaArt(e.target.value)}
-                  placeholder="先随手记几句色调、材质、3D 场景风格……"
+                  placeholder="先随手记几句视觉风格、色板材质、3D 场景与光影氛围……"
                 />
               </div>
 
+              <div className="gp-field">
+                <label htmlFor="gp-idea-tech-preset">05. 技术与平台工程一键预填</label>
+                <select
+                  id="gp-idea-tech-preset"
+                  className="gp-select"
+                  value={ideaTechPreset}
+                  onChange={(e) => setIdeaTechPreset(e.target.value as 'none' | TechTemplateId)}
+                >
+                  <option value="threejs_offline">套用 Three.js 离线标准模板（推荐 · 自动填好离线与 SDK 红线）</option>
+                  <option value="webgl2_sdf">套用原生 WebGL2 纯着色器模板（零 Three.js 光线步进）</option>
+                  <option value="none">暂不预填（进入设计页再手写）</option>
+                </select>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="gp-btn gp-btn-sm gp-btn-subtle"
+                  onClick={() => setIdeaShowMore((v) => !v)}
+                >
+                  {ideaShowMore
+                    ? '收起 03 UI/HUD · 04 音频声景 · 05 技术工程明细'
+                    : '展开补充 03 UI/HUD · 04 音频声景 · 05 技术工程（可选）'}
+                </button>
+              </div>
+
+              {ideaShowMore && (
+                <>
+                  <div className="gp-field">
+                    <label htmlFor="gp-idea-ui">03. 界面与交互（UI / HUD）</label>
+                    <textarea
+                      id="gp-idea-ui"
+                      className="gp-textarea"
+                      rows={2}
+                      value={ideaUiHud}
+                      onChange={(e) => setIdeaUiHud(e.target.value)}
+                      placeholder="开屏标题流、局内 HUD 布局、触控适配与三主题对比度……"
+                    />
+                  </div>
+                  <div className="gp-field">
+                    <label htmlFor="gp-idea-audio">04. 音频与声景</label>
+                    <textarea
+                      id="gp-idea-audio"
+                      className="gp-textarea"
+                      rows={2}
+                      value={ideaAudio}
+                      onChange={(e) => setIdeaAudio(e.target.value)}
+                      placeholder="环境底噪 / BGM 风格、Web Audio SFX 与动作帧同步配方……"
+                    />
+                  </div>
+                  <div className="gp-field">
+                    <label htmlFor="gp-idea-tech">05. 技术与平台工程（自定义覆盖上方预填模板）</label>
+                    <textarea
+                      id="gp-idea-tech"
+                      className="gp-textarea"
+                      rows={2}
+                      value={ideaTech}
+                      onChange={(e) => setIdeaTech(e.target.value)}
+                      placeholder="留空时自动套用上方选中的平台工程模板……"
+                    />
+                  </div>
+                </>
+              )}
+
               <span className="gp-settings-hint">
-                无需先有游戏文件夹即可入库记录提示词；日后做好游戏后，可在「游戏设计」页点击「关联游戏本体」直接升级为可玩游戏，提示词零丢失。
+                无需先有游戏文件夹即可按 5 块核心结构沉淀提示词；日后做好游戏后，可在「游戏设计」页点击「关联游戏本体」直接升级为可玩游戏，提示词零丢失。
               </span>
             </>
           )}

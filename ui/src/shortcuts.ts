@@ -40,7 +40,7 @@ export const PLATFORM_SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'view-design',
     combo: 'Ctrl + 2',
     group: '视图与布局',
-    description: '切换到「游戏设计」提示词专页（玩法提示词 / 美术资产提示词）',
+    description: '切换到「游戏设计」提示词专页（5 块核心提示词：玩法 / 美术 / UI / 音频 / 技术工程）',
   },
   {
     id: 'view-hall',

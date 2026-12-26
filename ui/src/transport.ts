@@ -1,12 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
   DEFAULT_PREFERENCES,
+  EMPTY_DESIGN_PROMPTS,
   type AddGameResult,
   type BatchAddGamesResult,
   type BootstrapPayload,
   type DetectedGameCandidate,
   type GameCollection,
   type GameDesignDoc,
+  type GameDesignPrompts,
   type GameEntry,
   type GamePreferences,
   type GameReadmeAssetDto,
@@ -79,17 +81,12 @@ export interface GamePlatformTransport {
     slug?: string | null,
   ): Promise<AddGameResult>;
   getGameDesign(gameId: string): Promise<GameDesignDoc>;
-  saveGameDesign(
-    gameId: string,
-    gameplayPrompt: string,
-    artAssetPrompt: string,
-  ): Promise<GameDesignDoc>;
+  saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc>;
   createDesignIdea(
     name: string,
     subtitle?: string | null,
     category?: string | null,
-    gameplayPrompt?: string | null,
-    artAssetPrompt?: string | null,
+    prompts?: Partial<GameDesignPrompts> | null,
   ): Promise<AddGameResult>;
   linkDesignSource(gameId: string, target: string): Promise<AddGameResult>;
   getGameStageUrl(game: GameEntry, nonce: number): string;
@@ -268,15 +265,14 @@ class TauriGameTransport implements GamePlatformTransport {
     return invoke<GameDesignDoc>('game_get_design', { gameId });
   }
 
-  saveGameDesign(
-    gameId: string,
-    gameplayPrompt: string,
-    artAssetPrompt: string,
-  ): Promise<GameDesignDoc> {
+  saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc> {
     return invoke<GameDesignDoc>('game_save_design', {
       gameId,
-      gameplayPrompt,
-      artAssetPrompt,
+      gameplayPrompt: prompts.gameplayPrompt,
+      artAssetPrompt: prompts.artAssetPrompt,
+      uiHudPrompt: prompts.uiHudPrompt,
+      audioSoundscapePrompt: prompts.audioSoundscapePrompt,
+      techPlatformPrompt: prompts.techPlatformPrompt,
     });
   }
 
@@ -284,15 +280,17 @@ class TauriGameTransport implements GamePlatformTransport {
     name: string,
     subtitle?: string | null,
     category?: string | null,
-    gameplayPrompt?: string | null,
-    artAssetPrompt?: string | null,
+    prompts?: Partial<GameDesignPrompts> | null,
   ): Promise<AddGameResult> {
     return invoke<AddGameResult>('game_create_design_idea', {
       name,
       subtitle: subtitle ?? null,
       category: category ?? null,
-      gameplayPrompt: gameplayPrompt ?? null,
-      artAssetPrompt: artAssetPrompt ?? null,
+      gameplayPrompt: prompts?.gameplayPrompt ?? null,
+      artAssetPrompt: prompts?.artAssetPrompt ?? null,
+      uiHudPrompt: prompts?.uiHudPrompt ?? null,
+      audioSoundscapePrompt: prompts?.audioSoundscapePrompt ?? null,
+      techPlatformPrompt: prompts?.techPlatformPrompt ?? null,
     });
   }
 
@@ -661,22 +659,20 @@ export class MockGameTransport implements GamePlatformTransport {
     if (existing) return structuredClone(existing);
     return {
       gameId,
-      gameplayPrompt: '',
-      artAssetPrompt: '',
+      ...EMPTY_DESIGN_PROMPTS,
       updatedAt: 0,
       source: 'empty',
     };
   }
 
-  async saveGameDesign(
-    gameId: string,
-    gameplayPrompt: string,
-    artAssetPrompt: string,
-  ): Promise<GameDesignDoc> {
+  async saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc> {
     const doc: GameDesignDoc = {
       gameId,
-      gameplayPrompt,
-      artAssetPrompt,
+      gameplayPrompt: prompts.gameplayPrompt,
+      artAssetPrompt: prompts.artAssetPrompt,
+      uiHudPrompt: prompts.uiHudPrompt,
+      audioSoundscapePrompt: prompts.audioSoundscapePrompt,
+      techPlatformPrompt: prompts.techPlatformPrompt,
       updatedAt: Math.floor(Date.now() / 1000),
       source: 'saved',
     };
@@ -688,8 +684,7 @@ export class MockGameTransport implements GamePlatformTransport {
     name: string,
     subtitle?: string | null,
     category?: string | null,
-    gameplayPrompt?: string | null,
-    artAssetPrompt?: string | null,
+    prompts?: Partial<GameDesignPrompts> | null,
   ): Promise<AddGameResult> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('游戏设计名称不能为空');
@@ -724,8 +719,15 @@ export class MockGameTransport implements GamePlatformTransport {
       bestScore: null,
     };
     this.registry.games.push(entry);
-    if (gameplayPrompt?.trim() || artAssetPrompt?.trim()) {
-      await this.saveGameDesign(id, gameplayPrompt ?? '', artAssetPrompt ?? '');
+    const normalized: GameDesignPrompts = {
+      gameplayPrompt: prompts?.gameplayPrompt ?? '',
+      artAssetPrompt: prompts?.artAssetPrompt ?? '',
+      uiHudPrompt: prompts?.uiHudPrompt ?? '',
+      audioSoundscapePrompt: prompts?.audioSoundscapePrompt ?? '',
+      techPlatformPrompt: prompts?.techPlatformPrompt ?? '',
+    };
+    if (Object.values(normalized).some((v) => v.trim().length > 0)) {
+      await this.saveGameDesign(id, normalized);
     }
     return { game: structuredClone(entry), registry: structuredClone(this.registry), deduplicated: false };
   }

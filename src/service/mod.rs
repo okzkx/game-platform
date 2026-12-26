@@ -12,8 +12,9 @@ use crate::detector::{detect_web_game_path, detect_web_game_url, scan_parent_dir
 use crate::logging;
 use crate::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameDesignDoc, GameDesignSource, GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto,
-    GameRegistryData, GameSaveEnvelope, GameSourceKind, ScreenshotEntry,
+    GameDesignDoc, GameDesignPrompts, GameDesignSource, GameEntry, GamePreferences,
+    GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSaveEnvelope, GameSourceKind,
+    ScreenshotEntry,
 };
 use crate::runtime::{
     read_builtin_design_seed, read_builtin_readme, read_builtin_readme_asset,
@@ -348,19 +349,16 @@ impl GamePlatformService {
         };
         Ok(seed.unwrap_or_else(|| GameDesignDoc {
             game_id: game.id,
-            gameplay_prompt: String::new(),
-            art_asset_prompt: String::new(),
-            updated_at: 0,
             source: GameDesignSource::Empty,
+            ..Default::default()
         }))
     }
 
-    /// 原子保存单款游戏的玩法提示词与美术资产提示词至私有目录（绝不写入用户游戏源码目录）。
+    /// 原子保存单款游戏的 5 块核心设计提示词至私有目录（绝不写入用户游戏源码目录）。
     pub fn save_game_design(
         &self,
         game_id: &str,
-        gameplay_prompt: String,
-        art_asset_prompt: String,
+        prompts: GameDesignPrompts,
     ) -> Result<GameDesignDoc> {
         let game = self.get_game(game_id)?;
         let _guard = self
@@ -368,9 +366,7 @@ impl GamePlatformService {
             .design_lock
             .lock()
             .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
-        self.inner
-            .store
-            .save_game_design(&game.id, gameplay_prompt, art_asset_prompt)
+        self.inner.store.save_game_design(&game.id, prompts)
     }
 
     /// 无需游戏本体直接新建一条「纯提示词灵感构想」条目，方便先记灵感后续再制作。
@@ -379,8 +375,7 @@ impl GamePlatformService {
         name: String,
         subtitle: Option<String>,
         category: Option<String>,
-        gameplay_prompt: Option<String>,
-        art_asset_prompt: Option<String>,
+        prompts: GameDesignPrompts,
     ) -> Result<AddGameResult> {
         let trimmed_name = name.trim().to_string();
         if trimmed_name.is_empty() {
@@ -391,8 +386,6 @@ impl GamePlatformService {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "3D 创意".to_string());
-        let gameplay = gameplay_prompt.unwrap_or_default();
-        let art = art_asset_prompt.unwrap_or_default();
 
         let now = Utc::now().timestamp();
         let nanos = Utc::now().timestamp_nanos_opt().unwrap_or(0);
@@ -445,15 +438,13 @@ impl GamePlatformService {
             (entry, guard.clone())
         };
 
-        if !gameplay.trim().is_empty() || !art.trim().is_empty() {
+        if !prompts.is_all_empty() {
             let _guard = self
                 .inner
                 .design_lock
                 .lock()
                 .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
-            self.inner
-                .store
-                .save_game_design(&entry.id, gameplay, art)?;
+            self.inner.store.save_game_design(&entry.id, prompts)?;
         }
 
         Ok(AddGameResult {
@@ -896,7 +887,7 @@ mod tests {
         };
         let svc = GamePlatformService::new(&opts).unwrap();
 
-        // 1. 内置 4 款游戏自带 BuiltinSeed 设计提示词
+        // 1. 内置 4 款游戏自带 BuiltinSeed 5 块核心设计提示词
         for slug in [
             "neon-orbit-runner",
             "sky-stacker-3d",
@@ -907,14 +898,22 @@ mod tests {
             assert_eq!(doc.source, GameDesignSource::BuiltinSeed);
             assert!(!doc.gameplay_prompt.trim().is_empty());
             assert!(!doc.art_asset_prompt.trim().is_empty());
+            assert!(!doc.ui_hud_prompt.trim().is_empty());
+            assert!(!doc.audio_soundscape_prompt.trim().is_empty());
+            assert!(!doc.tech_platform_prompt.trim().is_empty());
         }
 
         // 2. 用户编辑保存后落盘至私有目录并覆盖内置种子，重启后保持 Saved
         let saved_builtin = svc
             .save_game_design(
                 "neon-orbit-runner",
-                "自定义跑酷玩法".to_string(),
-                "自定义赛博美术".to_string(),
+                GameDesignPrompts {
+                    gameplay_prompt: "自定义跑酷玩法".to_string(),
+                    art_asset_prompt: "自定义赛博美术".to_string(),
+                    ui_hud_prompt: "自定义霓虹 HUD".to_string(),
+                    audio_soundscape_prompt: "自定义电子声景".to_string(),
+                    tech_platform_prompt: "自定义离线工程规范".to_string(),
+                },
             )
             .unwrap();
         assert_eq!(saved_builtin.source, GameDesignSource::Saved);
@@ -922,19 +921,26 @@ mod tests {
         let reloaded_doc = reloaded_svc.get_game_design("neon-orbit-runner").unwrap();
         assert_eq!(reloaded_doc.source, GameDesignSource::Saved);
         assert_eq!(reloaded_doc.gameplay_prompt, "自定义跑酷玩法");
+        assert_eq!(reloaded_doc.ui_hud_prompt, "自定义霓虹 HUD");
+        assert_eq!(reloaded_doc.audio_soundscape_prompt, "自定义电子声景");
+        assert_eq!(reloaded_doc.tech_platform_prompt, "自定义离线工程规范");
 
-        // 3. 本地目录游戏只读加载 design.json，用户保存绝不修改原本地游戏目录
+        // 3. 本地目录游戏只读加载旧版 2 块 design.json，用户保存绝不修改原本地游戏目录
         let added_local = svc
             .add_game_from_path(&local_game.to_string_lossy(), None, None)
             .unwrap();
         let local_seed = svc.get_game_design(&added_local.game.id).unwrap();
         assert_eq!(local_seed.source, GameDesignSource::LocalSeed);
         assert_eq!(local_seed.gameplay_prompt, "局部初始玩法");
+        assert!(local_seed.ui_hud_prompt.is_empty());
 
         svc.save_game_design(
             &added_local.game.id,
-            "覆盖后的玩法".to_string(),
-            "覆盖后的美术".to_string(),
+            GameDesignPrompts {
+                gameplay_prompt: "覆盖后的玩法".to_string(),
+                art_asset_prompt: "覆盖后的美术".to_string(),
+                ..Default::default()
+            },
         )
         .unwrap();
         assert_eq!(
@@ -944,16 +950,24 @@ mod tests {
 
         // 4. 未知 game_id 被拒绝
         assert!(svc.get_game_design("nonexistent").is_err());
-        assert!(svc.save_game_design("nonexistent", "a".into(), "b".into()).is_err());
+        assert!(
+            svc.save_game_design("nonexistent", GameDesignPrompts::default())
+                .is_err()
+        );
 
-        // 5. 纯提示词灵感构想（无游戏本体）→ 记录提示词 → 资源协议安全 404 → 后期原位关联游戏本体保留提示词
+        // 5. 纯提示词灵感构想（无游戏本体）→ 记录 5 块提示词 → 资源协议安全 404 → 后期原位关联游戏本体保留全部提示词
         let idea = svc
             .create_design_idea(
                 "暗影星门".to_string(),
                 Some("潜行解谜 3D 构想".to_string()),
                 Some("3D 创意".to_string()),
-                Some("潜行避开探照灯并触发星门机关".to_string()),
-                Some("高对比剪影 + 暖金色星门光束".to_string()),
+                GameDesignPrompts {
+                    gameplay_prompt: "潜行避开探照灯并触发星门机关".to_string(),
+                    art_asset_prompt: "高对比剪影 + 暖金色星门光束".to_string(),
+                    ui_hud_prompt: "极简潜行警戒弧 + 左上角星门进度".to_string(),
+                    audio_soundscape_prompt: "低频脉冲心跳 + 探照灯电流嗡鸣".to_string(),
+                    tech_platform_prompt: "Three.js 离线核心 + GP_GAME_SDK v1".to_string(),
+                },
             )
             .unwrap();
         assert_eq!(idea.game.source_kind, GameSourceKind::DesignOnly);
@@ -968,6 +982,9 @@ mod tests {
         let idea_design = svc.get_game_design(&idea.game.id).unwrap();
         assert_eq!(idea_design.source, GameDesignSource::Saved);
         assert!(idea_design.gameplay_prompt.contains("探照灯"));
+        assert!(idea_design.ui_hud_prompt.contains("警戒弧"));
+        assert!(idea_design.audio_soundscape_prompt.contains("心跳"));
+        assert!(idea_design.tech_platform_prompt.contains("GP_GAME_SDK"));
 
         // 尝试关联已被占用的本地游戏应报错
         assert!(
@@ -975,7 +992,7 @@ mod tests {
                 .is_err()
         );
 
-        // 制作好新目录后原位关联，原 game_id 与全部提示词完好保留，再按同一目录导入自动去重
+        // 制作好新目录后原位关联，原 game_id 与全部 5 块提示词完好保留，再按同一目录导入自动去重
         let built_game = game_dir.path().join("shadow-gate");
         fs::create_dir_all(&built_game).unwrap();
         fs::write(built_game.join("index.html"), "<html><title>Shadow Gate</title></html>")
@@ -990,6 +1007,9 @@ mod tests {
         let preserved_design = svc.get_game_design(&linked.game.id).unwrap();
         assert!(preserved_design.gameplay_prompt.contains("探照灯"));
         assert!(preserved_design.art_asset_prompt.contains("剪影"));
+        assert!(preserved_design.ui_hud_prompt.contains("警戒弧"));
+        assert!(preserved_design.audio_soundscape_prompt.contains("心跳"));
+        assert!(preserved_design.tech_platform_prompt.contains("GP_GAME_SDK"));
 
         let dedup_after_link = svc
             .add_game_from_path(&built_game.to_string_lossy(), None, None)

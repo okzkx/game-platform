@@ -89,11 +89,16 @@ pub fn scaffold_threejs_game_template(
 
     let design_json = serde_json::json!({
         "gameplayPrompt": format!(
-            "## 核心玩法目标\n- 为《{trimmed_name}》设计一局 1–3 分钟的高爽感 3D 小游戏循环。\n\n## 操控与反馈\n- 明确主操作键位（鼠标/键盘）与即时命中反馈。\n- 设计递增难度曲线、连击倍率与失败重开节奏。\n\n## 计分与存档\n- 局末通过 `window.GamePlatform.submitScore` 上报高分，关键进度写入 `saveState`。"
+            "## 核心玩法目标\n- 为《{trimmed_name}》设计一局 1–3 分钟的高爽感 3D 小游戏循环。\n\n## 操控与反馈\n- 明确主操作键位（鼠标/键盘）与即时命中反馈。\n- 设计递增难度曲线、连击倍率与失败重开节奏。"
         ),
         "artAssetPrompt": format!(
             "## 整体美术风格\n- 为《{trimmed_name}》设定统一的 3D 视觉主题、主辅色板与明暗对比。\n\n## 3D 资产与材质清单\n- 主角/可交互物体：简洁程序化几何体 + PBR 粗糙度/金属度层次。\n- 场景与灯光：环境光 + 主方向光 + 点缀自发光，兼顾 60 FPS 流畅度与辨识度。"
-        )
+        ),
+        "uiHudPrompt": format!(
+            "## 页面流与局内 HUD\n- 开屏第一帧直接渲染活跃 3D 场景，悬浮轻量标题与操作指引。\n- 左上角展示《{trimmed_name}》实时得分与状态，局末弹轻量结算与一键重开按钮；适配暖纸/深色/羊皮纸三主题对比度。"
+        ),
+        "audioSoundscapePrompt": "## 音频与声景设计\n- 纯 Web Audio API 程序化合成交互点击音、连击递增音阶与结算和弦。\n- 首次交互解锁 `AudioContext`，主链路挂 `DynamicsCompressorNode` 防爆音，联动平台顶部静音与主音量。",
+        "techPlatformPrompt": "## 技术与平台工程（game-platform · Three.js 离线标准）\n- 100% 离线纯 Web，严禁外网 CDN、`@tauri-apps/*` 与 `__TAURI_INTERNALS__`。\n- 通过 `importmap` 映射 `\"three\": \"/__shared__/three/three.module.min.js\"`（仅核心包，无 `three/addons/`）。\n- 固定最大步长 `dt <= 0.033`，`WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })`。\n- 接入 `window.GamePlatform`（`?.` 判空）：`onPause/onResume/onRestart/onAudioChange/onThemeChange`、`saveState/loadState`、`submitScore` 与 `reportTelemetry`，`F11` 留给平台全屏。"
     });
     atomic_write_utf8(
         &target_dir.join("design.json"),

@@ -314,7 +314,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 {game.description ||
                   (isPlayableGame(game)
                     ? '纯 Web（Three.js）小游戏，点击上方「立即开玩」在右侧隔离 3D 舞台中畅玩。'
-                    : '纯提示词游戏设计构想，点击上方「进入游戏设计」记录玩法提示词与美术资产提示词，制作完成后可原位关联游戏本体。')}
+                    : '纯提示词游戏设计构想，点击上方「进入游戏设计」记录 5 块核心开发提示词（玩法 / 美术 / UI / 音频 / 技术工程），制作完成后可原位关联游戏本体。')}
               </p>
               {isPlayableGame(game) && (
                 <p className="gp-settings-hint gp-mono">

@@ -15,7 +15,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 ## 输入、目标定位与默认策略
 
 - **提示词来源（四选一）**：
-  1. **游戏名称或 ID**（如 `/game-dev 果冻海屿`、`/game-dev design_57002e46a3d782fe`）：优先通过 `target\release\game-platform-mcp.exe` 调用 `game_list_registry` + `game_get_design` 读取该条目的「01 玩法提示词」与「02 美术资产提示词」（若未构建 MCP 二进制，直接只读解析 `%LOCALAPPDATA%\game-platform\registry.json` 与 `designs\<id>.json`，或内置 `games\<slug>\design.json`）。
+  1. **游戏名称或 ID**（如 `/game-dev 果冻海屿`、`/game-dev design_57002e46a3d782fe`）：优先通过 `target\release\game-platform-mcp.exe` 调用 `game_list_registry` + `game_get_design` 读取该条目的 **5 块核心提示词**（`01 玩法提示词`、`02 美术资产提示词`、`03 界面与交互（UI / HUD）`、`04 音频与声景`、`05 技术与平台工程`；若未构建 MCP 二进制，直接只读解析 `%LOCALAPPDATA%\game-platform\registry.json` 与 `designs\<id>.json`，或内置 `games\<slug>\design.json`）。
   2. **本地文件路径**：直接读取指定的 `design.json` 或 Markdown 提示词文档。
   3. **对话内联提示词**：直接使用用户给出的玩法与美术描述。
   4. **未指定目标**：列出 `%LOCALAPPDATA%\game-platform\registry.json` 中现有的全部 `design_only`（设计构想）条目供用户选择后开工。
@@ -31,16 +31,16 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 
 ### 1. 装载提示词与平台上下文
 
-1. 按上方输入规则读取目标游戏的完整「玩法提示词」与「美术资产提示词」，并读取 `AGENTS.md` 与 `docs/threejs-game-sdk-guide.md`。
+1. 按上方输入规则读取目标游戏的完整 **5 块核心提示词**（`gameplayPrompt`、`artAssetPrompt`、`uiHudPrompt`、`audioSoundscapePrompt`、`techPlatformPrompt`），并读取 `AGENTS.md` 与 `docs/threejs-game-sdk-guide.md`。
 2. 确定目标英文 `slug`、产出目录与交付模式（外置原位关联 / `builtin` 内置），核查目标目录不存在非空意外覆盖。
 
 ### 2. 前置双总监联合设计（并行派发，只读出方案）
 
-在写任何游戏业务代码之前，**并行派发**两位只读总监子 Agent，产出书面设计方案（两子 Agent 全程只读、防递归）：
+在写任何游戏业务代码之前，**并行派发**两位只读总监子 Agent，按 5 块核心提示词精准分工产出书面设计方案（两子 Agent 全程只读、防递归）：
 
 1. **技术总监 — Carbon SubAgent（代码与架构设计）**
    - 调用 `invoke_subagent`：`TypeName: "research"`、`Role: "Technical Director (Carbon)"`、`Model: "Gemini Carbon (High)"`、`Workspace: "inherit"`（不可用或报错时立即停止并向用户说明，不静默换用非 Carbon 模型）。
-   - 传入：完整玩法提示词、美术提示词、`AGENTS.md`、`docs/threejs-game-sdk-guide.md`、`shared/gp-sdk.js` 契约与目标目录。
+   - 主消费提示词块：**`01 玩法提示词` + `05 技术与平台工程`**（同步附带 `02/03/04` 摘要、`AGENTS.md`、`docs/threejs-game-sdk-guide.md`、`shared/gp-sdk.js` 契约与目标目录）。
    - 要求输出《技术设计蓝图》：
      - 清晰的纯 ES Module 文件拆分与高内聚职责边界（如 `index.html`、`style.css`、`game.js` 及按复杂度拆分的物理/场景/音效/HUD 模块）；
      - 物理/数学核心公式与防翻车契约（固定步长 `dt <= 0.033`、对象池与显存释放、射线交互与自写轨道相机冲突隔离、WebAudio 首次交互解锁与限幅防爆音）；
@@ -49,14 +49,14 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 
 2. **美术总监 — Claude Opus 5.5（美术与视觉设计）**
    - 严格沿用 `art-review` 的三段模型路由：优先原生 `Claude Opus 5.5 (High)` 只读子 Agent；若枚举未暴露则通过本机已登录的 `agy --model claude-opus-5-5-high --mode plan --disable-slash-commands --print-timeout 300s -p <提示词>` 只读无头直连（提示词明确要求仅输出中文设计指导、不写文件、不建计划文档）；两通道均不可用时回退 `Model: "inherit"`（`Role: "Art Director"`）并在最终汇报如实注明实际模型与降级原因。
-   - 传入：完整美术资产提示词、玩法核心意象、平台三主题色板（暖纸 `light` / 深色 `dark` / 羊皮纸 `warm_beige`）以及纯程序化零外部贴图/模型约束。
+   - 主消费提示词块：**`02 美术资产提示词` + `03 界面与交互（UI / HUD）`**（同步附带 `01` 玩法核心意象、平台三主题色板以及纯程序化零外部贴图/模型约束）。
    - 要求输出《美术设计指导书》：
      - 色彩体系（主色/辅色/点缀色 HEX 比例、素描明暗层级、平台三主题切换氛围策略）；
      - 光影与材质配方（离线 `PMREMGenerator` 棚拍灯箱方案、主/辅/轮廓光方向色温、柔和阴影范围、PBR/Toon/SDF 质感与防塑料感规范）；
      - 核心主角、场景、道具的程序化多部件几何拼装方案与视觉锚点（拒绝简陋单盒敷衍，明确二次动态细节与特效节制规则）；
      - 镜头焦段构图、轻量化 HUD 视觉层级及 `cover.svg`（480×280）封面视觉构图。
 
-3. **主 Agent 拍板融合**：收齐两份设计方案后，对性能预算与画面复杂度冲突点做最小折中，形成可执行施工清单；若存在需用户裁定的大方向分歧先请示，否则直接进入编码。
+3. **主 Agent 拍板融合（统筹 `04 音频与声景` 及跨板块对齐）**：收齐两份设计方案后，补齐 `04 音频与声景` 的 Web Audio 合成与动作帧同步落点，对性能预算与画面复杂度冲突点做最小折中，形成可执行施工清单；若存在需用户裁定的大方向分歧先请示，否则直接进入编码。
 
 ### 3. 主 Agent 编码实现与实跑截屏采图
 
@@ -89,8 +89,8 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 ### 5. 接入平台、清理现场与交付汇报
 
 1. **接入 `game-platform`**：
-   - 外置原位关联模式（源于 `design_only`）：通过 `target\release\game-platform-mcp.exe` 调用 `game_link_design_source(gameId, <产出目录>)`，再调用 `game_get_design(gameId)` 回读确认原有玩法与美术提示词完整保留；
-   - 外置新建模式（来自文件/内联提示词）：调用 `game_add_from_path(<产出目录>)` 并 `game_save_design` 同步记录两块提示词；
+   - 外置原位关联模式（源于 `design_only`）：通过 `target\release\game-platform-mcp.exe` 调用 `game_link_design_source(gameId, <产出目录>)`，再调用 `game_get_design(gameId)` 回读确认原有全部 5 块核心提示词完整保留；
+   - 外置新建模式（来自文件/内联提示词）：调用 `game_add_from_path(<产出目录>)` 并 `game_save_design` 同步记录全部 5 块核心提示词；
    - `builtin` 内置模式：运行 `npm run check:arch`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`，并按需执行 `scripts/build-release.ps1` 更新离线打包产物（默认不自动 `git commit` 或推送，除非用户要求）。
 2. **清理临时文件**：删除临时 `--state-dir`、临时无头提示文件与临时截图，确保仓库与工作区整洁。
 3. **大白话交付汇报**：列明游戏产出目录与平台入库/原位关联状态、核心玩法与美术实现亮点、技术总监 Carbon 审核结论与修复项、美术总监 Claude Opus 5.5（或如实注明的实际模型）审核结论与修复项，以及实跑帧率/连拍验收证据。
