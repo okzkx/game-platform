@@ -1,6 +1,8 @@
-# game-platform · 游戏创意中心
+# 游戏创意中心
 
-`game-platform`（副标题：**游戏创意中心**）是一款基于 **Tauri v2 + 纯 Rust 业务核心 + React/TypeScript** 的桌面端**纯 Web（Three.js）小游戏聚合平台**。界面与工程分层全面参考 `app-platform` 与 `projects-mgr` 的暖纸浮卡无边框工作台范式，支持离线开箱即玩的 4 款精选 Three.js 3D 小游戏、任意本地 Three.js 目录 / 单文件 HTML / 在线开发服 URL 智能聚合、独立存档排行榜、多实例保活秒切与一键新建 Three.js 模板。
+> **game-platform** · 基于 **Tauri v2 + 纯 Rust 业务核心 + React/TypeScript** 的桌面端纯 Web（Three.js）3D 小游戏聚合平台。
+
+`game-platform` 全面采用暖纸浮卡无边框工作台范式，支持离线开箱即玩的 4 款精选 Three.js 3D 小游戏、任意本地 Three.js 目录 / 单文件 HTML / 在线开发服 URL 智能聚合、独立存档排行榜、多实例保活秒切、一键新建 Three.js 模板与 SEP-1865 右侧直显。
 
 ---
 
