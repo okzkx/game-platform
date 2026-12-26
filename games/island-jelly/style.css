@@ -12,10 +12,10 @@
   --panel-border: rgba(35, 32, 27, 0.11);
   --panel-shadow: 0 8px 30px rgba(60, 50, 35, 0.08);
   --track-bg: #d9d2c3;
-  --track-fill: #2a2620;
-  --pill-active-bg: #2a2620;
+  --track-fill: #3b3129;
+  --pill-active-bg: #3b3129;
   --pill-active-fg: #fcfaf3;
-  --pill-off-border: rgba(42, 38, 32, 0.13);
+  --pill-off-border: rgba(59, 49, 41, 0.14);
   --pill-off-fg: #9c9486;
 
   --wake-bg: #fbeee6;
@@ -627,8 +627,18 @@ body {
     right: 12px;
     bottom: 12px;
     width: auto;
-    max-height: 54vh;
+    max-height: 50vh;
     overflow-y: auto;
+    scrollbar-width: none;
+    background: rgba(250, 246, 232, 0.92);
+    backdrop-filter: blur(18px) saturate(0.65);
+    -webkit-backdrop-filter: blur(18px) saturate(0.65);
+  }
+  .control-panel::-webkit-scrollbar {
+    display: none;
+  }
+  html[data-tone="night"] .control-panel {
+    background: rgba(16, 24, 40, 0.88);
   }
   .panel-handle {
     display: block;

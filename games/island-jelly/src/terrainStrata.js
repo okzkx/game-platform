@@ -145,7 +145,7 @@ function buildBaseTerrainGeometry() {
   return geo;
 }
 
-/** 构造无缝贴合岛座台地的可抬升青苔草丘山冠（供 7.8 放棕榈灯塔、7.9 随巨蟹驮山起身） */
+/** 构造无缝贴合岛座台地的可抬升青苔草丘山冠（承托棕榈、草簇与灯塔，并随巨蟹苏醒抬升） */
 function buildIslandCrownGeometry() {
   const segR = 28;
   const segA = 48;
@@ -301,7 +301,7 @@ export function createTerrainAndStrata(jellySpring) {
   const group = new THREE.Group();
   group.name = 'TerrainAndStrataGroup';
 
-  // 可随巨蟹抬升的岛冠分组（沉睡态 y=0，7.8 将棕榈/草簇/灯塔挂入此组）
+  // 可随巨蟹抬升的岛冠分组（沉睡态 y=0，承载草丘、棕榈、草簇、灯塔与夜间萤火虫）
   const crownGroup = new THREE.Group();
   crownGroup.name = 'IslandCrownGroup';
   group.add(crownGroup);
@@ -385,18 +385,17 @@ export function createTerrainAndStrata(jellySpring) {
           baseCol = mix(baseCol, vec3(0.24, 0.16, 0.095), uTurbidity * clamp(waterDepth * 1.4, 0.0, 0.82));
         }
 
-        // 双层相移 Voronoi 海底明锐焦散（细丝织网质感、浅滩温润、中深水明锐、上限 +0.34 保青碧色阶）
+        // 双层相移 Voronoi 海底焦散（按水深指数衰减 exp(-depth*1.45) 拉开浅滩与深海层次，峰值克制）
         if (waterDepth > 0.02) {
           vec2 refractUv = wp.xz - wp.y * (uSunDir.xz / max(uSunDir.y, 0.35)) * 0.32;
-          float caust = pow(clamp(gpCausticPattern(refractUv, uTime), 0.0, 1.0), 1.38);
-          float depthCurve = mix(0.24, 1.0, smoothstep(0.05, 0.34, waterDepth))
-                           * (1.0 - 0.52 * smoothstep(0.92, 1.42, waterDepth));
+          float caust = pow(clamp(gpCausticPattern(refractUv, uTime), 0.0, 1.0), 1.48);
+          float depthCurve = smoothstep(0.03, 0.24, waterDepth) * exp(-waterDepth * 1.45);
           float sunVis = smoothstep(0.08, 0.42, uSunDir.y);
           float clarityPow = pow(clamp(uClarity, 0.0, 1.0), 1.45);
-          float caustAmp = caust * depthCurve * clarityPow * (1.0 - uTurbidity * 0.94)
-                         * mix(sunVis * 0.34, 0.09, uNightFactor);
-          vec3 caustColor = mix(vec3(0.95, 0.98, 0.92), vec3(0.62, 0.80, 1.0), uNightFactor);
-          baseCol += caustColor * min(caustAmp, 0.34);
+          float caustAmp = caust * depthCurve * clarityPow * (1.0 - uTurbidity * 0.92)
+                         * mix(sunVis * 0.30, 0.018, uNightFactor);
+          vec3 caustColor = mix(vec3(0.95, 0.98, 0.92), vec3(0.32, 0.56, 0.78), uNightFactor);
+          baseCol += caustColor * min(caustAmp, 0.26);
         }
 
         diffuseColor.rgb = max(baseCol + grain, vec3(0.02));
@@ -420,7 +419,7 @@ export function createTerrainAndStrata(jellySpring) {
   baseTerrainMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
   group.add(baseTerrainMesh);
 
-  // 2. 青苔山冠网格（挂在 crownGroup 上，7.9 随巨蟹抬升）
+  // 2. 青苔山冠网格（挂在 crownGroup 上，与岛上植物建筑共同随巨蟹抬升）
   const crownMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.94,
@@ -472,18 +471,18 @@ export function createTerrainAndStrata(jellySpring) {
         float depthFrac = clamp((topY - p.y) / topY, 0.0, 1.0);
 
         float nLow = gpFbm3(vec3(p.x * 0.55, p.y * 0.65, p.z * 0.55));
-        float nMid = gpFbm3(vec3(p.x * 1.9 + 5.2, p.y * 3.2, p.z * 1.9 - 3.7));
-        float nFine = (gpNoise3(p * 18.0) - 0.5) * 0.055;
+        float nMid = gpFbm3(vec3(p.x * 2.1 + 5.2, p.y * 3.0, p.z * 2.1 - 3.7));
+        float nFine = gpFbm3(p * 7.5) * 0.018 + (gpNoise3(p * 32.0) - 0.5) * 0.016;
 
-        // 5 层莫兰迪博物地质色阶（严格对齐美术总监 HEX 规格并转线性空间）
+        // 5 层低饱和博物地质色阶（线性空间）
         vec3 colSandDry = vec3(0.605, 0.518, 0.365);  // #ddd0b4
         vec3 colSandWet = vec3(0.398, 0.320, 0.208);  // #b5a484
         vec3 colHumusTop = vec3(0.262, 0.084, 0.030); // #8c5230
         vec3 colHumusBot = vec3(0.156, 0.045, 0.017); // #6e3c22
         vec3 colPeat = vec3(0.046, 0.017, 0.009);     // #3d2318
         vec3 colSandstone = vec3(0.338, 0.178, 0.080);// #9d7550
-        vec3 colBasaltTop = vec3(0.042, 0.042, 0.042);// #3a3a3a
-        vec3 colBasaltBot = vec3(0.020, 0.021, 0.024);// #27282b
+        vec3 colBasaltTop = vec3(0.056, 0.050, 0.046);// #433e3a 暖炭岩层
+        vec3 colBasaltBot = vec3(0.036, 0.032, 0.029);// #36322e 减轻底部沉重死黑
 
         // 顶部砂层区分湿沙/干沙
         float isWetEdge = smoothstep(uTideY + 0.08, uTideY - 0.04, topY);
@@ -493,15 +492,15 @@ export function createTerrainAndStrata(jellySpring) {
         float pebble = smoothstep(0.76, 0.84, gpNoise3(p * 26.0)) * 0.07;
         vec3 layerHumus = mix(colHumusTop, colHumusBot, smoothstep(0.06, 0.30, depthFrac)) + vec3(pebble);
 
-        // 细砂岩带水平沉积细纹
-        float sandStripes = sin(p.y * 46.0 + nLow * 3.4) * 0.024;
-        vec3 layerSandstone = colSandstone + vec3(sandStripes);
+        // 细砂岩带细腻矿物颗粒岩屑肌理
+        float rockGrit = gpFbm3(p * 6.5) * 0.024 + (gpNoise3(p * 28.0) - 0.5) * 0.018;
+        vec3 layerSandstone = colSandstone + vec3(rockGrit);
 
-        // 深炭灰玄武岩基座带弯曲水平岩层细纹 (#4a4a4c)
-        float rockWave = sin(p.y * 34.0 + nLow * 5.2 + nMid * 1.4);
-        float rockLine = smoothstep(0.82, 0.96, rockWave);
+        // 暖炭灰玄武岩基座带细腻连续微岩纹（无低频块状噪点）
+        float rockWave = sin(p.y * 24.0 + nLow * 4.2 + nMid * 1.1);
+        float rockLine = smoothstep(0.84, 0.97, rockWave);
         vec3 layerBasalt = mix(colBasaltTop, colBasaltBot, smoothstep(0.60, 0.98, depthFrac));
-        layerBasalt = mix(layerBasalt, vec3(0.072, 0.072, 0.076), rockLine * 0.55);
+        layerBasalt = mix(layerBasalt, vec3(0.072, 0.066, 0.062), rockLine * 0.36);
 
         // 5 层噪声起伏交界（柔和 smoothstep 过渡，绝无机械白线）
         float b1 = 0.075 + nMid * 0.018;

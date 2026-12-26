@@ -71,12 +71,14 @@ let pendingSubmitTimer = 0;
 let saveDebounceTimer = 0;
 let hintFadeTimer = 0;
 
+/** 同步平台静音、游戏内静音、面板暂停态与音量至声景引擎和音效图标 */
 function syncEffectiveAudio() {
   const muted = localMuted || platformMuted;
-  audio.setAudioState({ platformMuted, localMuted, platformVolume });
+  audio.setAudioState({ platformMuted, localMuted, platformVolume, userPaused });
   hud.setAudioMutedUI(muted);
 }
 
+/** 将当前滑块、物种开关、静音状态与发现进度落盘至本地缓存与平台存档 */
 function flushSaveState() {
   if (saveDebounceTimer) {
     window.clearTimeout(saveDebounceTimer);
@@ -85,6 +87,7 @@ function flushSaveState() {
   const s = lightingState.settings;
   const payload = {
     v: 2,
+    themeId: lightingState.snapshot.themeId,
     tideHeight: s.tideHeight,
     autoTide: s.autoTide,
     waveStrength: s.waveStrength,
@@ -102,11 +105,13 @@ function flushSaveState() {
   sdk?.saveState?.(payload)?.catch?.(() => {});
 }
 
+/** 防抖调度状态持久化，避免滑块高频拖动触发过多写盘 */
 function scheduleSaveState() {
   if (saveDebounceTimer) window.clearTimeout(saveDebounceTimer);
   saveDebounceTimer = window.setTimeout(flushSaveState, 420);
 }
 
+/** 按 4 秒节流上报博物潮汐探索成就分，停留在后台或卸载时立即强刷 */
 function submitScoreNow(force = false) {
   const cur = interaction.getScoreState().total;
   if (cur <= 0 || cur <= lastSubmittedScore) return;
@@ -157,6 +162,7 @@ const hud = createHud({
   onTogglePause: () => {
     userPaused = !userPaused;
     hud.setPausedUI(userPaused);
+    syncEffectiveAudio();
   },
   onReset: () => {
     resetAll();
@@ -164,14 +170,16 @@ const hud = createHud({
   onRandomize: () => {
     const seed = Math.floor(Math.random() * 999999) + 1;
     ecosystem.randomize(seed);
+    islandProps.randomizeVariants?.(seed);
     jellySpring.addVerticalBounce(-0.45);
     water.disturb(-1.35, 1.45, 0.085, 6, true);
     audio.playChime?.(true);
   },
   onToggleAudio: () => {
     audio.unlock();
-    localMuted = !localMuted;
-    if (!localMuted && platformMuted) platformMuted = false;
+    const nextMuted = !(localMuted || platformMuted);
+    localMuted = nextMuted;
+    if (!nextMuted) platformMuted = false;
     syncEffectiveAudio();
     scheduleSaveState();
   },
@@ -230,6 +238,7 @@ const interaction = createInteraction({
   },
 });
 
+/** 将本地或平台异步读取的存档回填至状态（深色主题启动时不因旧浅色存档闪回白昼） */
 function applySavedData(data) {
   if (!data || typeof data !== 'object') return;
   if (typeof data.bestScore === 'number') bestScore = Math.max(bestScore, data.bestScore);
@@ -242,7 +251,14 @@ function applySavedData(data) {
   if (typeof data.waveStrength === 'number') s.waveStrength = data.waveStrength;
   if (typeof data.waterClarity === 'number') s.waterClarity = data.waterClarity;
   if (typeof data.jellySoftness === 'number') s.jellySoftness = data.jellySoftness;
-  if (typeof data.dayNight === 'number') lightingState.setDayNightSlider(data.dayNight, true);
+  if (typeof data.dayNight === 'number') {
+    const curTheme = lightingState.snapshot.themeId;
+    const darkConflict = curTheme === 'dark' && data.dayNight <= 72;
+    const themeMismatch = typeof data.themeId === 'string' && data.themeId !== curTheme;
+    if (!darkConflict && !themeMismatch) {
+      lightingState.setDayNightSlider(data.dayNight, true);
+    }
+  }
   if (data.species && typeof data.species === 'object') {
     for (const k of Object.keys(s.species)) {
       if (typeof data.species[k] === 'boolean') s.species[k] = data.species[k];
@@ -253,6 +269,7 @@ function applySavedData(data) {
   syncEffectiveAudio();
 }
 
+/** 优先同步恢复 localStorage 缓存，再异步与平台持久化存档对齐 */
 function hydrateState() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -263,6 +280,7 @@ function hydrateState() {
   })?.catch?.(() => {});
 }
 
+/** 重置全部沙盒参数、水波、巨蟹姿态、相机聚焦与探索分 */
 function resetAll() {
   lightingState.reset();
   jellySpring.reset();
@@ -275,6 +293,7 @@ function resetAll() {
   userPaused = false;
   hud.setPausedUI(false);
   hud.syncFromState();
+  syncEffectiveAudio();
   interaction.resetScore();
   scheduleSaveState();
 }
@@ -322,28 +341,57 @@ sdk?.onRestart?.(() => {
   resetAll();
 });
 
-window.addEventListener('resize', () => stage.resize());
-window.addEventListener('keydown', (e) => {
+function onWindowResize() {
+  stage.resize();
+}
+
+function onWindowKeyDown(e) {
   if (e.key === 'Escape') {
     hud.hideSpeciesCard();
     stage.clearFocus();
   }
-});
-window.addEventListener('beforeunload', () => {
+}
+
+/** 释放定时器、全局事件监听、WebAudio 上下文与全部 WebGL 显存资源 */
+function disposeAll() {
   flushSaveState();
   submitScoreNow(true);
-});
+  if (rafId) {
+    window.cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  if (pendingSubmitTimer) window.clearTimeout(pendingSubmitTimer);
+  if (saveDebounceTimer) window.clearTimeout(saveDebounceTimer);
+  if (hintFadeTimer) window.clearTimeout(hintFadeTimer);
+  window.removeEventListener('resize', onWindowResize);
+  window.removeEventListener('keydown', onWindowKeyDown);
+  window.removeEventListener('pagehide', disposeAll);
+  interaction.dispose();
+  hud.dispose();
+  ecosystem.dispose();
+  islandProps.dispose();
+  giantCrab.dispose();
+  water.dispose();
+  terrain.dispose();
+  jellySpring.dispose();
+  audio.dispose();
+  stage.dispose();
+}
 
-// 首帧前完成全管线着色器与阴影 PSO 预热（含巨型岛蟹与泥沙碎土，避免首次唤醒卡顿）
+window.addEventListener('resize', onWindowResize);
+window.addEventListener('keydown', onWindowKeyDown);
+window.addEventListener('pagehide', disposeAll);
+
+// 首帧前完成全管线着色器与阴影 PSO 预热（含隐藏巨蟹、泥沙碎土与 3-Pass 后期）
 const initSnap = lightingState.update(0.016);
-initSnap.speciesVisible = lightingState.settings.species;
 terrain.update(0.016, initSnap, 0);
 water.step(0.016, initSnap, 0);
 giantCrab.update(0.016, initSnap, water, 0);
 islandProps.update(0.016, initSnap, water, 0);
 ecosystem.update(0.016, initSnap, water, 0);
-stage.warmupPipeline(giantCrab.warmupObjects);
+stage.warmupPipeline([...giantCrab.warmupObjects, ...islandProps.warmupObjects]);
 
+/** 主渲染与物理步进循环（钳位 dt<=33ms，后台暂停立即停跑 rAF） */
 function tick(now) {
   if (hostPaused) {
     rafId = 0;
@@ -358,7 +406,6 @@ function tick(now) {
   elapsedSec += simDt;
 
   const snap = lightingState.update(simDt);
-  snap.speciesVisible = lightingState.settings.species;
   jellySpring.setSoftness(snap.softness);
   if (simDt > 0) {
     jellySpring.step(simDt);

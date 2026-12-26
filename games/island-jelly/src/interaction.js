@@ -95,17 +95,25 @@ export function createInteraction({
     raycaster.setFromCamera(ndc, stage.camera);
   }
 
-  /** 测试当前射线是否命中切片内裸露水面（且未被更高陆地遮挡） */
+  /** 测试当前射线是否命中切片内裸露水面（含退潮蓄水高程潮池二次平面求交修正视差） */
   function hitOpenWater(clientX, clientY, outPt = hitPt) {
     setRayFromClient(clientX, clientY);
     const tideY = lightingState.snapshot.tideY;
     waterPlane.constant = -tideY;
     if (!raycaster.ray.intersectPlane(waterPlane, outPt)) return false;
     jellySpring.undeformPointCPU(outPt, undeformedPt);
-    if (sdSlice2D(undeformedPt.x, undeformedPt.z) > -0.02) return false;
 
+    let localWaterY = evalLocalRestWaterY(undeformedPt.x, undeformedPt.z, tideY);
+    if (localWaterY > tideY + 0.01) {
+      waterPlane.constant = -localWaterY;
+      if (raycaster.ray.intersectPlane(waterPlane, outPt)) {
+        jellySpring.undeformPointCPU(outPt, undeformedPt);
+        localWaterY = evalLocalRestWaterY(undeformedPt.x, undeformedPt.z, tideY);
+      }
+    }
+
+    if (sdSlice2D(undeformedPt.x, undeformedPt.z) > -0.02) return false;
     const landY = evalTotalLandY(undeformedPt.x, undeformedPt.z);
-    const localWaterY = evalLocalRestWaterY(undeformedPt.x, undeformedPt.z, tideY);
     if (localWaterY - landY < 0.025) return false;
 
     outPt.set(undeformedPt.x, localWaterY, undeformedPt.z);
@@ -137,12 +145,14 @@ export function createInteraction({
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     domElement.setPointerCapture?.(e.pointerId);
 
-    // 双指捏合缩放立即取消单指划水
+    // 双指捏合缩放立即取消单指划水（直接迭代 Map，零临时数组分配）
     if (activePointers.size >= 2) {
       mode = 'pinch';
       stage.setOrbitLocked(true);
-      const pts = Array.from(activePointers.values());
-      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const it = activePointers.values();
+      const p0 = it.next().value;
+      const p1 = it.next().value;
+      lastPinchDist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
       return;
     }
 
@@ -172,8 +182,10 @@ export function createInteraction({
     }
 
     if (mode === 'pinch' && activePointers.size >= 2) {
-      const pts = Array.from(activePointers.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const it = activePointers.values();
+      const p0 = it.next().value;
+      const p1 = it.next().value;
+      const dist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
       if (lastPinchDist > 4) {
         stage.zoomByFactor(dist / lastPinchDist);
       }

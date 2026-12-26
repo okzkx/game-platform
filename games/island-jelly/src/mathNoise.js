@@ -5,7 +5,6 @@ import * as THREE from 'three';
 export const SLICE_HALF = 3.6;
 export const SLICE_SIZE = SLICE_HALF * 2;
 export const SLICE_RADIUS = 0.58;
-export const SLICE_CORE = SLICE_HALF - SLICE_RADIUS;
 export const SLICE_HEIGHT_REF = 2.2;
 
 export function clamp(v, min, max) {
@@ -158,11 +157,12 @@ export function buildSlicePerimeterLoop(segPerSide, half = SLICE_HALF, radius = 
 }
 
 /**
- * 纯 Three.js 离线顶点色几何合并器（替代 three/addons/BufferGeometryUtils）。
+ * 纯 Three.js 离线顶点色与 UV 几何合并器，用于按材质静态合批压降 DrawCall。
  * parts: Array<{ geometry: THREE.BufferGeometry, color?: THREE.Color|number|string, matrix?: THREE.Matrix4 }>
  */
 export function mergeColorGeometries(parts) {
   let totalVerts = 0;
+  let anyHasUv = false;
   const prepared = [];
   const tmpColor = new THREE.Color();
   const tmpNormMat = new THREE.Matrix3();
@@ -174,6 +174,24 @@ export function mergeColorGeometries(parts) {
     const src = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
     if (part.matrix) {
       src.applyMatrix4(part.matrix);
+      // 负行列式镜像矩阵会反转三角形绕序，交换 (v+1, v+2) 恢复逆时针正面朝向防背面剔除破面
+      if (part.matrix.determinant() < 0) {
+        const attrs = ['position', 'normal', 'color', 'uv'];
+        for (let a = 0; a < attrs.length; a += 1) {
+          const attr = src.getAttribute(attrs[a]);
+          if (!attr) continue;
+          const itemSize = attr.itemSize;
+          for (let v = 0; v + 2 < attr.count; v += 3) {
+            for (let k = 0; k < itemSize; k += 1) {
+              const i1 = (v + 1) * itemSize + k;
+              const i2 = (v + 2) * itemSize + k;
+              const tmp = attr.array[i1];
+              attr.array[i1] = attr.array[i2];
+              attr.array[i2] = tmp;
+            }
+          }
+        }
+      }
     }
     if (!src.getAttribute('normal')) {
       src.computeVertexNormals();
@@ -186,6 +204,7 @@ export function mergeColorGeometries(parts) {
         normAttr.setXYZ(v, tmpVec.x, tmpVec.y, tmpVec.z);
       }
     }
+    if (src.getAttribute('uv')) anyHasUv = true;
     const posAttr = src.getAttribute('position');
     totalVerts += posAttr.count;
     prepared.push({ geo: src, color: part.color });
@@ -194,12 +213,14 @@ export function mergeColorGeometries(parts) {
   const positions = new Float32Array(totalVerts * 3);
   const normals = new Float32Array(totalVerts * 3);
   const colors = new Float32Array(totalVerts * 3);
+  const uvs = anyHasUv ? new Float32Array(totalVerts * 2) : null;
 
   let offset = 0;
   for (let i = 0; i < prepared.length; i += 1) {
     const { geo, color } = prepared[i];
     const pos = geo.getAttribute('position');
     const norm = geo.getAttribute('normal');
+    const uvAttr = geo.getAttribute('uv');
     const existingCol = geo.getAttribute('color');
     const hasExplicitColor = color !== undefined && color !== null;
     if (hasExplicitColor) tmpColor.set(color);
@@ -213,6 +234,12 @@ export function mergeColorGeometries(parts) {
       normals[dst] = norm.getX(v);
       normals[dst + 1] = norm.getY(v);
       normals[dst + 2] = norm.getZ(v);
+
+      if (uvs) {
+        const uvDst = (offset + v) * 2;
+        uvs[uvDst] = uvAttr ? uvAttr.getX(v) : 0;
+        uvs[uvDst + 1] = uvAttr ? uvAttr.getY(v) : 0;
+      }
 
       if (existingCol && !hasExplicitColor) {
         colors[dst] = existingCol.getX(v);
@@ -236,6 +263,7 @@ export function mergeColorGeometries(parts) {
   merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (uvs) merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   merged.computeBoundingSphere();
   return merged;
 }

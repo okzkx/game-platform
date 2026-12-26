@@ -7,18 +7,93 @@ export const TIDE_MIN_Y = 0.94;
 export const TIDE_MAX_Y = 1.34;
 export const DEFAULT_TIDE_SLIDER = 55;
 
-export const SPECIES_IDS = [
-  'crab',
-  'starfish',
-  'anemone',
-  'snail',
-  'mussel',
-  'shrimp',
-  'fish',
-  'boat',
+/** 八类潮间带博物物种统一元数据表（供生态、拾取小卡与 HUD 胶囊共用单一信源） */
+export const SPECIES_META = [
+  {
+    id: 'crab',
+    index: 1,
+    label: '小蟹',
+    color: '#e39a7e',
+    cnName: '潮汐小蟹',
+    enName: 'Littoral Shore Crab',
+    habitat: '礁石与湿沙潮线',
+    note: '习惯沿湿润沙线横行巡游，水波涌来时会轻巧缩起螯足并向高处躲避。',
+  },
+  {
+    id: 'starfish',
+    index: 2,
+    label: '海星',
+    color: '#d98c8a',
+    cnName: '潮池海星',
+    enName: 'Tidepool Sea Star',
+    habitat: '岩间潮池与浅水沙床',
+    note: '五条圆润腕足贴合浅水沙砾与潮池底部缓行，退潮时留在蓄水潮池中静静呼吸。',
+  },
+  {
+    id: 'anemone',
+    index: 3,
+    label: '海葵',
+    color: '#b49ac4',
+    cnName: '紫丁香海葵',
+    enName: 'Lilac Beadlet Anemone',
+    habitat: '潮池岩壁与水下礁石',
+    note: '细软触手随水流轻盈舒展，低潮离水时会收敛花冠以锁住体内水分。',
+  },
+  {
+    id: 'snail',
+    index: 4,
+    label: '蜗牛',
+    color: '#c9a983',
+    cnName: '滨海卷螺',
+    enName: 'Periwinkle Coastal Snail',
+    habitat: '湿润砂岸与潮池岩缘',
+    note: '背负两圈半暖沙色螺旋壳，沿着退潮后尚未风干的岩缘缓慢爬行。',
+  },
+  {
+    id: 'mussel',
+    index: 5,
+    label: '贻贝',
+    color: '#4d6178',
+    cnName: '蓝灰贻贝簇',
+    enName: 'Intertidal Blue Mussel',
+    habitat: '潮间带礁石水线',
+    note: '成簇附着于水线礁岩：涨潮浸没时微张双壳滤食，退潮露出水面时紧闭贝壳。',
+  },
+  {
+    id: 'shrimp',
+    index: 6,
+    label: '虾',
+    color: '#f0b48e',
+    cnName: '晶透玻璃虾',
+    enName: 'Translucent Tide Shrimp',
+    habitat: '浅水海草丛与沙底',
+    note: '半透明弧形身躯隐匿在摇曳海草间，感知波纹扰动时会以尾扇迅捷向后弹跳。',
+  },
+  {
+    id: 'fish',
+    index: 7,
+    label: '小鱼',
+    color: '#9fb6c6',
+    cnName: '礁湖银羽鱼',
+    enName: 'Lagoon Minnow School',
+    habitat: '澄澈中深水与焦散区',
+    note: '十尾微缩雕塑小鱼按群游规则穿梭于焦散光影之间，划水搅波时会惊散四游。',
+  },
+  {
+    id: 'boat',
+    index: 8,
+    label: '海盗船',
+    color: '#7a5638',
+    cnName: '迷你海盗帆船',
+    enName: 'Miniature Corsair Sloop',
+    habitat: '切片左前深水区',
+    note: '弧形木船随实时水面波高与法线自然横纵摇摆，入夜后船尾点起一盏暖金小灯。',
+  },
 ];
 
-/** 美术总监定稿的 5 关键帧日夜光照与显示空间背景表（线性空间平滑插值防中段发灰） */
+export const SPECIES_BY_ID = Object.fromEntries(SPECIES_META.map((item) => [item.id, item]));
+
+/** 五关键帧日夜光照与显示空间背景色板（线性空间平滑插值防中段发灰） */
 const DAY_KEYFRAMES = [
   {
     t: 0, // 清晨薄雾
@@ -161,6 +236,7 @@ export function createLightingState() {
     waveStrength: 0.38,
     softness: 0.58,
     themeId: 'light',
+    speciesVisible: settings.species,
   };
 
   const tmpBgCenter = new THREE.Color();
@@ -273,6 +349,7 @@ export function createLightingState() {
     snapshot.waveStrength = clamp(settings.waveStrength / 100, 0, 1);
     snapshot.softness = clamp(settings.jellySoftness / 100, 0, 1);
     snapshot.themeId = themeId;
+    snapshot.speciesVisible = settings.species;
 
     return snapshot;
   }

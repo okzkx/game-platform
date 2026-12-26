@@ -47,6 +47,7 @@ export function createAudioEngine() {
   let localMuted = false;
   let platformVolume = 0.75;
   let paused = false;
+  let userPaused = false;
 
   let oceanPhase = 0;
   let stirTarget = 0;
@@ -55,7 +56,7 @@ export function createAudioEngine() {
   let chimeCursor = 0;
 
   function effectiveGain() {
-    if (paused || platformMuted || localMuted) return 0;
+    if (paused || userPaused || platformMuted || localMuted) return 0;
     return Math.max(0, Math.min(1, platformVolume)) * 0.86;
   }
 
@@ -402,6 +403,13 @@ export function createAudioEngine() {
   function setAudioState(next) {
     if (typeof next.platformMuted === 'boolean') platformMuted = next.platformMuted;
     if (typeof next.localMuted === 'boolean') localMuted = next.localMuted;
+    if (typeof next.userPaused === 'boolean') {
+      userPaused = next.userPaused;
+      if (userPaused) {
+        stirTarget = 0;
+        if (ctx && stirGain) stirGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      }
+    }
     if (typeof next.platformVolume === 'number' && Number.isFinite(next.platformVolume)) {
       platformVolume = Math.max(0, Math.min(1, next.platformVolume));
     }
@@ -423,7 +431,6 @@ export function createAudioEngine() {
   return {
     unlock,
     setAudioState,
-    isEffectivelyMuted: () => platformMuted || localMuted,
     suspend,
     resume,
     updateWaterStir,
