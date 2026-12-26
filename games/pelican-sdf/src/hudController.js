@@ -15,6 +15,7 @@ export function createHudController(callbacks) {
     fpsPill: document.getElementById('hud-fps'),
     btnAudio: document.getElementById('btn-audio'),
     btnReset: document.getElementById('btn-reset'),
+    heatmapLegend: document.getElementById('heatmap-legend'),
   };
 
   // 防止胶囊区指针与滚轮穿透至 WebGL 画布触发误拖拽/误缩放
@@ -59,6 +60,9 @@ export function createHudController(callbacks) {
       const active = Number(btn.getAttribute('data-view')) === viewIdx;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (el.heatmapLegend) {
+      el.heatmapLegend.hidden = viewIdx !== 3;
     }
   }
 

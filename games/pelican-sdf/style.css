@@ -293,6 +293,35 @@ body,
   flex-shrink: 0;
 }
 
+.heatmap-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(11, 16, 38, 0.78);
+  border: 1px solid rgba(111, 168, 255, 0.35);
+  color: #dce5f7;
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(12px);
+}
+
+.heatmap-legend[hidden] {
+  display: none;
+}
+
+.heatmap-bar {
+  width: 96px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0b1026 0%, #25388f 26%, #8f2e8a 52%, #eb5e33 78%, #fff0ad 100%);
+}
+
 /* 412×844 竖屏窄屏自动折叠为底部紧凑单卡，零溢出零裁切 */
 @media (max-width: 640px) {
   .badge-card {
@@ -337,5 +366,12 @@ body,
   .fps-pill {
     font-size: 10px;
     padding: 4px 6px;
+  }
+
+  .heatmap-legend {
+    left: 10px;
+    bottom: 132px;
+    padding: 5px 10px;
+    font-size: 10px;
   }
 }
