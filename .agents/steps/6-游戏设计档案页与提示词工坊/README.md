@@ -4,8 +4,8 @@ kind: step
 id: 6
 title: 游戏设计档案页与提示词工坊
 milestone: M6
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 为每款游戏提供独立的「游戏设计」专门页面，先落地 2 块基础工坊再升级为 5 块核心提示词（玩法、美术、UI/HUD、音频声景、技术工程），支持私有目录原子持久化、内置/本地只读预设、双宿完整同步与 8 款游戏提示词全量补齐查漏
 updated_at: "2026-12-26"
 docs:
@@ -18,7 +18,7 @@ docs:
 
 # 步骤 6：游戏设计档案页与提示词工坊
 
-> 状态：**🚧 施工中（6.1～6.4 全段已就绪，待整步收官合回 main）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-26，6.1～6.4 全部完结）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 为 `game-platform · 游戏创意中心` 补齐「游戏设计」专门页面，让每一款内置或导入的纯 Web 小游戏都有一块独立的设计沉淀工作区，首期清晰分为 **1. 玩法提示词** 与 **2. 美术资产提示词** 两块，方便随时记录思路、预览排版、一键复制给 AI 工具迭代玩法与资产，并在 Tauri 独立桌面端与 SEP-1865 MCP 内嵌端保持完全一致的体验与数据互通。
 
@@ -46,6 +46,7 @@ docs:
 - 交付纯 Rust 游戏设计档案模型与私有目录原子持久化（`%LOCALAPPDATA%\game-platform\designs\<id>.json` + `.bak` 自愈 + 串行写锁），新增「纯提示词灵感构想（`GameSourceKind::DesignOnly`）」与后期原位关联本体能力，为 4 款内置 Three.js 游戏与新模板补齐只读 `design.json` 预设种子，并同步打通 Tauri 命令（含托盘过滤纯设计构想）与 SEP-1865 MCP 32 项业务工具（含 `game_get_design` / `game_save_design` / `game_create_design_idea` / `game_link_design_source`）。
 - 交付独立「游戏设计」主视图（顶栏 Tab + `Ctrl+2` + 档案页直达）与 `GameDesignView` 提示词工坊页，聚焦「01 玩法提示词」与「02 美术资产提示词」双块，支持双块同屏/单块专注、编辑与安全 Markdown 预览、单块/合并复制、框架填充、1.2 秒防抖自动保存 + `Ctrl+S` + 串行卸载补存、无游戏本体直接「新建灵感」以及后期「原位关联游戏本体」。
 - 通过 `Gemini Carbon (High)` 两轮独立五维深度审核（首轮 2×P1 / 2×P2 / 1×P3 全部修复，收口复审五维全通过、零残余问题）；全仓门禁（`check:arch`、`tsc --noEmit`、`vitest` 6 文件 14/14、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace` 23/23）、双宿 Release 构建（`game-platform.exe` 11.27 MB、`game-platform-mcp.exe` 2.84 MB、`dist-mcp/index.html` 637 KB，二次缓存 4/4 命中）、MCP stdio 实机管道冒烟及独立 `game-platform.exe` 暖纸/深色/`130%` 缩放三视角审图与 `WM_CLOSE` 优雅退出全通过。
+- 追加完成 `6.3` 与 `6.4`：将提示词工坊从 2 块平滑升级为 **5 块核心提示词**（`01 玩法提示词`、`02 美术资产提示词`、`03 界面与交互 UI/HUD`、`04 音频与声景`、`05 技术与平台工程`），全字段向后兼容旧 2 块 JSON；升级前端为对称 `2+2+1` 满宽底卡全览与单块专注切换、绿点填写指示、`已完成 N/5 块` 胶囊、双总监角色标签、5 块合并复制与 `05 技术与平台工程` 一键套用「Three.js 离线标准 / 原生 WebGL2 纯着色器」模板，同步更新 4 款内置游戏种子、新建模板与 `.agents/skills/game-dev/SKILL.md`；将 8 款已入库游戏构想全量按 5 块通过新版 `game-platform-mcp.exe` 写入 `%LOCALAPPDATA%\game-platform\designs\`（40/40 块回读一致），对照原版 `viral_ai_game_prompts_2026.md`（含 Bonus 10 条协议）逐项核验 384/384 项零缺漏，并完成新版双宿 Release 构建（`game-platform.exe` 11.3 MB、`game-platform-mcp.exe` 2.89 MB、`dist-mcp/index.html` 649.2 KB）与 4 视角全分辨率（`2405×1519`）实机审图终验。
 
 ## 施工顺序
 
