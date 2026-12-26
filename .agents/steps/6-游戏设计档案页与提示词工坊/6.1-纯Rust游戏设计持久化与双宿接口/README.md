@@ -4,14 +4,14 @@ kind: segment
 id: "6.1"
 step: 6
 title: 纯Rust游戏设计持久化与双宿接口
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 落地纯 Rust 游戏设计提示词模型、私有目录 designs/<game_id>.json 原子存储与内置/本地只读预设种子，并同步暴露 Tauri 命令与 SEP-1865 MCP 工具，为 6.2 前端设计专页打牢后端底座；本段不改前端页面与样式
 ---
 
 # 6.1 纯 Rust 游戏设计持久化与双宿接口
 
-> 状态：**⬜ 待开工**（2026-12-26 已立案）｜ 上级：[步骤 6：游戏设计档案页与提示词工坊](../README.md)
+> 状态：**✅ 收官**（2026-12-26）｜ 上级：[步骤 6：游戏设计档案页与提示词工坊](../README.md)
 
 ## 计划
 
@@ -29,14 +29,17 @@ summary: 落地纯 Rust 游戏设计提示词模型、私有目录 designs/<game
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+分段 `6.1` 已于 2026-12-26 验收通过并收官：
+- 在纯 Rust 核心落地 `GameDesignDoc`（玩法提示词 + 美术资产提示词）、`GameDesignSource`、`GameSourceKind::DesignOnly`（支持无游戏本体直接记录灵感）、`SidebarFilter::DesignOnly` 与 `MainView::Design`，并在资源协议中对纯设计构想安全返回 404。
+- 落地私有目录 `designs/<safe_id>.json` 原子持久化与 `.bak` 损坏自动自愈、内置 4 款 Three.js 游戏与模板脚手架的只读 `design.json` 预设种子，以及 `GamePlatformService` 串行写锁、灵感新建 `create_design_idea` 与后期原位绑定本体 `link_design_source`。
+- 在 Tauri 薄命令（含托盘过滤纯设计构想）与 SEP-1865 MCP 工具层 1:1 暴露全部 4 项新能力；`npm run check:arch` 通过、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace` 23/23 全绿。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 6.1.1 | 新增 `GameDesignDoc` / `MainView::Design`、`designs/<id>.json` 原子存储与 `.bak` 自愈、只读种子加载及 4 款内置 3D 游戏与模板 `design.json` | 尚未开工 |
-| 6.1.2 | 在 `GamePlatformService`、Tauri 命令层与 SEP-1865 MCP 工具层接入 `game_get_design` / `game_save_design` 并补齐完整 Rust 单测 | 尚未开工 |
+| 6.1.1 | 新增 `GameDesignDoc` / `MainView::Design`、`designs/<id>.json` 原子存储与 `.bak` 自愈、只读种子加载及 4 款内置 3D 游戏与模板 `design.json` | ✅ 已验收（`cbfc365`）：模型、纯提示词构想枚举、私有原子存储与 `.bak` 自愈、只读种子加载与 4 款内置 `design.json` 全部就绪，22/22 单测全绿 |
+| 6.1.2 | 在 `GamePlatformService`、Tauri 命令层与 SEP-1865 MCP 工具层接入 `game_get_design` / `game_save_design` / `game_create_design_idea` / `game_link_design_source` 并补齐完整 Rust 单测 | ✅ 已验收（`8f57518`）：4 项双宿接口、托盘过滤与并发写锁闭环落地，23/23 Rust 单测与 MCP stdio 集成测试全绿 |
 
 ## 详细材料
 
