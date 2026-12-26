@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>PELICAN PEDAL · 鹈鹕海岸骑行大冒险</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232da89a'/><circle cx='10' cy='21' r='5' fill='none' stroke='%23f9f5eb' stroke-width='2.2'/><circle cx='22' cy='21' r='5' fill='none' stroke='%23f9f5eb' stroke-width='2.2'/><path d='M12 12l8-2 5 3-6 2z' fill='%23f29938'/></svg>"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap" aria-label="鹈鹕海岸骑行大冒险三维画布"></div>
+
+    <!-- 温暖海风明信片 HUD（严守 ≥40px 主体呼吸距，所有交互元素标 data-hud-interactive 与 Orbit 严格隔离） -->
+    <div id="hud-root" class="hud-root">
+      <!-- 左上角：明信片得分、喉囊蓄鱼量 0/3 与连击 -->
+      <section class="postcard-card hud-tl" data-hud-interactive="true" aria-label="得分与喉囊状态">
+        <div class="postcard-stamp">COAST POST · PELICAN</div>
+        <div class="score-row">
+          <strong class="score-val" id="hud-score">0</strong>
+          <span class="combo-badge" id="hud-combo" hidden>×1</span>
+        </div>
+        <div class="pouch-row" aria-label="喉囊蓄鱼进度">
+          <span class="pouch-label">喉囊</span>
+          <div class="fish-slots" id="hud-fish-slots">
+            <span class="fish-slot" data-slot="0"></span>
+            <span class="fish-slot" data-slot="1"></span>
+            <span class="fish-slot" data-slot="2"></span>
+          </div>
+          <span class="pouch-count" id="hud-pouch-text">0/3</span>
+        </div>
+        <div class="dist-line" id="hud-dist">0 m · 捕鱼 0</div>
+      </section>
+
+      <!-- 顶部中央：文明等灯 / 闯红灯海鸥交警 / 吞咽打嗝动态事件浮条 -->
+      <div class="hud-tc" aria-live="polite">
+        <div class="event-banner" id="hud-event" hidden></div>
+      </div>
+
+      <!-- 右上角：时速、4 机位、左暗右亮 4 时段、自动驾驶开关 -->
+      <section class="postcard-card hud-tr" data-hud-interactive="true" aria-label="机位与时段控制">
+        <div class="speed-strip">
+          <div class="speed-num">
+            <strong id="hud-speed">0</strong>
+            <span>km/h</span>
+          </div>
+          <button type="button" class="pill-toggle active" id="btn-autopilot" title="演示自动驾驶 / 手动骑行">
+            <span class="dot"></span>
+            <span id="autopilot-label">演示巡航</span>
+          </button>
+        </div>
+
+        <div class="ctrl-group" role="tablist" aria-label="视角切换">
+          <button type="button" class="ctrl-btn active" data-cam="0" role="tab" aria-selected="true">追尾</button>
+          <button type="button" class="ctrl-btn" data-cam="1" role="tab" aria-selected="false">正侧评测</button>
+          <button type="button" class="ctrl-btn" data-cam="2" role="tab" aria-selected="false">海景电影</button>
+          <button type="button" class="ctrl-btn" data-cam="3" role="tab" aria-selected="false">自由轨道</button>
+        </div>
+
+        <!-- 严格左暗 → 右亮语义排列：星河夜骑 / 粉紫暮色 / 黄金落日 / 清新正午 -->
+        <div class="ctrl-group mood-group" role="tablist" aria-label="海岸时段光影">
+          <button type="button" class="ctrl-btn mood-btn" data-mood="0" title="星河夜骑" role="tab" aria-selected="false">🌙 夜骑</button>
+          <button type="button" class="ctrl-btn mood-btn" data-mood="1" title="粉紫暮色" role="tab" aria-selected="false">🌆 暮色</button>
+          <button type="button" class="ctrl-btn mood-btn active" data-mood="2" title="黄金落日" role="tab" aria-selected="true">🌇 落日</button>
+          <button type="button" class="ctrl-btn mood-btn" data-mood="3" title="清新正午" role="tab" aria-selected="false">☀️ 正午</button>
+        </div>
+      </section>
+
+      <!-- 底部轻巧操作条（窄屏自动折叠为紧凑触控条，无横向溢出） -->
+      <footer class="hud-bottom" data-hud-interactive="true">
+        <div class="key-hints" id="hud-key-hints">
+          <span><b>W/S</b> 蹬车停驻</span>
+          <span><b>A/D</b> 变道压弯</span>
+          <span><b>Space</b> 接飞鱼</span>
+          <span><b>B</b> 敲黄铜铃</span>
+          <span><b>C</b> 切机位</span>
+        </div>
+
+        <div class="touch-pad" id="hud-touch-pad" aria-label="触控按钮">
+          <button type="button" class="touch-key" data-act="left" aria-label="向左变道">◀</button>
+          <button type="button" class="touch-key" data-act="right" aria-label="向右变道">▶</button>
+          <button type="button" class="touch-key" data-act="brake" aria-label="刹车等灯">停</button>
+          <button type="button" class="touch-key touch-catch" data-act="catch" aria-label="张嘴接飞鱼">接鱼</button>
+          <button type="button" class="touch-key" data-act="bell" aria-label="敲响车铃">🔔</button>
+        </div>
+
+        <div class="util-actions">
+          <button type="button" class="icon-btn" id="btn-bell" title="敲黄铜铃 (B)" aria-label="敲黄铜铃">🔔</button>
+          <button type="button" class="icon-btn" id="btn-audio" title="静音开关" aria-label="切换音效">🔊</button>
+          <button type="button" class="icon-btn" id="btn-pause" title="暂停定格观摩 IK (P)" aria-label="暂停或继续">⏸</button>
+          <button type="button" class="icon-btn" id="btn-reset" title="重开本局" aria-label="重开本局">↺</button>
+        </div>
+      </footer>
+
+      <!-- 暂停定格轻浮标（绝不遮挡画面，暂停态切机位/时段/自由轨道依然实时刷新） -->
+      <div class="pause-pill" id="hud-pause-pill" data-hud-interactive="true" hidden>
+        <span>⏸ 已定格 · 可切换 4 机位 / 4 时段或自由轨道 360° 检视 IK</span>
+        <button type="button" class="pill-resume" id="btn-resume">继续骑行</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
