@@ -138,9 +138,9 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
       {
         id: 'act:design',
         title: '切换到「游戏设计」提示词专页',
-        subtitle: '编写与复制当前游戏的玩法提示词与美术资产提示词',
+        subtitle: '编写与复制当前游戏的 5 块核心设计提示词（玩法/美术/UI/音频/技术工程）',
         kbd: 'Ctrl+2',
-        keywords: '游戏 设计 提示词 玩法 美术 资产 prompt design',
+        keywords: '游戏 设计 提示词 玩法 美术 资产 ui hud 音频 声景 技术 工程 prompt design',
         run: () => {
           onClose();
           onSelectView('design');
@@ -171,7 +171,7 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
       {
         id: 'act:new-design-idea',
         title: '新建纯提示词游戏灵感设计',
-        subtitle: '无需游戏本体，先记录玩法提示词与美术资产提示词后续再制作',
+        subtitle: '无需游戏本体，先记录 5 块核心开发提示词后续再制作',
         keywords: '新建 灵感 设计 纯提示词 构想 idea prompt design',
         run: () => {
           onClose();

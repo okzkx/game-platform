@@ -6,6 +6,7 @@ import type {
   DetectedGameCandidate,
   GameCollection,
   GameDesignDoc,
+  GameDesignPrompts,
   GameEntry,
   GamePreferences,
   GameReadmeAssetDto,
@@ -212,15 +213,14 @@ export class McpGameTransport implements GamePlatformTransport {
     return this.client.callTool<GameDesignDoc>('game_get_design', { gameId });
   }
 
-  saveGameDesign(
-    gameId: string,
-    gameplayPrompt: string,
-    artAssetPrompt: string,
-  ): Promise<GameDesignDoc> {
+  saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc> {
     return this.client.callTool<GameDesignDoc>('game_save_design', {
       gameId,
-      gameplayPrompt,
-      artAssetPrompt,
+      gameplayPrompt: prompts.gameplayPrompt,
+      artAssetPrompt: prompts.artAssetPrompt,
+      uiHudPrompt: prompts.uiHudPrompt,
+      audioSoundscapePrompt: prompts.audioSoundscapePrompt,
+      techPlatformPrompt: prompts.techPlatformPrompt,
     });
   }
 
@@ -228,15 +228,17 @@ export class McpGameTransport implements GamePlatformTransport {
     name: string,
     subtitle?: string | null,
     category?: string | null,
-    gameplayPrompt?: string | null,
-    artAssetPrompt?: string | null,
+    prompts?: Partial<GameDesignPrompts> | null,
   ): Promise<AddGameResult> {
     return this.client.callTool<AddGameResult>('game_create_design_idea', {
       name,
       subtitle: subtitle ?? null,
       category: category ?? null,
-      gameplayPrompt: gameplayPrompt ?? null,
-      artAssetPrompt: artAssetPrompt ?? null,
+      gameplayPrompt: prompts?.gameplayPrompt ?? null,
+      artAssetPrompt: prompts?.artAssetPrompt ?? null,
+      uiHudPrompt: prompts?.uiHudPrompt ?? null,
+      audioSoundscapePrompt: prompts?.audioSoundscapePrompt ?? null,
+      techPlatformPrompt: prompts?.techPlatformPrompt ?? null,
     });
   }
 

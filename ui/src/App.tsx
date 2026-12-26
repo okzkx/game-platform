@@ -699,11 +699,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                         <IconDesign size={11} />
                         <span>游戏设计</span>
                       </span>
-                      <span className="gp-pill">玩法提示词 · 美术资产提示词</span>
+                      <span className="gp-pill">5 块核心提示词 · 双总监开发规范</span>
                     </div>
                     <h1 className="gp-hero-title">游戏设计提示词工坊</h1>
                     <p className="gp-hero-sub">
-                      从左侧选择任意一款游戏即可编写它的「1. 玩法提示词」与「2. 美术资产提示词」；也可以无需游戏本体，直接新建一条纯提示词灵感先记下来，后续做好游戏再原位关联。
+                      从左侧选择任意一款游戏即可编写它的 5 块核心提示词（01 玩法、02 美术资产、03 UI/HUD、04 音频声景、05 技术与平台工程）；也可以无需游戏本体，直接新建一条纯提示词灵感先记下来，后续做好游戏再原位关联。
                     </p>
                   </div>
                   <button

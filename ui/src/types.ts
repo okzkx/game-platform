@@ -78,13 +78,27 @@ export interface GameSaveEnvelope {
 
 export type GameDesignSource = 'empty' | 'saved' | 'builtin_seed' | 'local_seed';
 
-export interface GameDesignDoc {
-  gameId: string;
+export interface GameDesignPrompts {
   gameplayPrompt: string;
   artAssetPrompt: string;
+  uiHudPrompt: string;
+  audioSoundscapePrompt: string;
+  techPlatformPrompt: string;
+}
+
+export interface GameDesignDoc extends GameDesignPrompts {
+  gameId: string;
   updatedAt: number;
   source: GameDesignSource;
 }
+
+export const EMPTY_DESIGN_PROMPTS: GameDesignPrompts = {
+  gameplayPrompt: '',
+  artAssetPrompt: '',
+  uiHudPrompt: '',
+  audioSoundscapePrompt: '',
+  techPlatformPrompt: '',
+};
 
 export interface ScreenshotEntry {
   id: string;

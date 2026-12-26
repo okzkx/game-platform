@@ -179,7 +179,7 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     });
   });
 
-  it('edits and saves gameplay/art prompts on dedicated Game Design page and supports prompt-only idea creation & later linking', async () => {
+  it('edits and saves all 5 core prompt blocks on dedicated Game Design page and supports prompt-only idea creation with tech template & later linking', async () => {
     const transport = new MockGameTransport();
     const host = createMockHost();
     await transport.addGameFromPath('F:\\demo\\star-run', '星轨跑酷', '动作跑酷');
@@ -190,19 +190,36 @@ describe('App workbench, settings, import and 3D stage flow', () => {
       expect(host.setUiZoom).toHaveBeenCalledWith(1);
     });
 
-    // 1. 从游戏档案页点击「游戏设计」进入专用设计页，同时展示两块提示词
+    // 1. 从游戏档案页点击「游戏设计」进入专用设计页，同时展示 5 块核心提示词
     fireEvent.click(screen.getByRole('button', { name: '游戏设计' }));
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: '玩法提示词' })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: '美术资产提示词' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: '界面与交互（UI / HUD）' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: '音频与声景' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: '技术与平台工程' })).toBeInTheDocument();
     });
 
-    const gameplayInput = screen.getByRole('textbox', { name: '玩法提示词' });
-    const artInput = screen.getByRole('textbox', { name: '美术资产提示词' });
-    fireEvent.change(gameplayInput, { target: { value: '## 玩法\n三车道高速闪避与连击拾晶' } });
-    fireEvent.change(artInput, { target: { value: '## 美术\n暖金与深靛赛博霓虹风格' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '玩法提示词' }), {
+      target: { value: '## 玩法\n三车道高速闪避与连击拾晶' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: '美术资产提示词' }), {
+      target: { value: '## 美术\n暖金与深靛赛博霓虹风格' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: '界面与交互（UI / HUD）' }), {
+      target: { value: '## HUD\n顶部连击徽章与底部按键指引' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: '音频与声景' }), {
+      target: { value: '## 声景\n切道滤波脉冲与拾晶递增音阶' },
+    });
+    // 点击 05 技术与平台工程一键套用 Three.js 离线标准模板
+    fireEvent.click(screen.getByRole('button', { name: /套用 Three\.js 离线标准/ }));
+    expect(
+      (screen.getByRole('textbox', { name: '技术与平台工程' }) as HTMLTextAreaElement).value,
+    ).toContain('/__shared__/three/three.module.min.js');
+    expect(screen.getByText('已完成 5/5 块')).toBeInTheDocument();
 
-    // 手动保存并校验预览模式渲染
+    // 手动保存并校验预览模式渲染与单块专注切换
     fireEvent.click(screen.getByRole('button', { name: '保存设计' }));
     await waitFor(() => {
       expect(screen.getByText('已独立保存')).toBeInTheDocument();
@@ -212,31 +229,53 @@ describe('App workbench, settings, import and 3D stage flow', () => {
     fireEvent.click(previewTabs[0]);
     expect(screen.getByText('三车道高速闪避与连击拾晶')).toBeInTheDocument();
 
-    // 2. 在设计页直接点击「新建灵感」创建只有提示词没有游戏的灵感构想
+    fireEvent.click(screen.getByRole('tab', { name: /03 UI \/ HUD/ }));
+    expect(screen.getByRole('textbox', { name: '界面与交互（UI / HUD）' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '音频与声景' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '全览（5）' }));
+
+    // 2. 在设计页直接点击「新建灵感」创建只有提示词没有游戏的灵感构想（含展开填写 03/04 与默认 Three.js 05 预填）
     fireEvent.click(screen.getByRole('button', { name: '新建灵感' }));
     const ideaDialog = screen.getByRole('dialog', { name: '导入纯 Web 小游戏' });
     fireEvent.change(within(ideaDialog).getByLabelText('灵感 / 游戏名称'), {
       target: { value: '蒸汽浮岛拼图' },
     });
-    fireEvent.change(within(ideaDialog).getByLabelText(/1\. 玩法提示词/), {
+    fireEvent.change(within(ideaDialog).getByLabelText(/01\. 玩法提示词/), {
       target: { value: '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔' },
     });
-    fireEvent.change(within(ideaDialog).getByLabelText(/2\. 美术资产提示词/), {
+    fireEvent.change(within(ideaDialog).getByLabelText(/02\. 美术资产提示词/), {
       target: { value: '黄铜齿轮 + 暖纸手绘云海等距 3D' },
+    });
+    fireEvent.click(
+      within(ideaDialog).getByRole('button', { name: /展开补充 03 UI\/HUD/ }),
+    );
+    fireEvent.change(within(ideaDialog).getByLabelText(/03\. 界面与交互/), {
+      target: { value: '毛玻璃悬浮关数与齿轮旋转提示' },
+    });
+    fireEvent.change(within(ideaDialog).getByLabelText(/04\. 音频与声景/), {
+      target: { value: '蒸汽汽笛与黄铜齿轮咔嗒啮合声' },
     });
     fireEvent.click(within(ideaDialog).getByRole('button', { name: '创建并进入设计页' }));
 
-    // 自动进入新灵感的游戏设计页，且不显示「立即开玩」，显示「关联游戏本体」
+    // 自动进入新灵感的游戏设计页，且自动套用 Three.js 离线模板（5/5 块全齐），显示「关联游戏本体」
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: '蒸汽浮岛拼图' })).toBeInTheDocument();
       expect(screen.getByLabelText('玩法提示词')).toHaveValue(
         '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔',
       );
+      expect(screen.getByLabelText('界面与交互（UI / HUD）')).toHaveValue(
+        '毛玻璃悬浮关数与齿轮旋转提示',
+      );
+      expect(screen.getByLabelText('音频与声景')).toHaveValue('蒸汽汽笛与黄铜齿轮咔嗒啮合声');
+      expect((screen.getByLabelText('技术与平台工程') as HTMLTextAreaElement).value).toContain(
+        'Three.js 离线标准',
+      );
+      expect(screen.getByText('已完成 5/5 块')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '关联游戏本体' })).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: '立即开玩' })).not.toBeInTheDocument();
 
-    // 3. 后期制作完成后原位关联游戏目录：解锁「立即开玩」并完整保留既有提示词
+    // 3. 后期制作完成后原位关联游戏目录：解锁「立即开玩」并完整保留全部 5 块提示词
     fireEvent.click(screen.getByRole('button', { name: '关联游戏本体' }));
     fireEvent.change(screen.getByLabelText('关联游戏路径或 URL'), {
       target: { value: 'F:\\demo\\steam-island' },
@@ -250,13 +289,22 @@ describe('App workbench, settings, import and 3D stage flow', () => {
       '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔',
     );
     expect(screen.getByLabelText('美术资产提示词')).toHaveValue('黄铜齿轮 + 暖纸手绘云海等距 3D');
+    expect(screen.getByLabelText('界面与交互（UI / HUD）')).toHaveValue(
+      '毛玻璃悬浮关数与齿轮旋转提示',
+    );
+    expect(screen.getByLabelText('音频与声景')).toHaveValue('蒸汽汽笛与黄铜齿轮咔嗒啮合声');
+    expect((screen.getByLabelText('技术与平台工程') as HTMLTextAreaElement).value).toContain(
+      'Three.js 离线标准',
+    );
   });
 
   it('isolates design_only entries in MonitorStatsView and prevents remove/unmount save races', async () => {
     const transport = new MockGameTransport();
     const host = createMockHost();
     await transport.addGameFromPath('F:\\demo\\playable-1', '可玩样机', '动作跑酷');
-    await transport.createDesignIdea('纯构想原型', '还没写代码', '3D 创意', '初始玩法', '');
+    await transport.createDesignIdea('纯构想原型', '还没写代码', '3D 创意', {
+      gameplayPrompt: '初始玩法',
+    });
 
     const saveSpy = vi.spyOn(transport, 'saveGameDesign');
 
