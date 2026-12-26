@@ -358,6 +358,8 @@ export const GameDesignView: React.FC<GameDesignViewProps> = ({
       const doc = await transport.getGameDesign(game.id);
       if (!mountedRef.current) return;
       const initial: GameDesignPrompts = {
+        ideaBrief: doc.ideaBrief ?? '',
+        promptTechniqueNotes: doc.promptTechniqueNotes ?? '',
         gameplayPrompt: doc.gameplayPrompt ?? '',
         artAssetPrompt: doc.artAssetPrompt ?? '',
         uiHudPrompt: doc.uiHudPrompt ?? '',

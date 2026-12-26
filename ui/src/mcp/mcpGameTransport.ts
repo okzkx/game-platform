@@ -8,6 +8,7 @@ import type {
   GameDesignDoc,
   GameDesignPrompts,
   GameEntry,
+  GameFilesListing,
   GamePreferences,
   GameReadmeAssetDto,
   GameReadmeDto,
@@ -216,6 +217,8 @@ export class McpGameTransport implements GamePlatformTransport {
   saveGameDesign(gameId: string, prompts: GameDesignPrompts): Promise<GameDesignDoc> {
     return this.client.callTool<GameDesignDoc>('game_save_design', {
       gameId,
+      ideaBrief: prompts.ideaBrief,
+      promptTechniqueNotes: prompts.promptTechniqueNotes,
       gameplayPrompt: prompts.gameplayPrompt,
       artAssetPrompt: prompts.artAssetPrompt,
       uiHudPrompt: prompts.uiHudPrompt,
@@ -234,6 +237,8 @@ export class McpGameTransport implements GamePlatformTransport {
       name,
       subtitle: subtitle ?? null,
       category: category ?? null,
+      ideaBrief: prompts?.ideaBrief ?? null,
+      promptTechniqueNotes: prompts?.promptTechniqueNotes ?? null,
       gameplayPrompt: prompts?.gameplayPrompt ?? null,
       artAssetPrompt: prompts?.artAssetPrompt ?? null,
       uiHudPrompt: prompts?.uiHudPrompt ?? null,
@@ -244,6 +249,17 @@ export class McpGameTransport implements GamePlatformTransport {
 
   linkDesignSource(gameId: string, target: string): Promise<AddGameResult> {
     return this.client.callTool<AddGameResult>('game_link_design_source', { gameId, target });
+  }
+
+  listGameFiles(gameId: string): Promise<GameFilesListing> {
+    return this.client.callTool<GameFilesListing>('game_list_files', { gameId });
+  }
+
+  mergeDesignIdea(ideaGameId: string, targetGameId: string): Promise<AddGameResult> {
+    return this.client.callTool<AddGameResult>('game_merge_design_idea', {
+      ideaGameId,
+      targetGameId,
+    });
   }
 
   getGameStageUrl(game: GameEntry, nonce: number): string {
