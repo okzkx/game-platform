@@ -208,6 +208,7 @@ const interaction = createInteraction({
   },
   onDoubleTapSquish: (x, z) => {
     ecosystem.triggerGlobalSquish(x, z);
+    audio.playDoubleTapChord?.();
   },
   onWaterDragSfx: (intensity) => {
     audio.updateWaterStir?.(intensity);
@@ -366,7 +367,7 @@ function tick(now) {
     giantCrab.update(simDt, snap, water, elapsedSec);
     islandProps.update(simDt, snap, water, elapsedSec);
     ecosystem.update(simDt, snap, water, elapsedSec);
-    audio.update?.(simDt);
+    audio.update?.(simDt, snap);
   }
   hud.syncDynamicReadouts(snap);
 
