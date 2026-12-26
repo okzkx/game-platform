@@ -20,10 +20,23 @@ pub enum ThemeId {
 pub enum MainView {
     #[default]
     Workbench,
+    /// 历史独立设计视图枚举，保留以 100% 兼容旧版 `preferences.json` 与 CLI/MCP 入参，加载时自动映射至单项目工作台的 `prompts` 页签。
     Design,
     Manage,
     Hall,
     Monitor,
+}
+
+/// 单项目工作台内部五页全生命周期流程页签。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectTab {
+    Idea,
+    Prompts,
+    #[default]
+    Dev,
+    Play,
+    Records,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -64,6 +77,8 @@ pub struct GamePreferences {
     pub window_height: f32,
     pub maximized: bool,
     pub active_view: MainView,
+    /// 单项目五页工作台当前停留的流程页签（`idea | prompts | dev | play | records`）
+    pub active_project_tab: ProjectTab,
     pub selected_game_id: Option<String>,
     pub sidebar_filter: SidebarFilter,
     pub sidebar_sort: SidebarSort,
@@ -96,6 +111,7 @@ impl Default for GamePreferences {
             window_height: 840.0,
             maximized: false,
             active_view: MainView::Workbench,
+            active_project_tab: ProjectTab::Dev,
             selected_game_id: None,
             sidebar_filter: SidebarFilter::All,
             sidebar_sort: SidebarSort::Default,

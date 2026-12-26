@@ -106,6 +106,33 @@ pub fn read_screenshot_data_url(screenshots_dir: &Path, file_name: &str) -> Resu
     Ok(format!("data:image/png;base64,{b64}"))
 }
 
+/// 将截图索引中归属 `old_game_id` 的记录无损重指向 `new_game_id`（用于构想与游戏本体合体）。
+pub fn remap_screenshots_game_id(
+    screenshots_dir: &Path,
+    old_game_id: &str,
+    new_game_id: &str,
+    new_game_name: &str,
+) -> Result<bool> {
+    let idx_file = index_path(screenshots_dir);
+    if !idx_file.is_file() {
+        return Ok(false);
+    }
+    let mut idx = read_json_with_bak_recovery::<ScreenshotIndex>(&idx_file)?.data;
+    let mut changed = false;
+    for item in &mut idx.items {
+        if item.game_id == old_game_id {
+            item.game_id = new_game_id.to_string();
+            item.game_name = new_game_name.to_string();
+            changed = true;
+        }
+    }
+    if changed {
+        let json = serde_json::to_string_pretty(&idx).context("序列化截图索引失败")?;
+        atomic_write_utf8(&idx_file, &(json + "\n"))?;
+    }
+    Ok(changed)
+}
+
 /// 将截图文件安全移入系统回收站并从索引移除（严禁硬删）。
 pub fn delete_screenshot_to_trash(
     screenshots_dir: &Path,

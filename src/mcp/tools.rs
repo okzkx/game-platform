@@ -141,10 +141,12 @@ pub fn list_tools() -> Vec<Value> {
         tool_def("game_read_screenshot", "读取指定截图文件的 DataURL", json!({ "fileName": { "type": "string" } }), &["fileName"]),
         tool_def("game_delete_screenshot", "安全删除截图（移入系统回收站）", json!({ "screenshotId": { "type": "string" } }), &["screenshotId"]),
         tool_def("game_create_template", "一键生成 Three.js 纯 Web 小游戏模板工程并导入清册", json!({ "parentDir": { "type": "string" }, "gameName": { "type": "string" }, "slug": { "type": "string" } }), &["parentDir", "gameName"]),
-        tool_def("game_get_design", "读取指定游戏的 5 块核心设计提示词档案（玩法、美术资产、UI/HUD、音频声景、技术工程）", json!({ "gameId": { "type": "string" } }), &["gameId"]),
-        tool_def("game_save_design", "保存指定游戏的 5 块核心设计提示词至私有目录（新增 3 块可选，兼容旧 2 块调用）", json!({ "gameId": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" }, "uiHudPrompt": { "type": "string" }, "audioSoundscapePrompt": { "type": "string" }, "techPlatformPrompt": { "type": "string" } }), &["gameId", "gameplayPrompt", "artAssetPrompt"]),
-        tool_def("game_create_design_idea", "无需游戏本体直接新建纯提示词游戏灵感构想（支持预填全部 5 块核心提示词）", json!({ "name": { "type": "string" }, "subtitle": { "type": "string" }, "category": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" }, "uiHudPrompt": { "type": "string" }, "audioSoundscapePrompt": { "type": "string" }, "techPlatformPrompt": { "type": "string" } }), &["name"]),
-        tool_def("game_link_design_source", "将制作完成的本地目录、HTML 或 URL 原位关联到既有纯提示词构想条目", json!({ "gameId": { "type": "string" }, "target": { "type": "string" } }), &["gameId", "target"]),
+        tool_def("game_get_design", "读取指定游戏的创意先行简报、编排技巧备注与 5 块核心设计提示词档案", json!({ "gameId": { "type": "string" } }), &["gameId"]),
+        tool_def("game_save_design", "保存指定游戏的创意简报、编排技巧备注与 5 块核心设计提示词至私有目录（全部正文段可选）", json!({ "gameId": { "type": "string" }, "ideaBrief": { "type": "string" }, "promptTechniqueNotes": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" }, "uiHudPrompt": { "type": "string" }, "audioSoundscapePrompt": { "type": "string" }, "techPlatformPrompt": { "type": "string" } }), &["gameId"]),
+        tool_def("game_create_design_idea", "无需游戏本体直接新建纯提示词游戏灵感构想（支持预填创意简报与全部 5 块核心提示词）", json!({ "name": { "type": "string" }, "subtitle": { "type": "string" }, "category": { "type": "string" }, "ideaBrief": { "type": "string" }, "promptTechniqueNotes": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" }, "uiHudPrompt": { "type": "string" }, "audioSoundscapePrompt": { "type": "string" }, "techPlatformPrompt": { "type": "string" } }), &["name"]),
+        tool_def("game_link_design_source", "将制作完成的本地目录、HTML、URL 或 builtin:<slug> 原位关联到既有纯提示词构想条目", json!({ "gameId": { "type": "string" }, "target": { "type": "string" } }), &["gameId", "target"]),
+        tool_def("game_list_files", "只读且防越界地清点单款项目的代码、美术资产与文档文件清单", json!({ "gameId": { "type": "string" } }), &["gameId"]),
+        tool_def("game_merge_design_idea", "将纯提示词构想无损合体进指定可运行游戏本体（保留最高分/存档/收藏/合集与创意提示词）", json!({ "ideaGameId": { "type": "string" }, "targetGameId": { "type": "string" } }), &["ideaGameId", "targetGameId"]),
     ]
 }
 
@@ -370,9 +372,12 @@ pub fn dispatch_tool_call(
         }
         "game_save_design" => {
             let game_id = req_str(args, "gameId", Some("game_id"))?;
-            let gameplay_prompt = req_str(args, "gameplayPrompt", Some("gameplay_prompt"))?;
-            let art_asset_prompt = req_str(args, "artAssetPrompt", Some("art_asset_prompt"))?;
-            let ui_hud_prompt = opt_str(args, "uiHudPrompt", Some("ui_hud_prompt")).unwrap_or_default();
+            let gameplay_prompt =
+                opt_str(args, "gameplayPrompt", Some("gameplay_prompt")).unwrap_or_default();
+            let art_asset_prompt =
+                opt_str(args, "artAssetPrompt", Some("art_asset_prompt")).unwrap_or_default();
+            let ui_hud_prompt =
+                opt_str(args, "uiHudPrompt", Some("ui_hud_prompt")).unwrap_or_default();
             let audio_soundscape_prompt =
                 opt_str(args, "audioSoundscapePrompt", Some("audio_soundscape_prompt"))
                     .unwrap_or_default();
@@ -383,6 +388,14 @@ pub fn dispatch_tool_call(
                 .save_game_design(
                     &game_id,
                     GameDesignPrompts {
+                        idea_brief: opt_str(args, "ideaBrief", Some("idea_brief"))
+                            .unwrap_or_default(),
+                        prompt_technique_notes: opt_str(
+                            args,
+                            "promptTechniqueNotes",
+                            Some("prompt_technique_notes"),
+                        )
+                        .unwrap_or_default(),
                         gameplay_prompt,
                         art_asset_prompt,
                         ui_hud_prompt,
@@ -398,6 +411,13 @@ pub fn dispatch_tool_call(
             let subtitle = opt_str(args, "subtitle", None);
             let category = opt_str(args, "category", None);
             let prompts = GameDesignPrompts {
+                idea_brief: opt_str(args, "ideaBrief", Some("idea_brief")).unwrap_or_default(),
+                prompt_technique_notes: opt_str(
+                    args,
+                    "promptTechniqueNotes",
+                    Some("prompt_technique_notes"),
+                )
+                .unwrap_or_default(),
                 gameplay_prompt: opt_str(args, "gameplayPrompt", Some("gameplay_prompt"))
                     .unwrap_or_default(),
                 art_asset_prompt: opt_str(args, "artAssetPrompt", Some("art_asset_prompt"))
@@ -427,6 +447,19 @@ pub fn dispatch_tool_call(
             let target = req_str(args, "target", None)?;
             let data = svc
                 .link_design_source(&game_id, &target)
+                .map_err(|e| e.to_string())?;
+            ok_data(&data)
+        }
+        "game_list_files" => {
+            let game_id = req_str(args, "gameId", Some("game_id"))?;
+            let data = svc.list_game_files(&game_id).map_err(|e| e.to_string())?;
+            ok_data(&data)
+        }
+        "game_merge_design_idea" => {
+            let idea_game_id = req_str(args, "ideaGameId", Some("idea_game_id"))?;
+            let target_game_id = req_str(args, "targetGameId", Some("target_game_id"))?;
+            let data = svc
+                .merge_design_idea_into_game(&idea_game_id, &target_game_id)
                 .map_err(|e| e.to_string())?;
             ok_data(&data)
         }

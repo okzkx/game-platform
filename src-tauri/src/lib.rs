@@ -136,6 +136,8 @@ pub fn run(opts: CliOptions) {
             commands::game_save_design,
             commands::game_create_design_idea,
             commands::game_link_design_source,
+            commands::game_list_files,
+            commands::game_merge_design_idea,
         ])
         .run(tauri::generate_context!())
         .expect("运行 game-platform Tauri 应用失败");
