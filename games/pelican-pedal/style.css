@@ -536,6 +536,11 @@ body {
     justify-content: flex-end;
   }
 
+  /* 窄屏触控条已提供专属车铃按钮，隐藏底部工具区重复铃铛 */
+  #btn-bell {
+    display: none;
+  }
+
   .pause-pill {
     bottom: 118px;
     font-size: 11px;

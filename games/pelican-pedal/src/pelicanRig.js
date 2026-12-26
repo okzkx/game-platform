@@ -57,25 +57,100 @@ function createWingFeatherGeo(len, width, thickness) {
   return geo;
 }
 
+/** 为鹈鹕羽躯注入菲涅耳暖橙/冷蓝轮廓光，确保白羽在奶油墙前与逆光机位下边缘清晰分离 */
+function attachPelicanRimShader(mat, rimUniforms) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = rimUniforms.uRimColor;
+    shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform vec3 uRimColor;
+         uniform float uRimStrength;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         float rimF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 1.9);
+         totalEmissiveRadiance += uRimColor * rimF * uRimStrength * 1.45;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'pelican_rim_v2';
+  return mat;
+}
+
+/** 离屏 Canvas 生成撑地脚底柔边接触阴影贴图（加浓中心接触影，确保撑地踏实不悬空） */
+function createFootShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+  g.addColorStop(0, 'rgba(26, 15, 6, 0.85)');
+  g.addColorStop(0.5, 'rgba(28, 17, 7, 0.46)');
+  g.addColorStop(0.82, 'rgba(28, 17, 7, 0.14)');
+  g.addColorStop(1, 'rgba(28, 17, 7, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 构造贴合下喙一路自然垂坠至喉部的水滴形软皮囊网格（非圆球气球） */
+function createTeardropPouchGeometry() {
+  const geo = new THREE.SphereGeometry(0.11, 22, 16);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const tY = y / 0.11;
+    const tZ = z / 0.11;
+    const droop = tY < 0 ? 1.0 + Math.abs(tY) * 0.42 * (0.45 + 0.55 * (tZ * 0.5 + 0.5)) : 0.40;
+    const widthTaper = (1.0 - Math.max(0, -tZ) * 0.52) * (tY < 0 ? 0.78 : 0.92);
+    x *= 0.62 * widthTaper;
+    y *= 0.76 * droop;
+    z *= 1.50;
+    if (tY < 0) z += Math.abs(tY) * 0.032;
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /** 创建完整 3D 卡通鹈鹕及其全身运动学绑定（挂载于 bikeTiltGroup 内部） */
 export function createPelicanRig() {
   const root = new THREE.Group();
   root.name = 'pelican_rig';
 
+  const rimUniforms = {
+    uRimColor: { value: new THREE.Color(0xffb066) },
+    uRimStrength: { value: 0.42 },
+  };
+  const footShadowTex = createFootShadowTexture();
+
   const mats = {
-    feather: new THREE.MeshPhysicalMaterial({
-      color: 0xf9f5eb,
-      roughness: 0.80,
-      metalness: 0.0,
-      sheen: 0.45,
-      sheenColor: new THREE.Color(0xfff8e6),
-      sheenRoughness: 0.65,
-    }),
-    featherShade: new THREE.MeshPhysicalMaterial({
-      color: 0xece4d2,
-      roughness: 0.84,
-      sheen: 0.35,
-    }),
+    feather: attachPelicanRimShader(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf9f5eb,
+        roughness: 0.80,
+        metalness: 0.0,
+        sheen: 0.45,
+        sheenColor: new THREE.Color(0xfff8e6),
+        sheenRoughness: 0.65,
+      }),
+      rimUniforms,
+    ),
+    featherShade: attachPelicanRimShader(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe6dcc8,
+        roughness: 0.84,
+        sheen: 0.35,
+      }),
+      rimUniforms,
+    ),
     wingTip: new THREE.MeshStandardMaterial({
       color: 0x3f434a, // 鹈鹕翼梢典雅炭灰飞羽
       roughness: 0.78,
@@ -92,12 +167,12 @@ export function createPelicanRig() {
       roughness: 0.45,
     }),
     pouch: new THREE.MeshPhysicalMaterial({
-      color: 0xf6b67a,
-      roughness: 0.52,
+      color: 0xf4c28c,
+      roughness: 0.62,
       metalness: 0.0,
-      clearcoat: 0.28,
-      sheen: 0.3,
-      sheenColor: new THREE.Color(0xffdcb0),
+      clearcoat: 0.14,
+      sheen: 0.22,
+      sheenColor: new THREE.Color(0xffe4be),
     }),
     legOrange: new THREE.MeshStandardMaterial({
       color: 0xea7a2e,
@@ -183,56 +258,70 @@ export function createPelicanRig() {
   // 左右大眼（眨眼眼睑 + 可追视瞳孔）
   const eyeLeftGroup = new THREE.Group();
   const eyeRightGroup = new THREE.Group();
-  const pupilLeft = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), mats.pupil);
-  const pupilRight = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), mats.pupil);
-  const highlightGeo = new THREE.SphereGeometry(0.007, 8, 8);
+  const pupilLeft = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), mats.pupil);
+  const pupilRight = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), mats.pupil);
+  const highlightGeo = new THREE.SphereGeometry(0.008, 8, 8);
   const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
+  const eyeRimMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.55 });
+  const eyeRimGeo = new THREE.TorusGeometry(0.048, 0.0055, 8, 20);
+
   for (const [side, eg, pupil] of [[-1, eyeLeftGroup, pupilLeft], [1, eyeRightGroup, pupilRight]]) {
-    eg.position.set(side * 0.108, 0.036, -0.065);
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.040, 14, 12), mats.eyeWhite);
+    eg.position.set(side * 0.112, 0.038, -0.068);
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 12), mats.eyeWhite);
     eg.add(sclera);
-    pupil.position.set(side * 0.022, 0.002, -0.022);
+    // 细巧深色眼眶轮廓环，确保白羽衬托下远近视角均能清晰读出灵动大眼
+    const rim = new THREE.Mesh(eyeRimGeo, eyeRimMat);
+    rim.rotation.y = side * Math.PI * 0.38;
+    rim.position.set(side * 0.012, 0, -0.012);
+    eg.add(rim);
+    pupil.position.set(side * 0.026, 0.002, -0.026);
     const gl = new THREE.Mesh(highlightGeo, highlightMat);
-    gl.position.set(side * 0.009, 0.010, -0.014);
+    gl.position.set(side * 0.010, 0.011, -0.015);
     pupil.add(gl);
     eg.add(pupil);
     headGroup.add(eg);
   }
 
-  // 橘黄长上喙（喙长约头长 1.6 倍，喙尖红钩，严守与前轮间距 ≥0.08）
+  // 橘黄长上喙（喙长约头长 1.9 倍，修长标志性鹈鹕剪影，严守与前轮间距 >=0.08）
   const upperBeakPivot = new THREE.Group();
   upperBeakPivot.position.set(0, 0.005, -0.115);
   headGroup.add(upperBeakPivot);
 
-  const upperBeakGeo = new THREE.CylinderGeometry(0.024, 0.072, 0.36, 14);
+  const upperBeakGeo = new THREE.CylinderGeometry(0.025, 0.074, 0.43, 14);
   upperBeakGeo.rotateX(-Math.PI / 2);
   upperBeakGeo.scale(1.02, 0.56, 1.0);
-  upperBeakGeo.translate(0, 0.016, -0.175);
+  upperBeakGeo.translate(0, 0.016, -0.21);
   const upperBeak = new THREE.Mesh(upperBeakGeo, mats.beak);
   upperBeak.castShadow = true;
   upperBeakPivot.add(upperBeak);
 
   // 向下微弯的经典鹈鹕橘红喙钩
-  const beakHook = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.044, 10), mats.beakTip);
-  beakHook.position.set(0, -0.008, -0.354);
+  const beakHook = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.048, 10), mats.beakTip);
+  beakHook.position.set(0, -0.008, -0.422);
   beakHook.rotation.x = Math.PI * 0.92;
   upperBeakPivot.add(beakHook);
 
-  // 可张合下喙 + 饱满水滴形弹簧大喉囊（贴合下喙全长，接鱼后按弹簧物理鼓大晃荡）
+  // 可张合下喙 + 暗红口腔内壁 + 贴合下喙自然垂坠的水滴形弹簧大喉囊
   const lowerJawPivot = new THREE.Group();
   lowerJawPivot.position.set(0, -0.008, -0.112);
   headGroup.add(lowerJawPivot);
 
-  const lowerRimGeo = new THREE.CylinderGeometry(0.020, 0.064, 0.34, 12);
+  const lowerRimGeo = new THREE.CylinderGeometry(0.025, 0.070, 0.41, 14);
   lowerRimGeo.rotateX(-Math.PI / 2);
-  lowerRimGeo.scale(0.95, 0.28, 1.0);
-  lowerRimGeo.translate(0, -0.004, -0.165);
+  lowerRimGeo.scale(0.96, 0.38, 1.0);
+  lowerRimGeo.translate(0, -0.006, -0.202);
   lowerJawPivot.add(new THREE.Mesh(lowerRimGeo, mats.beak));
 
-  const pouchMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 16), mats.pouch);
-  pouchMesh.position.set(0, -0.046, -0.168);
-  pouchMesh.scale.set(0.66, 0.62, 1.48);
+  const mouthCavityMat = new THREE.MeshStandardMaterial({ color: 0x8f2c28, roughness: 0.78 });
+  const mouthCavity = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.056, 0.26, 12), mouthCavityMat);
+  mouthCavity.rotation.x = -Math.PI / 2;
+  mouthCavity.scale.set(0.86, 0.22, 1.0);
+  mouthCavity.position.set(0, 0.004, -0.14);
+  lowerJawPivot.add(mouthCavity);
+
+  const pouchMesh = new THREE.Mesh(createTeardropPouchGeometry(), mats.pouch);
+  pouchMesh.position.set(0, -0.044, -0.142);
   pouchMesh.castShadow = true;
   lowerJawPivot.add(pouchMesh);
 
@@ -265,25 +354,45 @@ export function createPelicanRig() {
   tipR.position.set(0, BIKE_DIMS.WING_LOWER * 0.82, 0.025);
   wingRLower.add(tipR);
 
-  // 5. 左右双腿（大腿 L1=0.336 / 小腿 L2=0.364，严守 0.48:0.52 比例）与三趾橘红脚蹼
-  const thighGeoL = createLimbGeo(BIKE_DIMS.LEG_UPPER, 0.034, 0.054);
-  const shinGeoL = createLimbGeo(BIKE_DIMS.LEG_LOWER, 0.024, 0.030);
+  // 5. 左右双腿（大腿 L1=0.336 / 小腿 L2=0.364，严守 0.48:0.52 比例，小腿渐细带踝节）与三趾橘红脚蹼
+  const thighGeoL = createLimbGeo(BIKE_DIMS.LEG_UPPER, 0.036, 0.056);
+  const shinGeoL = createLimbGeo(BIKE_DIMS.LEG_LOWER, 0.019, 0.031);
   const footGeoL = createWebbedFootGeo();
 
   const thighL = new THREE.Mesh(thighGeoL, mats.featherShade);
   const shinL = new THREE.Mesh(shinGeoL, mats.legOrange);
   const footL = new THREE.Mesh(footGeoL, mats.legOrange);
+  // 采用 ZYX 欧拉序，令红绿灯停驻态的 -rollZ 精确抵消父级车身左倾零交叉微俯仰
+  footL.rotation.order = 'ZYX';
 
   const thighR = new THREE.Mesh(mirrorGeometryX(thighGeoL), mats.featherShade);
   const shinR = new THREE.Mesh(mirrorGeometryX(shinGeoL), mats.legOrange);
   const footR = new THREE.Mesh(mirrorGeometryX(footGeoL), mats.legOrange);
 
-  // 膝盖圆球关节帽防弯折露缝
+  // 膝盖圆球关节帽 + 髋部圆润过渡球窝（彻底消除大腿圆柱顶面平切脱节）
   const kneeGeo = new THREE.SphereGeometry(0.036, 12, 10);
   const kneeCapL = new THREE.Mesh(kneeGeo, mats.legOrange);
   const kneeCapR = new THREE.Mesh(kneeGeo, mats.legOrange);
+  const hipSocketGeo = new THREE.SphereGeometry(0.072, 14, 12);
+  const hipSocketL = new THREE.Mesh(hipSocketGeo, mats.featherShade);
+  const hipSocketR = new THREE.Mesh(hipSocketGeo, mats.featherShade);
 
-  for (const m of [thighL, shinL, footL, thighR, shinR, footR, kneeCapL, kneeCapR]) {
+  // 红绿灯左脚撑地柔边接触阴影（仅 stopBlend > 0.3 时贴地显现）
+  const footShadowMat = new THREE.MeshBasicMaterial({
+    map: footShadowTex,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const footShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.48), footShadowMat);
+  footShadowMesh.rotation.x = -Math.PI / 2;
+  footShadowMesh.visible = false;
+  root.add(footShadowMesh);
+
+  for (const m of [thighL, shinL, footL, thighR, shinR, footR, kneeCapL, kneeCapR, hipSocketL, hipSocketR]) {
     m.castShadow = true;
     root.add(m);
   }
@@ -379,20 +488,22 @@ export function createPelicanRig() {
   }
 
   /**
-   * 渲染前完整同步全身绑定：2-Bone 解析 IK 踩踏 + 左倾 9° 左脚平贴木板 + 双翼搭把 IK + 围巾 + 大喙大眼
+   * 渲染前完整同步全身绑定：2-Bone 解析 IK 踩踏 + 左倾 9° 左脚平贴木板 + 双翼搭把 IK + 围巾 + 大喙大眼 + 轮廓光
    */
-  function syncVisuals(state, bicycleRig) {
-    // 1. 同步 Verlet 立体围巾几何
-    scarf.syncMeshGeometry();
+  function syncVisuals(state, bicycleRig, rimColor = null, rimStrength = 0.42) {
+    if (rimColor) rimUniforms.uRimColor.value.copy(rimColor);
+    rimUniforms.uRimStrength.value = rimStrength;
+    // 1. 同步 Verlet 立体围巾几何（传入时间以驱动细微布面波浪扭转）
+    scarf.syncMeshGeometry(state.elapsed);
 
-    // 2. 同步张嘴接鱼（最大张角 52°）与弹簧大喉囊体积形变
-    const openRad = state.beakOpen * THREE.MathUtils.degToRad(52);
-    upperBeakPivot.rotation.x = openRad * 0.34;
-    lowerJawPivot.rotation.x = -openRad * 0.66;
+    // 2. 同步张嘴接鱼（上下喙合计明显张开达 56°）与水滴形垂坠大喉囊弹性形变
+    const openRad = state.beakOpen * THREE.MathUtils.degToRad(56);
+    upperBeakPivot.rotation.x = openRad * 0.42;
+    lowerJawPivot.rotation.x = -openRad * 0.58;
 
     const pVal = springPouch.getValue();
-    pouchMesh.scale.set(0.62 + pVal * 0.56, 0.54 + pVal * 0.92, 1.42 + pVal * 0.28);
-    pouchMesh.position.y = -0.036 - pVal * 0.065;
+    pouchMesh.scale.set(0.86 + pVal * 0.34, 0.78 + pVal * 0.58, 0.96 + pVal * 0.14);
+    pouchMesh.position.y = -0.044 - pVal * 0.046;
 
     // 3. 眨眼（每 ~3.4s 眨眼一次）与瞳孔追视飞鱼
     const blinkCycle = state.elapsed % 3.4;
@@ -440,6 +551,7 @@ export function createPelicanRig() {
 
     alignLimbSegment(thighR, _hipR, _kneeR, _legPoleR);
     alignLimbSegment(shinR, _kneeR, _ankleR, _legPoleR);
+    hipSocketR.position.set(_hipR.x - 0.02, _hipR.y + 0.02, _hipR.z);
     kneeCapR.position.copy(_kneeR);
     footR.position.copy(_ankleR);
     // 右脚蹼保持随水平踏板贴合
@@ -447,10 +559,22 @@ export function createPelicanRig() {
 
     alignLimbSegment(thighL, _hipL, _kneeL, _legPoleL);
     alignLimbSegment(shinL, _kneeL, _ankleL, _legPoleL);
+    hipSocketL.position.set(_hipL.x + 0.02, _hipL.y + 0.02, _hipL.z);
     kneeCapL.position.copy(_kneeL);
     footL.position.copy(_ankleL);
     // 左脚蹼在停驻态施加 -rollZ * w 反向滚转补偿，使脚掌底面与水平栈道 100% 严丝合缝平行贴地
     footL.rotation.set(0.04 * (1 - w), 0.14 * w, -state.rollZ * w);
+
+    // 同步左脚撑地接触阴影贴花（紧贴木栈道表面，清晰稳固无悬空感）
+    footShadowMesh.visible = w > 0.35;
+    if (footShadowMesh.visible) {
+      footShadowMat.opacity = clamp((w - 0.35) / 0.65, 0, 1) * 0.96;
+      footShadowMesh.position.set(_ankleL.x, _ankleL.y - BIKE_DIMS.SOLE_OFFSET + 0.008, _ankleL.z - 0.04);
+      footShadowMesh.rotation.set(-Math.PI / 2, 0, 0);
+      footShadowMesh.rotation.y = 0;
+      footShadowMesh.rotation.order = 'ZYX';
+      footShadowMesh.rotation.z = -state.rollZ * w;
+    }
 
     // 记录实时脚踝贴合精度供自动验收断言
     const soleWorldY =
@@ -489,6 +613,7 @@ export function createPelicanRig() {
 
   function dispose() {
     scarf.dispose();
+    footShadowTex.dispose();
     root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {

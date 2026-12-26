@@ -45,7 +45,7 @@ function createSpokedWheel(hasRedVerifySpoke, mats) {
   // 5. 16 根不锈钢辐条（前轮 #0 辐条加粗至 0.010 并染鲜红 #e53935 作为无滑动肉眼自检标尺）
   const spokeLen = 0.305;
   const normalSpokeGeo = new THREE.CylinderGeometry(0.0045, 0.0045, spokeLen, 6);
-  const redSpokeGeo = new THREE.CylinderGeometry(0.010, 0.010, spokeLen, 8);
+  const redSpokeGeo = hasRedVerifySpoke ? new THREE.CylinderGeometry(0.010, 0.010, spokeLen, 8) : null;
   for (let i = 0; i < 16; i++) {
     const ang = (i / 16) * Math.PI * 2;
     const isRed = hasRedVerifySpoke && i === 0;
@@ -110,10 +110,11 @@ function createWickerBasket(mats) {
     const tl = new THREE.Mesh(tailGeo, fm);
     tl.position.z = 0.088;
     fg.add(b, tl);
-    const ang = (i / 8) * Math.PI * 2 + 0.3;
-    const rad = 0.055 + (i % 2) * 0.045;
-    fg.position.set(Math.cos(ang) * rad, 0.06 + Math.floor(i / 3) * 0.055, Math.sin(ang) * rad);
-    fg.rotation.set(0.55 + (i % 3) * 0.2, ang, (i % 2 ? 1 : -1) * 0.35);
+    const ang = (i / 8) * Math.PI * 2 + 0.35;
+    const rad = 0.055 + (i % 2) * 0.058;
+    // 抬升鱼体堆叠高度使捕获 4~6 条鱼时清晰露出藤篓上缘，与 HUD 捕鱼数直观一致
+    fg.position.set(Math.cos(ang) * rad, 0.115 + (i % 3) * 0.032, Math.sin(ang) * rad);
+    fg.rotation.set(0.45 + (i % 3) * 0.18, ang, (i % 2 ? 1 : -1) * 0.32);
     fg.visible = false;
     basketGroup.add(fg);
     basketFish.push(fg);
@@ -284,7 +285,7 @@ export function createBicycleRig() {
   const { basketGroup, basketFish } = createWickerBasket(mats);
   bikeTiltGroup.add(basketGroup);
 
-  // 4. 后轮（位于 REAZ_Z = +0.69，精确切地 y=0）
+  // 4. 后轮（位于 REAR_Z = +0.69，精确切地 y=0）
   const rearWheel = createSpokedWheel(false, mats);
   rearWheel.position.set(0, BIKE_DIMS.WHEEL_RADIUS, BIKE_DIMS.REAR_Z);
   bikeTiltGroup.add(rearWheel);
@@ -387,54 +388,101 @@ export function createBicycleRig() {
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
+        varying vec3 vViewNormal;
+        varying vec3 vViewPos;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vViewNormal = normalize(normalMatrix * normal);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uOpacity;
         uniform vec3 uColor;
         varying vec2 vUv;
+        varying vec3 vViewNormal;
+        varying vec3 vViewPos;
         void main() {
-          float fade = smoothstep(0.0, 0.92, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-          vec3 col = uColor * fade * uOpacity * 0.65;
-          gl_FragColor = vec4(col, 0.0); // Alpha 恒 0 严格保护透明天空背景
+          // 轴向与视空间法线双平滑衰减，零 UV 接缝柔和融进前方地面聚光斑
+          float axial = smoothstep(0.0, 0.78, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
+          float softEdge = pow(abs(dot(normalize(vViewNormal), normalize(vViewPos))), 2.1);
+          vec3 col = uColor * axial * softEdge * uOpacity * 0.17;
+          gl_FragColor = vec4(col, 0.0);
         }
       `,
       side: THREE.DoubleSide,
     }),
   );
-  const beamGeo = new THREE.ConeGeometry(1.18, 6.2, 24, 1, true);
-  beamGeo.translate(0, -3.1, 0);
+  // 圆锥尖端锚定车灯透镜前方，宽口沿 -Z 车头正前下方投射（+PI/2 绕 X 轴将 -Y 映至 -Z 前方）
+  const beamGeo = new THREE.ConeGeometry(0.88, 5.2, 24, 1, true);
+  beamGeo.translate(0, -2.6, 0);
   beamGeo.rotateX(Math.PI / 2 - 0.14);
   const beamMesh = new THREE.Mesh(beamGeo, beamConeMat);
-  beamMesh.position.set(lampPosLocal.x, lampPosLocal.y, lampPosLocal.z - 0.06);
+  beamMesh.position.set(lampPosLocal.x, lampPosLocal.y, lampPosLocal.z - 0.12);
+  beamMesh.renderOrder = -1;
   beamMesh.visible = false;
   steerPivot.add(beamMesh);
 
-  // 6. 湖水绿链罩、牙盘、180° 曲柄与保持水平的左右脚踏板
-  const chainGuard = new THREE.Mesh(
-    createTubeBetween(
-      new THREE.Vector3(0.062, BIKE_DIMS.BB_Y, BIKE_DIMS.BB_Z),
-      new THREE.Vector3(0.062, BIKE_DIMS.WHEEL_RADIUS, BIKE_DIMS.REAR_Z),
-      0.068,
-      0.036,
-      14,
-    ),
-    mats.frame,
+  // 6. 金属齿形牙盘、闭合金属链条环（绕前牙盘至后飞轮）、180° 曲柄与保持水平的左右脚踏板
+  const chainMat = new THREE.MeshStandardMaterial({
+    color: 0x3b424c,
+    roughness: 0.34,
+    metalness: 0.88,
+  });
+  // 闭合金属链条（沿前牙盘 r=0.095 与后飞轮 r=0.044 外切线闭合）
+  const chainPath = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(0.058, BIKE_DIMS.BB_Y + 0.095, BIKE_DIMS.BB_Z),
+      new THREE.Vector3(0.058, BIKE_DIMS.WHEEL_RADIUS + 0.044, BIKE_DIMS.REAR_Z),
+      new THREE.Vector3(0.058, BIKE_DIMS.WHEEL_RADIUS, BIKE_DIMS.REAR_Z + 0.046),
+      new THREE.Vector3(0.058, BIKE_DIMS.WHEEL_RADIUS - 0.044, BIKE_DIMS.REAR_Z),
+      new THREE.Vector3(0.058, BIKE_DIMS.BB_Y - 0.095, BIKE_DIMS.BB_Z),
+      new THREE.Vector3(0.058, BIKE_DIMS.BB_Y, BIKE_DIMS.BB_Z - 0.095),
+    ],
+    true,
   );
-  chainGuard.scale.set(0.32, 1, 1);
-  bikeTiltGroup.add(chainGuard);
+  const chainMesh = new THREE.Mesh(new THREE.TubeGeometry(chainPath, 44, 0.0085, 8, true), chainMat);
+  chainMesh.castShadow = true;
+  bikeTiltGroup.add(chainMesh);
+
+  // 后轮飞轮小齿轮
+  const rearCog = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.014, 16), chainMat);
+  rearCog.rotation.z = Math.PI / 2;
+  rearCog.position.set(0.058, BIKE_DIMS.WHEEL_RADIUS, BIKE_DIMS.REAR_Z);
+  bikeTiltGroup.add(rearCog);
 
   const crankPivot = new THREE.Group();
   crankPivot.position.copy(pBB);
   bikeTiltGroup.add(crankPivot);
 
-  const chainring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.012, 24), mats.chrome);
-  chainring.rotation.z = Math.PI / 2;
-  chainring.position.x = 0.056;
-  crankPivot.add(chainring);
+  // 镂空金属五爪齿形牙盘（外圈 + 5 爪辐条 + 16 颗立体盘齿，随曲柄真实旋转）
+  const gearGroup = new THREE.Group();
+  gearGroup.position.x = 0.058;
+  const gearRing = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.010, 8, 28), mats.chrome);
+  gearRing.rotation.y = Math.PI / 2;
+  gearGroup.add(gearRing);
+  const gearHub = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 14), chainMat);
+  gearHub.rotation.z = Math.PI / 2;
+  gearGroup.add(gearHub);
+  const spiderGeo = new THREE.BoxGeometry(0.010, 0.084, 0.014);
+  for (let s = 0; s < 5; s++) {
+    const a = (s / 5) * Math.PI * 2;
+    const sp = new THREE.Mesh(spiderGeo, mats.chrome);
+    sp.position.set(0, Math.cos(a) * 0.044, -Math.sin(a) * 0.044);
+    sp.rotation.x = -a;
+    gearGroup.add(sp);
+  }
+  const toothGeo = new THREE.BoxGeometry(0.009, 0.016, 0.012);
+  for (let t = 0; t < 18; t++) {
+    const a = (t / 18) * Math.PI * 2;
+    const th = new THREE.Mesh(toothGeo, chainMat);
+    th.position.set(0, Math.cos(a) * 0.098, -Math.sin(a) * 0.098);
+    th.rotation.x = -a;
+    gearGroup.add(th);
+  }
+  crankPivot.add(gearGroup);
 
   // 右曲柄（θR = 0 朝 +Y 上方），左曲柄（180° 对称朝 -Y 下方）
   const crankArmGeo = new THREE.BoxGeometry(0.018, BIKE_DIMS.CRANK_R + 0.02, 0.026);
@@ -467,7 +515,7 @@ export function createBicycleRig() {
   const _gripWorld = new THREE.Vector3();
 
   /** 同步车轮无滑旋转、180° 曲柄与水平踏板、车把转向、车身压弯/左倾、灯效与鱼篓堆鱼 */
-  function sync(state) {
+  function sync(state, lampEmissive = 0) {
     bikeRoot.position.set(state.laneX, BIKE_DIMS.BOARD_Y, 0);
     bikeRoot.rotation.y = state.yawY;
     bikeTiltGroup.rotation.z = state.rollZ;
@@ -495,8 +543,8 @@ export function createBicycleRig() {
     }
 
     // 车灯与保 Alpha 光锥仅随暮色/星河点亮，正午/落日严格为 0
-    mats.headLampLens.emissiveIntensity = state.lampEmissive;
-    const beamOpacity = clamp(state.lampEmissive / 2.2, 0, 1);
+    mats.headLampLens.emissiveIntensity = lampEmissive;
+    const beamOpacity = clamp(lampEmissive / 2.2, 0, 1);
     beamMesh.visible = beamOpacity > 0.04;
     beamConeMat.uniforms.uOpacity.value = beamOpacity;
 

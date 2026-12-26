@@ -1,6 +1,6 @@
 /**
  * L4 只读多视角确定性验收挂钩（静态导入，仅 URL 含 ?autotest=1 时挂载）
- * 职责边界：覆盖步骤 9 必验 8 视角（黄金落日追尾、正侧红辐条双帧无滑、红绿灯左倾 9° 撑地、
+ * 职责边界：覆盖 7 组三维实机确定性验收机位预设（黄金落日追尾、正侧红辐条双帧无滑、红绿灯左倾 9° 撑地、
  * 接鱼鼓囊、星河夜骑、电影低角围巾、窄屏 412×844），零侵入正常游玩。
  */
 import * as THREE from 'three';
@@ -28,6 +28,14 @@ export function installAutotestHook(ctx) {
       setRuntime({ camMode: 0, moodIdx: 2, theme: 'warm_beige', paused: false });
       for (let i = 0; i < 120; i++) {
         director.stepFixed(FIXED_DT, { throttle: 0.72, brake: 0, steer: 0, catchFish: false }, true);
+        // 持续侧风将围巾尾段向后上方（左后外侧）甩出背部轮廓 1+ 个头宽，呈飘逸 S 弧线
+        st.crossWindX = -2.85;
+        pelican.stepFixedPhysics(FIXED_DT, st, bicycle.tiltGroup);
+      }
+      // 头部向右侧轻转 24°，在 3/4 侧后机位下清晰展露黑框大眼白、修长橘黄大喙与垂坠暖米喉囊
+      st.lookAtFishYaw = -0.58;
+      for (let i = 0; i < 10; i++) {
+        st.crossWindX = -2.85;
         pelican.stepFixedPhysics(FIXED_DT, st, bicycle.tiltGroup);
       }
       // 前方放置一条闪光跃空黄金锦鲤增强首屏海岸生机
@@ -60,20 +68,20 @@ export function installAutotestHook(ctx) {
       director.resetRun(false);
       pelican.resetPose(bicycle.tiltGroup);
       setRuntime({ camMode: 3, moodIdx: 2, theme: 'warm_beige', paused: false });
-      // 摆位于斑马线停线前，刹停触发完整左倾 +9° 左脚稳踩木栈道 y=0、右脚 2 点钟发力位 + 过街小螃蟹/海龟 + 文明等灯 +150
-      st.worldDist = 68.4;
-      st.crosswalk.nextS = 72.0;
+      // 摆位于斑马线停线前，刹停触发完整左倾 +9° 左脚平贴木板 y=0（带接触影）、过街螃蟹与醒目红灯全入画
+      st.worldDist = 66.8;
+      st.crosswalk.nextS = 70.2;
       st.crosswalk.phase = 'red';
       st.crosswalk.phaseTimer = 2.6;
-      st.crosswalk.crossersProgress = 0.45;
+      st.crosswalk.crossersProgress = 0.52;
       for (let i = 0; i < 240; i++) {
         director.stepFixed(FIXED_DT, { throttle: 0, brake: 1, steer: 0, catchFish: false }, true);
         pelican.stepFixedPhysics(FIXED_DT, st, bicycle.tiltGroup);
       }
-      // 自由轨道机位切至左前 3/4 低角近景，清晰展示左倾 9°、左脚蹼严丝合缝贴木板、斑马线与红灯过街小动物
-      orbitCtrl.setAngles(THREE.MathUtils.degToRad(-46), THREE.MathUtils.degToRad(14), 2.75, true);
+      // 后拉微偏左后视角：低矮发光红绿灯头落于右上三分点且保留天空留白，左倾 9° 撑地脚底与过街小螃蟹尽收眼底
+      orbitCtrl.setAngles(THREE.MathUtils.degToRad(-24), THREE.MathUtils.degToRad(14), 4.05, true);
       hud.showEventBanner('🌟 文明绅士鹈鹕 +150 分！', 'gold', 5.0);
-      setRuntime({ paused: true });
+      setRuntime({ paused: true, hidePausePill: true });
       renderNow(0.016, true);
       return getSnapshot();
     }
@@ -86,28 +94,32 @@ export function installAutotestHook(ctx) {
       st.pouchFishGolden[0] = false;
       st.pouchFishGolden[1] = true;
       st.basketFishCount = 4;
+      st.totalFishCaught = 6; // 与喉囊 2/3 + 鱼篓 4 条严格同源一致
       st.score = 650;
       st.combo = 3;
+      st.worldDist = 7.4; // 错开背景黑色路灯杆相位，彻底避免灯杆从鹈鹕头后穿出
       for (let i = 0; i < 90; i++) {
-        director.stepFixed(FIXED_DT, { throttle: 0.72, brake: 0, steer: 0, catchFish: i >= 65 }, false);
+        director.stepFixed(FIXED_DT, { throttle: 0.72, brake: 0, steer: 0, catchFish: i >= 45 }, false);
         pelican.stepFixedPhysics(FIXED_DT, st, bicycle.tiltGroup);
       }
-      pelican.pulsePouch(2.4);
-      for (let i = 0; i < 12; i++) {
+      st.beakOpen = 0.94;
+      pelican.pulsePouch(1.6);
+      for (let i = 0; i < 8; i++) {
         pelican.stepFixedPhysics(FIXED_DT, st, bicycle.tiltGroup);
       }
-      // 在张开的大橘黄喙前 0.42m 放置跃空黄金锦鲤，展现捕捉高潮与鼓胀大喉囊
+      // 清除无关障碍，将柔鳍黄金锦鲤置于张开的大橘黄上下喙正前方（远离左上 HUD 且避开背景灯杆）
       const f = director.spawnLeapingFish(true);
       if (f) {
-        f.s = st.worldDist + 0.88;
-        f.x = st.laneX - 0.14;
-        f.y = 1.54;
-        f.vx = 0.8;
-        f.vy = 0.4;
+        f.s = st.worldDist + 0.50;
+        f.x = st.laneX - 0.05;
+        f.y = 1.42;
+        f.vx = 0.22;
+        f.vz = 1.85;
+        f.vy = -0.35;
       }
-      orbitCtrl.setAngles(THREE.MathUtils.degToRad(-122), THREE.MathUtils.degToRad(13), 2.55, true);
+      orbitCtrl.setAngles(THREE.MathUtils.degToRad(-126), THREE.MathUtils.degToRad(11), 2.85, true);
       hud.showEventBanner('🐟 黄金锦鲤 +150 · 喉囊鼓大！', 'gold', 5.0);
-      setRuntime({ paused: true });
+      setRuntime({ paused: true, hidePausePill: true });
       renderNow(0.016, true);
       return getSnapshot();
     }
@@ -117,6 +129,7 @@ export function installAutotestHook(ctx) {
       pelican.resetPose(bicycle.tiltGroup);
       setRuntime({ camMode: 0, moodIdx: 0, theme: 'dark', paused: false });
       st.basketFishCount = 5;
+      st.totalFishCaught = 5;
       st.score = 1280;
       for (let i = 0; i < 110; i++) {
         director.stepFixed(FIXED_DT, { throttle: 0.78, brake: 0, steer: 0, catchFish: false }, true);
@@ -132,6 +145,7 @@ export function installAutotestHook(ctx) {
       setRuntime({ camMode: 2, moodIdx: 2, theme: 'warm_beige', paused: false });
       st.crossWindX = 1.25;
       st.basketFishCount = 6;
+      st.totalFishCaught = 6;
       for (let i = 0; i < 150; i++) {
         director.stepFixed(FIXED_DT, { throttle: 0.96, brake: 0, steer: 0, catchFish: false }, false);
         st.crossWindX = 1.2;
@@ -146,6 +160,7 @@ export function installAutotestHook(ctx) {
       pelican.resetPose(bicycle.tiltGroup);
       setRuntime({ camMode: 0, moodIdx: 2, theme: 'light', paused: false });
       st.pouchFishCount = 1;
+      st.totalFishCaught = 1;
       st.score = 420;
       for (let i = 0; i < 80; i++) {
         director.stepFixed(FIXED_DT, { throttle: 0.72, brake: 0, steer: 0, catchFish: false }, true);

@@ -2,7 +2,6 @@
  * L3 海岸骑行运动学、无滑动滚轮、棘轮停驻 2 点钟发力位、可逆左倾 9° 红绿灯状态机与海岸事件导演
  * 职责边界：纯状态机与固定子步逻辑，通过只读状态快照与定长事件队列驱动渲染、音频与 HUD，热循环零 GC。
  */
-import * as THREE from 'three';
 import {
   BIKE_DIMS,
   clamp,
@@ -71,8 +70,7 @@ export function createGameplayDirector() {
     politeStops: 0,
     autopilot: true,
 
-    // 海岸生态与路口动态池（9.2 填充后由同一导演推进）
-    lampEmissive: 0,
+    // 海岸生态与红绿灯路口定长实体池
     crosswalk: {
       nextS: 72,
       phase: 'green', // 'green' | 'yellow' | 'red'
@@ -100,10 +98,9 @@ export function createGameplayDirector() {
       y: -1.2,
       vx: 0,
       vy: 0,
-      vs: 0,
+      vz: 0,
       age: 0,
       caught: false,
-      splashed: false,
     });
   }
   for (let i = 0; i < 4; i++) {
@@ -115,7 +112,6 @@ export function createGameplayDirector() {
       vx: 0,
       spin: 0,
       hitCooldown: 0,
-      colorIndex: i,
     });
   }
   for (let i = 0; i < 6; i++) {
@@ -255,10 +251,9 @@ export function createGameplayDirector() {
     const targetX = clamp(state.laneX + (Math.random() - 0.5) * 1.35, -0.95, 0.95);
     slot.vx = (targetX - slot.x) / (flightTime * 0.58);
     slot.vy = 6.2 + Math.random() * 0.6;
-    slot.vs = 0;
+    slot.vz = 0;
     slot.age = 0;
     slot.caught = false;
-    slot.splashed = false;
     return slot;
   }
 
@@ -286,8 +281,12 @@ export function createGameplayDirector() {
     const cw = state.crosswalk;
     const zCross = state.worldDist - cw.nextS; // 负值表示路口在车前
 
-    // 1. 遇到红灯或即将转红的黄灯，提前在停线前平滑减速至 0 展示左倾 9° 撑地
-    if ((cw.phase === 'red' || cw.phase === 'yellow') && zCross < -2.2 && zCross > -15.5) {
+    // 1. 遇到红灯或即将转红的黄灯，提前在停线前平滑减速并在低速贴线区间保压刹停防误闯红灯
+    if (
+      (cw.phase === 'red' || cw.phase === 'yellow') &&
+      zCross > -16.5 &&
+      (zCross < -2.2 || (zCross < -0.4 && state.speed < 3.5))
+    ) {
       const distToStop = Math.max(0.2, Math.abs(zCross) - 3.6);
       const safeSpeed = Math.min(CRUISE_SPEED, distToStop * 0.85);
       if (state.speed > safeSpeed || distToStop < 1.2) {
@@ -481,7 +480,10 @@ export function createGameplayDirector() {
       nextFishSpawnDist = state.worldDist + 13 + Math.random() * 9;
     }
 
-    let nearestFish = null;
+    let hasNearestFish = false;
+    let nearDx = 0;
+    let nearDy = 0;
+    let nearDz = 0;
     let nearestFishD2 = 64;
     for (let i = 0; i < state.fishPool.length; i++) {
       const f = state.fishPool[i];
@@ -499,7 +501,10 @@ export function createGameplayDirector() {
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 < nearestFishD2 && zf < 1.2) {
           nearestFishD2 = d2;
-          nearestFish = { f, dx, dy, dz };
+          hasNearestFish = true;
+          nearDx = dx;
+          nearDy = dy;
+          nearDz = dz;
         }
 
         // 张嘴命中判定（大喙范围宽容舒适，手感爽快）
@@ -534,9 +539,9 @@ export function createGameplayDirector() {
     }
 
     // 鹈鹕大眼与头部温柔追视最近跃空飞鱼
-    if (nearestFish) {
-      const targetFishYaw = clamp(Math.atan2(-nearestFish.dx, Math.max(0.8, -nearestFish.dz)), -0.55, 0.55);
-      const targetFishPitch = clamp(nearestFish.dy * 0.45, -0.4, 0.5);
+    if (hasNearestFish) {
+      const targetFishYaw = clamp(Math.atan2(-nearDx, Math.max(0.8, -nearDz)), -0.55, 0.55);
+      const targetFishPitch = clamp(nearDy * 0.45, -0.4, 0.5);
       state.lookAtFishYaw = lerp(state.lookAtFishYaw, targetFishYaw, expDamp(8, simDt));
       state.lookAtFishPitch = lerp(state.lookAtFishPitch, targetFishPitch, expDamp(8, simDt));
     } else {
@@ -653,6 +658,10 @@ export function createGameplayDirector() {
     }
   }
 
+  function setAutopilot(enabled) {
+    state.autopilot = Boolean(enabled);
+  }
+
   function drainEvents(handler) {
     for (let i = 0; i < events.length; i++) handler(events[i]);
     events.length = 0;
@@ -661,6 +670,7 @@ export function createGameplayDirector() {
   return {
     state,
     resetRun,
+    setAutopilot,
     triggerBell,
     triggerBeakCatch,
     spawnLeapingFish,

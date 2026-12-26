@@ -53,6 +53,8 @@ let hostVolume = typeof sdk?.getRawVolume === 'function' ? sdk.getRawVolume() : 
 let bestScore = 0;
 let bestDistM = 0;
 let lifetimeFish = 0;
+let sessionFishAdded = 0;
+let lastSavedRaw = null;
 let lastSubmittedScore = 0;
 let saveDebounce = 0;
 let scoreSubmitCooldown = 0;
@@ -78,7 +80,7 @@ function buildSavePayload() {
     v: SAVE_VERSION,
     bestScore,
     bestDistM,
-    totalFish: Math.max(lifetimeFish, st.totalFishCaught),
+    totalFish: lifetimeFish,
     moodIdx,
     savedTheme: hostTheme,
     localMuted,
@@ -104,12 +106,15 @@ function scheduleSaveState() {
   saveDebounce = window.setTimeout(flushSaveState, 600);
 }
 
-/** 带版本与宿主主题保护的存档恢复，避免浅色旧档在深色宿主下刺眼覆盖星河夜骑 */
+/** 带版本与宿主主题保护的存档恢复，避免浅色主题存档在深色宿主下刺眼覆盖星河夜骑 */
 function hydrateSavedState(raw) {
   if (!raw || typeof raw !== 'object') return;
+  lastSavedRaw = raw;
   if (Number(raw.bestScore) > bestScore) bestScore = Number(raw.bestScore);
   if (Number(raw.bestDistM) > bestDistM) bestDistM = Number(raw.bestDistM);
-  if (Number(raw.totalFish) > lifetimeFish) lifetimeFish = Number(raw.totalFish);
+  if (Number(raw.totalFish) >= 0) {
+    lifetimeFish = Math.max(lifetimeFish, Number(raw.totalFish) + sessionFishAdded);
+  }
   if (typeof raw.localMuted === 'boolean') localMuted = raw.localMuted;
 
   const sameTheme = raw.v === SAVE_VERSION && raw.savedTheme === hostTheme;
@@ -133,21 +138,23 @@ function submitScoreIfImproved(force = false) {
 
 function renderNow(dt, snap = false) {
   const st = director.state;
-  st.lampEmissive = stage.curMood.lampEmissive;
-  bicycle.sync(st);
-  pelican.syncVisuals(st, bicycle);
+  const shouldSnap = snap || snapCamNext;
+  // 先更新相机四元数与投影矩阵，保证暂停态切机位时路灯光晕与金星公告板朝向严格对齐当前镜头
+  stage.updateCamera(dt, camMode, st.laneX, Math.min(1, st.speed / 9.5), shouldSnap);
+  snapCamNext = false;
+  bicycle.sync(st, stage.curMood.lampEmissive);
+  const rimStr = camMode === 2 ? 1.18 : stage.curMood.nightFactor > 0.5 ? 0.62 : moodIdx === 3 ? 0.16 : 0.48;
+  pelican.syncVisuals(st, bicycle, stage.curMood.rimColor, rimStr);
   const nearestLamps = coast.sync(st, stage.curMood, stage.camera);
   stage.updateDynamicLights(st.laneX, st.yawY, nearestLamps);
-  stage.updateCamera(dt, camMode, st.laneX, Math.min(1, st.speed / 9.5), snap || snapCamNext);
-  snapCamNext = false;
   hud.sync(dt, st);
-  stage.renderFrame(dt, st.elapsed, snap);
+  stage.renderFrame(dt, st.elapsed, shouldSnap);
 }
 
 const hud = createPostcardHud({
   onToggleAutopilot() {
     audio.unlock();
-    director.state.autopilot = !director.state.autopilot;
+    director.setAutopilot(!director.state.autopilot);
     hud.showEventBanner(director.state.autopilot ? '🚴 已开启演示自动巡航' : '🎮 已切换手动骑行', 'teal', 1.8);
     if (isPausedNow()) dirtyRender = true;
   },
@@ -197,6 +204,10 @@ const hud = createPostcardHud({
   onReset() {
     audio.unlock();
     submitScoreIfImproved(true);
+    userPaused = false;
+    hud.setPausedUI(false);
+    lastNow = performance.now();
+    if (!hostPaused) audio.resume();
     director.resetRun(true);
     pelican.resetPose(bicycle.tiltGroup);
     hud.clearEventBanner();
@@ -269,9 +280,10 @@ if (sdk) {
     }),
   );
   sdkUnsubs.push(
-    sdk.onAudioChange(({ muted, rawVolume }) => {
+    sdk.onAudioChange(({ muted, rawVolume, volume }) => {
       hostMuted = Boolean(muted);
-      if (typeof rawVolume === 'number') hostVolume = rawVolume;
+      const nextVol = typeof rawVolume === 'number' ? rawVolume : volume;
+      if (typeof nextVol === 'number') hostVolume = nextVol;
       syncAudioBus();
     }),
   );
@@ -279,7 +291,13 @@ if (sdk) {
     sdk.onThemeChange((nextTheme) => {
       hostTheme = nextTheme || 'light';
       hud.setThemeUI(hostTheme);
-      moodIdx = defaultMoodForTheme(hostTheme);
+      const savedMatchesTheme =
+        lastSavedRaw?.v === SAVE_VERSION &&
+        lastSavedRaw.savedTheme === hostTheme &&
+        Number.isInteger(lastSavedRaw.moodIdx) &&
+        lastSavedRaw.moodIdx >= 0 &&
+        lastSavedRaw.moodIdx <= 3;
+      moodIdx = savedMatchesTheme ? lastSavedRaw.moodIdx : defaultMoodForTheme(hostTheme);
       stage.setMoodTarget(moodIdx, isPausedNow());
       hud.setMoodUI(moodIdx);
       if (isPausedNow()) dirtyRender = true;
@@ -360,7 +378,7 @@ if (new URLSearchParams(location.search).get('autotest') === '1') {
       }
       if (typeof opts.paused === 'boolean') {
         userPaused = opts.paused;
-        hud.setPausedUI(userPaused);
+        hud.setPausedUI(opts.hidePausePill ? false : userPaused);
       }
       if (opts.theme) {
         hostTheme = opts.theme;
@@ -426,6 +444,8 @@ function tick(now) {
     } else if (ev.type === 'freewheel_click') {
       audio.playFreewheelClick(ev.payload?.speed);
     } else if (ev.type === 'fish_caught') {
+      lifetimeFish += 1;
+      sessionFishAdded += 1;
       pelican.pulsePouch(3.4);
       audio.playFishCatch(ev.payload?.golden);
       hud.showEventBanner(

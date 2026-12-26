@@ -14,30 +14,30 @@ export const MOOD_PRESETS = [
     skyMid: new THREE.Color(0x132240),
     skyHor: new THREE.Color(0x1d3154),
     sunColor: new THREE.Color(0x9fb8ff),
-    sunIntensity: 0.68,
-    sunPos: new THREE.Vector3(-18, 22, -16),
+    sunIntensity: 0.65,
+    sunPos: new THREE.Vector3(-18, 12, -48), // 与左上角星夜弯月方位一致，在深蓝海面投射银色月光波光带
     hemiSky: new THREE.Color(0x283e6d),
     hemiGround: new THREE.Color(0x0b1222),
-    hemiIntensity: 0.50,
-    rimColor: new THREE.Color(0x6ea8ff),
-    rimIntensity: 1.40, // 星河夜骑冷蓝月光轮廓光，清晰分离暗部剪影
-    fogColor: new THREE.Color(0x162542),
-    fogNear: 36,
-    fogFar: 135,
+    hemiIntensity: 0.42,
+    rimColor: new THREE.Color(0x8fb4ff),
+    rimIntensity: 1.55, // 星河夜骑冷蓝月光轮廓光
+    fogColor: new THREE.Color(0x060b18),
+    fogNear: 42,
+    fogFar: 155,
     headlightIntensity: 24.0,
-    lampIntensity: 15.0,
+    lampIntensity: 9.5,
     lampEmissive: 2.2,
     bloomThreshold: 0.78,
-    bloomStrength: 0.34,
-    exposure: 0.96,
+    bloomStrength: 0.32,
+    exposure: 0.94,
     starMix: 1.0,
     sunDiscMix: 0.0,
     nightFactor: 1.0,
-    seaShallow: new THREE.Color(0x13334c),
-    seaMid: new THREE.Color(0x0b213b),
-    seaDeep: new THREE.Color(0x071326),
-    seaSunSpec: new THREE.Color(0x9dc2ff),
-    seaSpecStr: 0.42,
+    seaShallow: new THREE.Color(0x0a2138),
+    seaMid: new THREE.Color(0x061529),
+    seaDeep: new THREE.Color(0x030a17),
+    seaSunSpec: new THREE.Color(0xa6ccff),
+    seaSpecStr: 0.72,
   },
   {
     id: 'twilight_dusk',
@@ -78,13 +78,13 @@ export const MOOD_PRESETS = [
     skyMid: new THREE.Color(0xf8b96d),
     skyHor: new THREE.Color(0xfce3b6),
     sunColor: new THREE.Color(0xffc985),
-    sunIntensity: 2.85,
-    sunPos: new THREE.Vector3(-36, 13, -24),
+    sunIntensity: 2.75,
+    sunPos: new THREE.Vector3(-34, 11, -36), // 左前方落日斜阳，既在追尾左侧海面拉出暖金波光带，又在电影低角实现真实逆光
     hemiSky: new THREE.Color(0xfbd39b),
     hemiGround: new THREE.Color(0x8c6244),
-    hemiIntensity: 0.74,
-    rimColor: new THREE.Color(0xffe0a8),
-    rimIntensity: 0.52,
+    hemiIntensity: 0.66,
+    rimColor: new THREE.Color(0xffb066),
+    rimIntensity: 0.65,
     fogColor: new THREE.Color(0xf6cfa0),
     fogNear: 48,
     fogFar: 175,
@@ -92,16 +92,16 @@ export const MOOD_PRESETS = [
     lampIntensity: 0.0001,
     lampEmissive: 0.0,
     bloomThreshold: 0.92,
-    bloomStrength: 0.11,
-    exposure: 1.02,
+    bloomStrength: 0.10,
+    exposure: 1.00,
     starMix: 0.0,
     sunDiscMix: 1.0,
     nightFactor: 0.0,
-    seaShallow: new THREE.Color(0x3baea8),
-    seaMid: new THREE.Color(0x1e6f8c),
-    seaDeep: new THREE.Color(0x134a6e),
-    seaSunSpec: new THREE.Color(0xffd288),
-    seaSpecStr: 0.85,
+    seaShallow: new THREE.Color(0x26797d),
+    seaMid: new THREE.Color(0x154d6e),
+    seaDeep: new THREE.Color(0x0d2b4d),
+    seaSunSpec: new THREE.Color(0xffd27a),
+    seaSpecStr: 0.92,
   },
   {
     id: 'noon_breeze',
@@ -294,12 +294,14 @@ const COMPOSITE_FRAG = /* glsl */ `
         float tw = 0.60 + 0.40 * sin(uTime * (1.8 + r * 4.0) + r * 60.0);
         skySrgb += vec3(0.86, 0.91, 1.0) * star * tw * smoothstep(0.04, 0.20, rayDir.y) * uStarMix;
       }
-      vec3 moonDir = normalize(vec3(-0.52, 0.44, -0.73));
+      // 星河夜骑左上视野清晰可见的明亮细弯月与冷蓝月晕
+      vec3 moonDir = normalize(vec3(-0.34, 0.24, -0.91));
       float mDot = dot(rayDir, moonDir);
-      float mDisc = smoothstep(0.9985, 0.9992, mDot);
-      float mCut = smoothstep(0.9983, 0.9990, dot(rayDir, normalize(moonDir + vec3(0.022, 0.012, 0.0))));
+      float mDisc = smoothstep(0.9984, 0.9991, mDot);
+      float mCut = smoothstep(0.9982, 0.9989, dot(rayDir, normalize(moonDir + vec3(0.020, 0.012, 0.0))));
       float crescent = max(0.0, mDisc - mCut);
-      skySrgb += vec3(1.0, 0.96, 0.84) * crescent * 0.95 * uStarMix;
+      float moonGlow = pow(max(mDot, 0.0), 48.0) * 0.28;
+      skySrgb += (vec3(1.0, 0.96, 0.86) * crescent * 1.05 + vec3(0.56, 0.72, 1.0) * moonGlow) * uStarMix;
     }
 
     // 2. 仅对三维前景 + 金字塔 Bloom 执行 ACES 色调映射与线性转 sRGB
@@ -706,16 +708,18 @@ export function createStageAndPost(container, orbitCtrl) {
       camera.updateProjectionMatrix();
       orbitFocus.set(bikeX, 0.78, 0.0);
       orbitCtrl.applyToCamera(camera, orbitFocus, dt, snap);
+      camPos.copy(camera.position);
+      camLook.copy(orbitFocus);
       return;
     }
 
     let desiredFov = 46;
     if (camMode === 0) {
-      // 追尾机位略偏右朝左前方海面取景，保证左侧 ≥65% 开阔海天留白
-      desiredFov = isPortrait ? 58 : 46 + speedRatio * 3.5;
-      const zBack = isPortrait ? 5.25 : 4.45;
-      tgtPos.set(bikeX * 0.65 + (isPortrait ? 0.35 : 0.78), isPortrait ? 2.08 : 1.86, zBack);
-      tgtLook.set(bikeX * 0.45 - (isPortrait ? 0.15 : 0.52), 0.86, -3.20);
+      // 追尾采用近景 3/4 侧后机位（方位 ~44°）完整呈现大眼、修长橘喙、垂坠喉囊与甩出背廓的 S 形围巾，左侧仍保留 >=60% 开阔海天
+      desiredFov = isPortrait ? 48 : 45 + speedRatio * 2.5;
+      const zBack = isPortrait ? 3.72 : 2.68;
+      tgtPos.set(bikeX * 0.65 + (isPortrait ? 0.62 : 2.52), isPortrait ? 1.48 : 1.54, zBack);
+      tgtLook.set(bikeX * 0.45 - (isPortrait ? 0.06 : 0.24), isPortrait ? 0.44 : 0.94, -1.68);
     } else if (camMode === 1) {
       // 标准正侧评测机位（FOV 30°）：自适应视距使 2.28m 车鸟精确占横屏宽 54%–56%
       desiredFov = 30;
@@ -725,10 +729,10 @@ export function createStageAndPost(container, orbitCtrl) {
       tgtPos.set(bikeX + sideDist, 0.86, 0.04);
       tgtLook.set(bikeX, 0.80, 0.04);
     } else {
-      // 海景电影低机位（斜前 38° 逆光拍迎风围巾与海面波光）
-      desiredFov = isPortrait ? 48 : 38;
-      tgtPos.set(bikeX + (isPortrait ? 2.45 : 2.15), 0.68, isPortrait ? -3.15 : -2.68);
-      tgtLook.set(bikeX - 0.10, 0.88, 0.22);
+      // 海景电影低机位（斜后右低角逆光朝左前落日与大海取景，满足 dot(sunDir, camFwd) > 0.65 真实逆光 + 围巾与浪峰同框）
+      desiredFov = isPortrait ? 46 : 38;
+      tgtPos.set(bikeX + (isPortrait ? 2.1 : 2.35), 0.72, isPortrait ? 2.15 : 1.85);
+      tgtLook.set(bikeX - 0.55, 0.86, -1.05);
     }
 
     const alpha = snap || dt <= 0 ? 1 : expDamp(11, dt);
@@ -740,14 +744,19 @@ export function createStageAndPost(container, orbitCtrl) {
     camera.lookAt(camLook);
   }
 
-  /** 启动前一次性 PSO 预热 */
+  /** 启动前一次性全树 PSO 与阴影深度预热（递归展开全部隐藏动态实体与贴图） */
   function warmupPipeline(warmupObjects = []) {
     const saved = [];
-    for (const obj of warmupObjects) {
-      if (!obj) continue;
-      saved.push({ obj, visible: obj.visible, culled: obj.frustumCulled });
-      obj.visible = true;
-      obj.frustumCulled = false;
+    const seen = new Set();
+    for (const rootObj of warmupObjects) {
+      if (!rootObj) continue;
+      rootObj.traverse((obj) => {
+        if (seen.has(obj)) return;
+        seen.add(obj);
+        saved.push({ obj, visible: obj.visible, culled: obj.frustumCulled });
+        obj.visible = true;
+        obj.frustumCulled = false;
+      });
     }
     renderer.shadowMap.needsUpdate = true;
     renderer.compile(scene, camera);
