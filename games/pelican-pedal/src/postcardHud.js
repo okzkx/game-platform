@@ -29,8 +29,9 @@ export function createPostcardHud(callbacks) {
   const last = {
     score: -1,
     combo: -1,
-    pouchKey: '',
-    distText: '',
+    pouchMask: -1,
+    distM: -1,
+    fishCaught: -1,
     speedKmh: -1,
     autopilot: null,
   };
@@ -145,9 +146,13 @@ export function createPostcardHud(callbacks) {
       }
     }
 
-    const pKey = `${state.pouchFishCount}_${state.pouchFishGolden.map((g) => (g ? '1' : '0')).join('')}`;
-    if (pKey !== last.pouchKey) {
-      last.pouchKey = pKey;
+    const pouchMask =
+      (state.pouchFishCount << 3) |
+      (state.pouchFishGolden[0] ? 1 : 0) |
+      (state.pouchFishGolden[1] ? 2 : 0) |
+      (state.pouchFishGolden[2] ? 4 : 0);
+    if (pouchMask !== last.pouchMask) {
+      last.pouchMask = pouchMask;
       for (let i = 0; i < el.fishSlots.length; i++) {
         const filled = i < state.pouchFishCount;
         const golden = filled && state.pouchFishGolden[i];
@@ -157,10 +162,11 @@ export function createPostcardHud(callbacks) {
       if (el.pouchText) el.pouchText.textContent = `${Math.min(3, state.pouchFishCount)}/3`;
     }
 
-    const distText = `${Math.floor(state.worldDist)} m · 捕鱼 ${state.totalFishCaught}`;
-    if (distText !== last.distText) {
-      last.distText = distText;
-      if (el.dist) el.dist.textContent = distText;
+    const distM = Math.floor(state.worldDist);
+    if (distM !== last.distM || state.totalFishCaught !== last.fishCaught) {
+      last.distM = distM;
+      last.fishCaught = state.totalFishCaught;
+      if (el.dist) el.dist.textContent = `${distM} m · 捕鱼 ${state.totalFishCaught}`;
     }
 
     const spd = Math.round(state.speedKmh);

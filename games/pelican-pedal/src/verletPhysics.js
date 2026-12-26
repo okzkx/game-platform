@@ -6,10 +6,13 @@ import * as THREE from 'three';
 import { clamp } from './mathKinematics.js';
 
 export const SCARF_NODES = 10;
-export const SCARF_LENGTH = 0.85;
+export const SCARF_LENGTH = 1.08;
+const MESH_SEGS = 28; // Catmull-Rom 平滑细分截面数，消除生硬折板感
 const SEG_LEN = SCARF_LENGTH / (SCARF_NODES - 1);
 const VERLET_DAMPING = 0.962;
 const MAX_STEP_MOVE = 0.045;
+const RING_SX = [-1, 1, 1, -1];
+const RING_SY = [1, 1, -1, -1];
 
 /** 鹈鹕颈背与后轮防穿模碰撞球（位于单车 bikeTiltGroup 局部坐标系） */
 const COLLIDERS = [
@@ -25,17 +28,18 @@ export function createVerletScarf() {
   const curr = Array.from({ length: SCARF_NODES }, () => new THREE.Vector3());
   const prev = Array.from({ length: SCARF_NODES }, () => new THREE.Vector3());
 
-  // 预分配带厚度四面体环立体围巾缓冲（10 截面 × 4 角 = 40 顶点，厚 0.016、宽 0.105→0.135）
+  // 预分配 Catmull-Rom 28 截面平滑立体布带缓冲（零 GC，细柔波浪扭转）
   const ringVerts = 4;
-  const vertCount = SCARF_NODES * ringVerts;
+  const vertCount = MESH_SEGS * ringVerts;
   const positions = new Float32Array(vertCount * 3);
   const colors = new Float32Array(vertCount * 3);
   const indices = [];
 
   const red = new THREE.Color(0xd9483b);
   const cream = new THREE.Color(0xfaf6ee);
-  for (let i = 0; i < SCARF_NODES; i++) {
-    const col = i % 2 === 0 ? red : cream;
+  for (let i = 0; i < MESH_SEGS; i++) {
+    const stripeIdx = Math.floor((i / (MESH_SEGS - 1)) * 7.5);
+    const col = stripeIdx % 2 === 0 ? red : cream;
     for (let k = 0; k < ringVerts; k++) {
       const idx = (i * ringVerts + k) * 3;
       colors[idx] = col.r;
@@ -44,7 +48,7 @@ export function createVerletScarf() {
     }
   }
 
-  for (let i = 0; i < SCARF_NODES - 1; i++) {
+  for (let i = 0; i < MESH_SEGS - 1; i++) {
     const a = i * ringVerts;
     const b = (i + 1) * ringVerts;
     for (let k = 0; k < ringVerts; k++) {
@@ -53,10 +57,10 @@ export function createVerletScarf() {
       indices.push(a + kn, b + k, b + kn);
     }
   }
-  // 末端封口面
-  const endBase = (SCARF_NODES - 1) * ringVerts;
-  indices.push(endBase, endBase + 1, endBase + 2);
-  indices.push(endBase, endBase + 2, endBase + 3);
+  // 末端封口面（外法线朝 +Z）
+  const endBase = (MESH_SEGS - 1) * ringVerts;
+  indices.push(endBase, endBase + 2, endBase + 1);
+  indices.push(endBase, endBase + 3, endBase + 2);
 
   const geometry = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3);
@@ -77,15 +81,30 @@ export function createVerletScarf() {
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
 
-  // 末端 3 束小流苏（随末节点姿态更新）
+  // 末端 5 条柔垂弯折丝带流苏（薄软布片，取代僵硬圆柱叉齿）
   const tasselGroup = new THREE.Group();
-  const tasselGeo = new THREE.CylinderGeometry(0.008, 0.005, 0.075, 6);
-  tasselGeo.rotateX(Math.PI / 2);
-  const tasselMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.9 });
-  for (let t = -1; t <= 1; t++) {
+  const tasselGeo = new THREE.PlaneGeometry(0.018, 0.095, 1, 3);
+  const tPos = tasselGeo.attributes.position;
+  for (let i = 0; i < tPos.count; i++) {
+    const ty = tPos.getY(i);
+    const frac = (0.0475 - ty) / 0.095; // 0 根部 → 1 末梢
+    tPos.setXYZ(i, tPos.getX(i) * (1 - frac * 0.45), -frac * frac * 0.032, frac * 0.092);
+  }
+  tasselGeo.computeVertexNormals();
+  const tasselMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: new THREE.Color(0x2a241c),
+    emissiveIntensity: 0.25,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+  });
+  const tassels = [];
+  for (let t = -2; t <= 2; t++) {
     const m = new THREE.Mesh(tasselGeo, tasselMat);
-    m.position.set(t * 0.042, 0, 0.038);
+    m.position.set(t * 0.036, 0, 0.0);
+    m.rotation.set(0.18 + Math.abs(t) * 0.06, t * 0.08, 0);
     tasselGroup.add(m);
+    tassels.push(m);
   }
   const group = new THREE.Group();
   group.add(mesh);
@@ -95,8 +114,14 @@ export function createVerletScarf() {
   const _tang = new THREE.Vector3();
   const _side = new THREE.Vector3();
   const _up = new THREE.Vector3();
+  const _rotSide = new THREE.Vector3();
+  const _rotUp = new THREE.Vector3();
+  const _sampleP = new THREE.Vector3();
+  const _tailPos = new THREE.Vector3();
+  const _tailTang = new THREE.Vector3();
   const _worldUp = new THREE.Vector3(0, 1, 0);
   const _lookTarget = new THREE.Vector3();
+  const _spline = new THREE.CatmullRomCurve3(curr, false, 'centripetal', 0.5);
 
   /** 重置全部 10 质点沿颈后自然垂展 */
   function reset(anchorPos) {
@@ -119,8 +144,8 @@ export function createVerletScarf() {
     curr[0].copy(anchorPos);
     prev[0].copy(anchorPos);
 
-    // 1. 质点 Verlet 积分（含重力、迎面表观风、海风侧吹、行波飘动与单步位移限幅防炸链）
-    const dragWindZ = 2.6 + speed * 1.48;
+    // 1. 质点 Verlet 积分（强风吹拂飘扬 + 柔和海风侧吹与波动，单步位移限幅防炸链）
+    const dragWindZ = 6.2 + speed * 2.15;
     for (let i = 1; i < SCARF_NODES; i++) {
       const c = curr[i];
       const p = prev[i];
@@ -128,11 +153,11 @@ export function createVerletScarf() {
       let vy = (c.y - p.y) * VERLET_DAMPING;
       let vz = (c.z - p.z) * VERLET_DAMPING;
 
-      // 尾部迎风 flutter 飘动波
-      const flutterScale = (i / (SCARF_NODES - 1)) * (0.45 + Math.min(1.6, speed * 0.16));
-      const phase = elapsed * (7.5 + speed * 0.55) - i * 0.72;
-      const ax = crossWindX * 3.4 + Math.sin(phase) * 3.8 * flutterScale;
-      const ay = -8.6 + Math.cos(phase * 1.25) * 2.4 * flutterScale + Math.min(3.8, speed * 0.34);
+      // 尾部迎风 flutter 飘动波（轻盈升力托起尾段向后上方甩出身体轮廓 1+ 个头宽，呈飘逸 S 形绸带）
+      const flutterScale = (i / (SCARF_NODES - 1)) * (0.72 + Math.min(2.2, speed * 0.24));
+      const phase = elapsed * (8.5 + speed * 0.65) - i * 0.72;
+      const ax = crossWindX * 5.6 + Math.sin(phase) * 6.8 * flutterScale;
+      const ay = -4.2 + Math.cos(phase * 1.25) * 4.2 * flutterScale + Math.min(5.6, speed * 0.56);
       const az = dragWindZ;
 
       const dx = clamp(vx + ax * dt2, -MAX_STEP_MOVE, MAX_STEP_MOVE);
@@ -197,54 +222,67 @@ export function createVerletScarf() {
     }
   }
 
-  /** 将 10 质点写入带厚度四棱带几何缓冲与末梢流苏（零 GC） */
-  function syncMeshGeometry() {
-    for (let i = 0; i < SCARF_NODES; i++) {
-      if (i === 0) {
-        _tang.subVectors(curr[1], curr[0]);
-      } else if (i === SCARF_NODES - 1) {
-        _tang.subVectors(curr[i], curr[i - 1]);
-      } else {
-        _tang.subVectors(curr[i + 1], curr[i - 1]);
-      }
+  /** 将 10 质点经 Catmull-Rom 平滑细分为 28 截面波浪扭转软布围巾与垂坠丝带流苏（零 GC） */
+  function syncMeshGeometry(elapsed = 0) {
+    for (let i = 0; i < MESH_SEGS; i++) {
+      const t = i / (MESH_SEGS - 1);
+      _spline.getPoint(t, _sampleP);
+      _spline.getTangent(t, _tang);
       if (_tang.lengthSq() < 1e-7) _tang.set(0, 0, 1);
       else _tang.normalize();
+
+      // 沿围巾长度施加明显双反向 S 形飘逸弧线（根部下垂 → 中段上扬 → 尾端再下摆）与轻薄扭转，彻底告别直板感
+      const env = Math.min(1, t * 2.4);
+      const sCurveY = -Math.sin(t * Math.PI * 2.15 + elapsed * 3.8) * (0.14 * env);
+      const sCurveX = Math.sin(t * Math.PI * 2.0 - elapsed * 3.2 + 0.7) * (0.11 * env);
+      _sampleP.y += sCurveY;
+      _sampleP.x += sCurveX;
 
       _side.crossVectors(_worldUp, _tang);
       if (_side.lengthSq() < 1e-5) _side.set(1, 0, 0);
       else _side.normalize();
       _up.crossVectors(_tang, _side).normalize();
 
-      const t = i / (SCARF_NODES - 1);
-      const halfW = (0.052 + t * 0.018);
-      const halfH = 0.0085;
-      const p = curr[i];
+      const twist = (Math.sin(t * Math.PI * 2.2 - elapsed * 4.2 + 0.5) * 0.78 + t * 0.48) * env;
+      const ct = Math.cos(twist);
+      const stw = Math.sin(twist);
+      _rotSide.set(
+        _side.x * ct + _up.x * stw,
+        _side.y * ct + _up.y * stw,
+        _side.z * ct + _up.z * stw,
+      );
+      _rotUp.set(
+        -_side.x * stw + _up.x * ct,
+        -_side.y * stw + _up.y * ct,
+        -_side.z * stw + _up.z * ct,
+      );
+
+      const halfW = 0.052 + t * 0.016;
+      const halfH = 0.0032;
       const base = i * ringVerts * 3;
 
-      // 0: 左上, 1: 右上, 2: 右下, 3: 左下
-      const offsets = [
-        [-halfW, halfH],
-        [halfW, halfH],
-        [halfW, -halfH],
-        [-halfW, -halfH],
-      ];
       for (let k = 0; k < 4; k++) {
-        const ow = offsets[k][0];
-        const oh = offsets[k][1];
-        positions[base + k * 3] = p.x + _side.x * ow + _up.x * oh;
-        positions[base + k * 3 + 1] = p.y + _side.y * ow + _up.y * oh;
-        positions[base + k * 3 + 2] = p.z + _side.z * ow + _up.z * oh;
+        const ow = RING_SX[k] * halfW;
+        const oh = RING_SY[k] * halfH;
+        positions[base + k * 3] = _sampleP.x + _rotSide.x * ow + _rotUp.x * oh;
+        positions[base + k * 3 + 1] = _sampleP.y + _rotSide.y * ow + _rotUp.y * oh;
+        positions[base + k * 3 + 2] = _sampleP.z + _rotSide.z * ow + _rotUp.z * oh;
+      }
+      if (i === MESH_SEGS - 1) {
+        _tailPos.copy(_sampleP);
+        _tailTang.copy(_tang);
       }
     }
     posAttr.needsUpdate = true;
     geometry.computeVertexNormals();
 
-    // 同步末梢流苏
-    const tail = curr[SCARF_NODES - 1];
-    const tailPrev = curr[SCARF_NODES - 2];
-    tasselGroup.position.copy(tail);
-    _lookTarget.copy(tail).add(tail).sub(tailPrev);
+    // 同步末梢 5 条柔垂软布流苏（严格锚定在位移后围巾末截面中心，零脱节浮空）
+    tasselGroup.position.copy(_tailPos);
+    _lookTarget.copy(_tailPos).add(_tailTang);
     tasselGroup.lookAt(_lookTarget);
+    for (let j = 0; j < tassels.length; j++) {
+      tassels[j].rotation.x = 0.22 + Math.sin(elapsed * 9.5 + j * 1.1) * 0.14;
+    }
   }
 
   function dispose() {
