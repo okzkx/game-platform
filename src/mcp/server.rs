@@ -407,5 +407,68 @@ mod tests {
             merge_resp["result"]["structuredContent"]["data"]["deduplicated"],
             true
         );
+
+        // 通过 MCP 验证提示词规范读取、自定义规则新增、Markdown 导出与删除完整闭环
+        let guide_input = [
+            r#"{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"game_get_prompt_guide","arguments":{}}}"#,
+            r#"{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"game_upsert_prompt_rule","arguments":{"rule":{"chapterId":"ch4-color-light","title":"暗黑单火把场景须保留微弱生态定位光","priority":"quality","targetSection":"art","summary":"虚空黑场景中给敌眼/机关/宝箱保留低饱和微光避免纯黑迷路。"}}}}"#,
+            r#"{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"game_export_prompt_guide_markdown","arguments":{}}}"#,
+        ]
+        .join("\n")
+            + "\n";
+        let mut guide_out = Vec::new();
+        serve_stdio_loop(
+            Cursor::new(guide_input.as_bytes()),
+            &mut guide_out,
+            &svc,
+            Some("http://127.0.0.1:45678"),
+            &cfg,
+        )
+        .unwrap();
+        let guide_lines: Vec<Value> = String::from_utf8(guide_out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(guide_lines.len(), 3);
+        assert_eq!(
+            guide_lines[0]["result"]["structuredContent"]["data"]["builtinRules"]
+                .as_array()
+                .unwrap()
+                .len(),
+            32
+        );
+        let created_rule_id = guide_lines[1]["result"]["structuredContent"]["data"]["customRules"]
+            [0]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(
+            guide_lines[2]["result"]["structuredContent"]["data"]
+                .as_str()
+                .unwrap()
+                .contains("暗黑单火把场景须保留微弱生态定位光")
+        );
+
+        let del_input = format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"tools/call\",\"params\":{{\"name\":\"game_delete_prompt_rule\",\"arguments\":{{\"ruleId\":\"{created_rule_id}\"}}}}}}\n"
+        );
+        let mut del_out = Vec::new();
+        serve_stdio_loop(
+            Cursor::new(del_input.as_bytes()),
+            &mut del_out,
+            &svc,
+            Some("http://127.0.0.1:45678"),
+            &cfg,
+        )
+        .unwrap();
+        let del_resp: Value =
+            serde_json::from_str(String::from_utf8(del_out).unwrap().trim()).unwrap();
+        assert!(
+            del_resp["result"]["structuredContent"]["data"]["customRules"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
     }
 }

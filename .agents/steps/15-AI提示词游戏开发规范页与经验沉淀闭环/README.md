@@ -42,13 +42,14 @@ docs:
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+- **`15.1`（已收官）**：纯 Rust 8 章 32 条提示词规范正本、私有目录 `prompt-guide-custom.json`（含 `.bak` 自愈）原子持久化、Tauri/MCP 双宿 4 项接口、`docs/ai-game-prompt-spec.md` 与 `.agents/skills/game-dev/SKILL.md` 规范联动全部落地，`check:arch`、`clippy` 零告警与 31 项 Rust 单测全绿。
+- **`15.2`～`15.3`**：待施工。
 
 ## 施工顺序
 
 | 段 | 文件夹 | 计划做什么 | 实际结果 | 状态 |
 |---|---|---|---|---|
-| 15.1 | [15.1-纯Rust提示词规范底座与双宿接口](15.1-纯Rust提示词规范底座与双宿接口/README.md) | 落地纯 Rust 8 章 32 条规范正本模型、自定义规则 `.bak` 原子存储、Markdown 导出、`MainView::PromptGuide`、Tauri/MCP 双宿接口及 `docs/ai-game-prompt-spec.md` + `game-dev` Skill 规范联动 | 尚未开工 | ⬜ 待开工 |
+| 15.1 | [15.1-纯Rust提示词规范底座与双宿接口](15.1-纯Rust提示词规范底座与双宿接口/README.md) | 落地纯 Rust 8 章 32 条规范正本模型、自定义规则 `.bak` 原子存储、Markdown 导出、`MainView::PromptGuide`、Tauri/MCP 双宿接口及 `docs/ai-game-prompt-spec.md` + `game-dev` Skill 规范联动 | 已落地纯 Rust 8 章 32 条底座、`.bak` 原子存储、Tauri/MCP 双宿接口与 Skill 同步，31 项 Rust 单测与 `clippy`/`check:arch` 全绿（`86becb6`、`8459f10`） | ✅ 收官 |
 | 15.2 | [15.2-提示词规范专页与工坊双向联动](15.2-提示词规范专页与工坊双向联动/README.md) | 接通双宿前端传输，新增顶栏「提示词规范」视图与 `02 提示词工坊` 双向跳转，落地分章阅读、好坏提示词对照、即拷模板、发稿自检清单、自定义规则管理、三主题暖纸样式与 Vitest 单测 | 尚未开工 | ⬜ 待开工 |
 | 15.3 | [15.3-双总监审修全仓门禁与双宿真机终验](15.3-双总监审修全仓门禁与双宿真机终验/README.md) | 执行 Carbon 六维代码审修与 Claude Opus 5.5 真机多视角 UI 看图审修，跑通全仓 5 项门禁、双宿增量 Release 构建与独立桌面 `game-platform.exe` 端到端实跑及 `WM_CLOSE` 终验 | 尚未开工 | ⬜ 待开工 |
 

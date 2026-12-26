@@ -1,9 +1,10 @@
 //! Tauri v2 薄命令转发层：全部业务逻辑委托给 `game_platform::service::GamePlatformService`。
 
 use game_platform::model::{
-    AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameDesignDoc, GameDesignPrompts, GameEntry, GameFilesListing, GamePreferences,
-    GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSaveEnvelope, ScreenshotEntry,
+    AddGameResult, BatchAddGamesResult, BootstrapPayload, CustomPromptRuleInput,
+    DetectedGameCandidate, GameCollection, GameDesignDoc, GameDesignPrompts, GameEntry,
+    GameFilesListing, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
+    GameSaveEnvelope, PromptGuideDoc, ScreenshotEntry,
 };
 use tauri::State;
 
@@ -465,4 +466,48 @@ pub async fn game_merge_design_idea(
     .await
     .map_err(|e| format!("合体创意构想异常：{e}"))?
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_get_prompt_guide(state: State<'_, AppState>) -> Result<PromptGuideDoc, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.get_prompt_guide())
+        .await
+        .map_err(|e| format!("读取提示词规范异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_upsert_prompt_rule(
+    state: State<'_, AppState>,
+    rule: CustomPromptRuleInput,
+) -> Result<PromptGuideDoc, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.upsert_custom_prompt_rule(rule))
+        .await
+        .map_err(|e| format!("保存自定义提示词规范异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_delete_prompt_rule(
+    state: State<'_, AppState>,
+    rule_id: String,
+) -> Result<PromptGuideDoc, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.delete_custom_prompt_rule(&rule_id))
+        .await
+        .map_err(|e| format!("删除自定义提示词规范异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_export_prompt_guide_markdown(
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.export_prompt_guide_markdown())
+        .await
+        .map_err(|e| format!("导出提示词规范 Markdown 异常：{e}"))?
+        .map_err(|e| e.to_string())
 }
