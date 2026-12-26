@@ -303,6 +303,10 @@ export function createJellySpring() {
     step(0.001);
   }
 
+  function dispose() {
+    sharedDepthMaterial.dispose();
+  }
+
   return {
     state,
     uniforms,
@@ -316,5 +320,6 @@ export function createJellySpring() {
     undeformPointCPU,
     injectMaterial,
     reset,
+    dispose,
   };
 }

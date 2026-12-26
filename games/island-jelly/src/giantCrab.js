@@ -1,7 +1,7 @@
 // L2 沉睡巨型珊瑚橘红岛蟹层：40+ 部件单甲壳 PBR 顶点色合批雕塑、多阶段唤醒/复眠状态机、碎土泥沙云粒子及岛冠/木栈桥/海鸥联动
 
 import * as THREE from 'three';
-import { clamp, lerp, smoothstep } from './mathNoise.js';
+import { clamp, lerp, mergeColorGeometries, smoothstep } from './mathNoise.js';
 import { ISLAND_PEAK_CENTER, evalBaseTerrainY } from './terrainStrata.js';
 
 /** 为任意 BufferGeometry 写入统一线性顶点色（用于单材质高合批） */
@@ -215,7 +215,7 @@ export function createGiantCrab({
   bodyPivot.rotation.y = CRAB_YAW;
   rootGroup.add(bodyPivot);
 
-  // 1. 主甲壳穹顶 + 腹甲 + 4 枚额齿 + 2 片口器（部件 1–8）
+  // 1. 主甲壳穹顶与腹甲雕塑
   const carapaceGeo = trackGeo(createCarapaceGeometry());
   const carapaceMesh = new THREE.Mesh(carapaceGeo, crabShellMat);
   carapaceMesh.castShadow = true;
@@ -223,21 +223,21 @@ export function createGiantCrab({
   carapaceMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
   bodyPivot.add(carapaceMesh);
 
-  // 4 枚圆钝额齿
-  const toothGeo = trackGeo(paintGeometry(new THREE.SphereGeometry(0.072, 8, 6), '#d9583c'));
-  toothGeo.scale(0.85, 0.65, 1.4);
-  for (let t = 0; t < 4; t += 1) {
-    const tooth = new THREE.Mesh(toothGeo, crabShellMat);
-    tooth.position.set(-0.21 + t * 0.14, 0.02, 1.32);
-    bodyPivot.add(tooth);
-  }
+  // 2 片深红棕厚实叠合扁颚足口器与中央暗缝影块（紧贴橙红前唇曲线，唤醒待机微幅开合）
+  const mouthCleftSrc = paintGeometry(new THREE.SphereGeometry(0.18, 12, 8), '#4a1810');
+  mouthCleftSrc.scale(1.15, 0.34, 0.32);
+  const mouthCleft = new THREE.Mesh(trackGeo(mouthCleftSrc), crabShellMat);
+  mouthCleft.position.set(0, -0.015, 1.32);
+  bodyPivot.add(mouthCleft);
 
-  // 2 片灵动口器（唤醒待机微幅开合）
-  const mouthGeo = trackGeo(paintGeometry(new THREE.BoxGeometry(0.095, 0.11, 0.036), '#9c3b28'));
+  const mouthPlateSrc = paintGeometry(new THREE.SphereGeometry(0.11, 10, 8), '#6b2418');
+  mouthPlateSrc.scale(1.05, 0.44, 0.28);
+  const mouthGeo = trackGeo(mouthPlateSrc);
   const mouthParts = [];
   for (let s = -1; s <= 1; s += 2) {
     const mp = new THREE.Mesh(mouthGeo, crabShellMat);
-    mp.position.set(s * 0.075, -0.09, 1.24);
+    mp.position.set(s * 0.088, -0.020, 1.355);
+    mp.rotation.z = s * 0.16;
     bodyPivot.add(mp);
     mouthParts.push({ mesh: mp, side: s });
   }
@@ -265,52 +265,69 @@ export function createGiantCrab({
   spotsInst.instanceMatrix.needsUpdate = true;
   bodyPivot.add(spotsInst);
 
-  // 2. 双可眨眼柄眼（2 柄 + 2 眼白 + 2 瞳孔 + 2 高光点 + 2 眼睑，清晰探出青苔前缘）
-  const stalkGeo = trackGeo(paintGeometry(new THREE.CylinderGeometry(0.042, 0.056, 0.34, 9), '#d9583c'));
-  stalkGeo.translate(0, 0.17, 0);
-  const scleraGeo = trackGeo(paintGeometry(new THREE.SphereGeometry(0.132, 14, 10), '#f7f2e8'));
-  const pupilGeo = trackGeo(paintGeometry(new THREE.SphereGeometry(0.068, 10, 8), '#141414'));
-  const glintGeo = trackGeo(paintGeometry(new THREE.SphereGeometry(0.025, 7, 6), '#fbfaf6'));
+  // 2. 双立起壳色雕塑眼柄 + 纯深棕黑釉面博物珠眼（紧扣前眉向上挺立，零白眼白，仅留细腻暖高光点）
+  const stalkBaseSrc = paintGeometry(new THREE.CylinderGeometry(0.054, 0.068, 0.07, 10), '#b8462c');
+  stalkBaseSrc.translate(0, 0.035, 0);
+  const stalkSrc = paintGeometry(new THREE.CylinderGeometry(0.044, 0.056, 0.30, 10), '#f07d5a');
+  stalkSrc.translate(0, 0.19, 0);
+  const eyeSocketSrc = paintGeometry(new THREE.CylinderGeometry(0.068, 0.054, 0.055, 10), '#c85236');
+  const beadEyeSrc = paintGeometry(new THREE.SphereGeometry(0.072, 14, 10), '#1a1512');
+  const glintSrc = paintGeometry(new THREE.SphereGeometry(0.015, 7, 6), '#faf1e2');
+  const eyeUnitGeo = trackGeo(
+    mergeColorGeometries([
+      { geometry: stalkBaseSrc },
+      { geometry: stalkSrc },
+      { geometry: eyeSocketSrc, matrix: new THREE.Matrix4().makeTranslation(0, 0.34, 0.008) },
+      { geometry: beadEyeSrc, matrix: new THREE.Matrix4().makeTranslation(0, 0.382, 0.020) },
+      { geometry: glintSrc, matrix: new THREE.Matrix4().makeTranslation(-0.022, 0.408, 0.080) },
+    ]),
+  );
+  stalkBaseSrc.dispose();
+  stalkSrc.dispose();
+  eyeSocketSrc.dispose();
+  beadEyeSrc.dispose();
+  glintSrc.dispose();
+
   const eyelidGeo = trackGeo(
-    paintGeometry(new THREE.SphereGeometry(0.140, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), '#e26546'),
+    paintGeometry(new THREE.SphereGeometry(0.079, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), '#e26546'),
   );
 
   const eyeStalks = [];
   for (let side = -1; side <= 1; side += 2) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.44, 0.14, 1.32);
+    pivot.position.set(side * 0.34, 0.22, 1.38);
 
-    const stalk = new THREE.Mesh(stalkGeo, crabShellMat);
-    stalk.castShadow = true;
-    stalk.customDepthMaterial = jellySpring.sharedDepthMaterial;
-
-    const head = new THREE.Group();
-    head.position.set(0, 0.34, 0.04);
-    const sclera = new THREE.Mesh(scleraGeo, crabShellMat);
-    const pupil = new THREE.Mesh(pupilGeo, crabShellMat);
-    pupil.position.set(0, 0.008, 0.098);
-    const glint = new THREE.Mesh(glintGeo, crabShellMat);
-    glint.position.set(-0.032, 0.038, 0.146);
+    const eyeMesh = new THREE.Mesh(eyeUnitGeo, crabShellMat);
+    eyeMesh.castShadow = true;
+    eyeMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
 
     const eyelidTop = new THREE.Mesh(eyelidGeo, crabShellMat);
-    eyelidTop.scale.set(1, 0.15, 1);
+    eyelidTop.position.set(0, 0.382, 0.020);
+    eyelidTop.scale.set(1, 0.16, 1);
 
-    head.add(sclera, pupil, glint, eyelidTop);
-    pivot.add(stalk, head);
+    pivot.add(eyeMesh, eyelidTop);
     bodyPivot.add(pivot);
     eyeStalks.push({ side, pivot, eyelidTop });
   }
 
-  // 3. 一对弧形大弯钳（向前上方舒展环抱，指尖深炭褐，每侧 4 件）
-  const armMerusGeo = trackGeo(createLegSegmentGeometry(0.54, 0.11, 0.092, 0.045, '#c65036', '#e46848'));
-  const armJointGeo = trackGeo(paintGeometry(new THREE.SphereGeometry(0.10, 10, 8), '#c65036'));
-  const palmGeo = trackGeo(createPincerPalmGeometry());
+  // 3. 一对厚实弧形大弯钳（左右共用同一合批几何，右侧经 mesh.scale.x = -1 自动翻转渲染绕序防破面）
+  const armMerusGeo = trackGeo(createLegSegmentGeometry(0.56, 0.130, 0.110, 0.055, '#c65036', '#e46848'));
+  const armJointSrc = paintGeometry(new THREE.SphereGeometry(0.126, 10, 8), '#c65036');
+  const palmSrc = createPincerPalmGeometry();
+  const palmJointGeo = trackGeo(
+    mergeColorGeometries([
+      { geometry: armJointSrc },
+      { geometry: palmSrc, matrix: new THREE.Matrix4().makeScale(1.48, 1.48, 1.48) },
+    ]),
+  );
+  armJointSrc.dispose();
+  palmSrc.dispose();
   const dactylGeo = trackGeo(createMovableDactylGeometry());
 
   const pincers = [];
   for (let side = -1; side <= 1; side += 2) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.96, -0.06, 0.88);
+    shoulder.position.set(side * 1.02, -0.06, 0.88);
 
     const merus = new THREE.Mesh(armMerusGeo, crabShellMat);
     if (side < 0) merus.scale.x = -1;
@@ -319,47 +336,53 @@ export function createGiantCrab({
     shoulder.add(merus);
 
     const elbow = new THREE.Group();
-    elbow.position.set(side * 0.52, 0.02, 0.06);
-    const jointBall = new THREE.Mesh(armJointGeo, crabShellMat);
-    elbow.add(jointBall);
-
-    const palmPivot = new THREE.Group();
-    palmPivot.scale.setScalar(1.18);
-    const palm = new THREE.Mesh(palmGeo, crabShellMat);
-    if (side > 0) palm.scale.x = -1;
-    palm.castShadow = true;
-    palm.customDepthMaterial = jellySpring.sharedDepthMaterial;
-    palmPivot.add(palm);
+    elbow.position.set(side * 0.54, 0.03, 0.08);
+    const palmMesh = new THREE.Mesh(palmJointGeo, crabShellMat);
+    if (side > 0) palmMesh.scale.x = -1;
+    palmMesh.castShadow = true;
+    palmMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+    elbow.add(palmMesh);
 
     const dactylPivot = new THREE.Group();
-    dactylPivot.position.set(side * -0.035, 0.055, 0.34);
+    dactylPivot.position.set(side * -0.052, 0.082, 0.50);
+    dactylPivot.scale.setScalar(1.48);
     const dactyl = new THREE.Mesh(dactylGeo, crabShellMat);
     if (side > 0) dactyl.scale.x = -1;
     dactyl.castShadow = true;
     dactyl.customDepthMaterial = jellySpring.sharedDepthMaterial;
     dactylPivot.add(dactyl);
-    palmPivot.add(dactylPivot);
+    elbow.add(dactylPivot);
 
-    elbow.add(palmPivot);
     shoulder.add(elbow);
     bodyPivot.add(shoulder);
-    pincers.push({ side, shoulder, elbow, palmPivot, dactylPivot });
+    pincers.push({ side, shoulder, elbow, dactylPivot });
   }
 
-  // 4. 八条三段铰接锥形长步足（每条 3 段 + 2 关节环，拱起并稳扎海床与沙滩）
-  const seg1Geo = trackGeo(createLegSegmentGeometry(0.66, 0.110, 0.084, 0.06, '#c65036', '#e46848'));
-  const seg2Geo = trackGeo(createLegSegmentGeometry(0.72, 0.082, 0.058, 0.045, '#d9583c', '#c65036'));
-  const seg3Geo = trackGeo(createLegSegmentGeometry(0.76, 0.056, 0.022, -0.045, '#c65036', '#3a2a26'));
-  const legRingGeo = trackGeo(paintGeometry(new THREE.SphereGeometry(0.072, 8, 6), '#c65036'));
+  // 4. 八条扇形展开的三段铰接长步足（每节膝节球与肢段合并为单一网格，共节省 16 个独立 Mesh）
+  const seg1Geo = trackGeo(createLegSegmentGeometry(0.64, 0.114, 0.088, 0.065, '#c65036', '#e46848'));
+  const seg2Src = createLegSegmentGeometry(0.70, 0.086, 0.060, 0.048, '#d9583c', '#c65036');
+  const seg3Src = createLegSegmentGeometry(0.74, 0.058, 0.022, -0.045, '#c65036', '#3a2a26');
+  const ringSrc = paintGeometry(new THREE.SphereGeometry(0.104, 10, 8), '#c65036');
+
+  const seg2WithKneeGeo = trackGeo(mergeColorGeometries([{ geometry: ringSrc }, { geometry: seg2Src }]));
+  const seg3WithAnkleGeo = trackGeo(
+    mergeColorGeometries([
+      { geometry: ringSrc, matrix: new THREE.Matrix4().makeScale(0.76, 0.76, 0.76) },
+      { geometry: seg3Src },
+    ]),
+  );
+  seg2Src.dispose();
+  seg3Src.dispose();
+  ringSrc.dispose();
 
   const legs = [];
-  const legSpreadAngles = [0.44, 0.14, -0.18, -0.50];
-  const legMountZ = [0.46, 0.14, -0.20, -0.54];
+  const legSpreadAngles = [0.64, 0.24, -0.16, -0.56];
+  const legMountZ = [0.46, 0.14, -0.18, -0.52];
 
   for (let side = -1; side <= 1; side += 2) {
     for (let idx = 0; idx < 4; idx += 1) {
       const coxa = new THREE.Group();
-      coxa.position.set(side * 1.08, -0.08, legMountZ[idx]);
+      coxa.position.set(side * 1.06, -0.08, legMountZ[idx]);
 
       const s1 = new THREE.Mesh(seg1Geo, crabShellMat);
       if (side < 0) s1.scale.x = -1;
@@ -368,21 +391,16 @@ export function createGiantCrab({
       coxa.add(s1);
 
       const knee = new THREE.Group();
-      knee.position.set(side * 0.64, 0, 0);
-      const r1 = new THREE.Mesh(legRingGeo, crabShellMat);
-      knee.add(r1);
-      const s2 = new THREE.Mesh(seg2Geo, crabShellMat);
+      knee.position.set(side * 0.62, 0, 0);
+      const s2 = new THREE.Mesh(seg2WithKneeGeo, crabShellMat);
       if (side < 0) s2.scale.x = -1;
       s2.castShadow = true;
       s2.customDepthMaterial = jellySpring.sharedDepthMaterial;
       knee.add(s2);
 
       const ankle = new THREE.Group();
-      ankle.position.set(side * 0.70, 0, 0);
-      const r2 = new THREE.Mesh(legRingGeo, crabShellMat);
-      r2.scale.setScalar(0.76);
-      ankle.add(r2);
-      const s3 = new THREE.Mesh(seg3Geo, crabShellMat);
+      ankle.position.set(side * 0.68, 0, 0);
+      const s3 = new THREE.Mesh(seg3WithAnkleGeo, crabShellMat);
       if (side < 0) s3.scale.x = -1;
       s3.castShadow = true;
       s3.customDepthMaterial = jellySpring.sharedDepthMaterial;
@@ -415,6 +433,7 @@ export function createGiantCrab({
   jellySpring.injectMaterial(clodMat, { cacheTag: 'gp-crab-clod-v1' });
   const clodMesh = new THREE.InstancedMesh(clodGeo, clodMat, MAX_CLODS);
   clodMesh.castShadow = true;
+  clodMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
   clodMesh.frustumCulled = false;
   const clodPalette = ['#6b4a32', '#8c5a3a', '#b39a74'];
   const clodSlots = Array.from({ length: MAX_CLODS }, () => ({
@@ -526,17 +545,19 @@ export function createGiantCrab({
   }
 
   // =========================================================================
-  // 6. 可逆五阶段唤醒 / 复眠状态机
+  // 6. 可逆五阶段唤醒 / 复眠状态机（中途切向严格按当前实际高度平滑衔接，绝不瞬移）
   // =========================================================================
-  let state = 'SLEEPING'; // 'SLEEPING' | 'PRE_QUAKE' | 'RISING' | 'AWAKE_IDLE' | 'SETTLING'
+  let state = 'SLEEPING';
   let phaseT = 0;
+  let phaseDur = 1.65;
+  let startLift = 0;
+  let startUnfold = 0;
   let pierShatteredFlag = false;
   let gullsReturnedFlag = false;
   let turbidityCur = 0;
   let liftHeight = 0;
   let legUnfoldProgress = 0;
 
-  // 眨眼与挥钳自然节奏计时
   let blinkTimer = 2.8;
   let blinkElapsed = -1;
   let waveTimer = 5.5;
@@ -544,45 +565,51 @@ export function createGiantCrab({
   let waveSide = 1;
 
   function applyPose(unfold01, riseY, elapsedSec, awakeWeight) {
-    // 沉睡时整体收束深藏于岛座之下（零穿帮），唤醒后全尺舒展并让珊瑚橘甲壳、双眼与双螯清晰展露在青苔岛冠正下方
+    // 沉睡完全收敛时关闭可见性，消除常态帧中隐藏在岛底的冗余绘制提交
+    const fullyHidden = state === 'SLEEPING' && unfold01 < 0.001 && riseY < 0.001;
+    bodyPivot.visible = !fullyHidden;
+
     const hideScale = lerp(0.38, 1.0, smoothstep(0.0, 0.32, unfold01));
     const breathY = awakeWeight * Math.sin(elapsedSec * 0.25 * Math.PI * 2) * 0.024;
     const tiltBreath = awakeWeight * Math.sin(elapsedSec * 0.25 * Math.PI * 2 + 0.7) * 0.015;
 
-    bodyPivot.position.set(
-      ISLAND_PEAK_CENTER.x,
-      baseRestY + riseY * 0.92 + breathY,
-      ISLAND_PEAK_CENTER.z,
-    );
-    bodyPivot.scale.setScalar(hideScale);
-    bodyPivot.rotation.set(tiltBreath, CRAB_YAW, tiltBreath * 0.7);
+    if (!fullyHidden) {
+      bodyPivot.position.set(
+        ISLAND_PEAK_CENTER.x,
+        baseRestY + riseY * 0.92 + breathY,
+        ISLAND_PEAK_CENTER.z,
+      );
+      bodyPivot.scale.setScalar(hideScale);
+      bodyPivot.rotation.set(tiltBreath, CRAB_YAW, tiltBreath * 0.7);
+    }
 
-    // 同步抬升青苔岛冠（醒来后青苔帽自然坐落于珊瑚橘红背甲顶部，完整露出前额白斑甲壳与直立柄眼）
+    // 同步抬升青苔岛冠
     const crownLift = riseY * 1.15 + smoothstep(0.18, 0.85, unfold01) * 0.12 + breathY;
     terrain.crownGroup.position.set(0, crownLift, 0);
     terrain.crownGroup.rotation.set(tiltBreath * 0.7, 0, -tiltBreath * 0.5);
+    if (fullyHidden) return;
 
-    // 柄眼竖起与自然眨眼（120ms 闭合）
+    // 柄眼竖起外张 15° 与自然眨眼（120ms 闭合，完整展露壳色眼柄）
     const eyeUp = smoothstep(0.28, 0.75, unfold01);
-    let eyelidScaleY = 0.14;
+    let eyelidScaleY = 0.16;
     if (blinkElapsed >= 0) {
       const bp = blinkElapsed / 0.14;
-      eyelidScaleY = bp < 0.5 ? lerp(0.14, 1.02, bp * 2) : lerp(1.02, 0.14, (bp - 0.5) * 2);
+      eyelidScaleY = bp < 0.5 ? lerp(0.16, 1.02, bp * 2) : lerp(1.02, 0.16, (bp - 0.5) * 2);
     }
     for (let i = 0; i < eyeStalks.length; i += 1) {
       const es = eyeStalks[i];
-      es.pivot.rotation.x = lerp(1.35, 0.22, eyeUp);
-      es.pivot.rotation.z = es.side * lerp(0.45, 0.14, eyeUp);
+      es.pivot.rotation.x = lerp(1.32, 0.18, eyeUp);
+      es.pivot.rotation.z = es.side * lerp(0.42, -0.22, eyeUp);
       es.eyelidTop.scale.y = eyelidScaleY;
     }
 
     // 口器微动
     for (let i = 0; i < mouthParts.length; i += 1) {
       const mp = mouthParts[i];
-      mp.mesh.rotation.y = mp.side * (0.1 + awakeWeight * (0.15 + 0.12 * Math.sin(elapsedSec * 3.1 + i)));
+      mp.mesh.rotation.y = mp.side * (0.08 + awakeWeight * (0.12 + 0.10 * Math.sin(elapsedSec * 3.1 + i)));
     }
 
-    // 双大弯钳向前外展环抱 + 定期单钳轻挥与可动指 0°–26° 开合
+    // 双厚实弧形大弯钳外展内扣 25° 环抱 + 定期单钳挥舞与可动指 0°–26° 开合
     const clawUp = smoothstep(0.25, 0.85, unfold01);
     for (let i = 0; i < pincers.length; i += 1) {
       const p = pincers[i];
@@ -596,52 +623,65 @@ export function createGiantCrab({
       }
 
       p.shoulder.rotation.set(
-        lerp(0.45, -0.14 - waveBoost * 0.48, clawUp),
-        p.side * lerp(-0.88, -0.05, clawUp),
-        p.side * lerp(-0.62, 0.14 + waveBoost * 0.30, clawUp),
+        lerp(0.45, -0.10 - waveBoost * 0.44, clawUp),
+        p.side * lerp(-0.82, 0.24, clawUp),
+        p.side * lerp(-0.62, 0.12 + waveBoost * 0.26, clawUp),
       );
       p.elbow.rotation.set(
-        lerp(0.25, -0.16, clawUp),
-        p.side * lerp(0.85, -0.28, clawUp),
-        p.side * lerp(-0.35, 0.08, clawUp),
+        lerp(0.25, -0.12, clawUp),
+        p.side * lerp(0.85, -0.58, clawUp),
+        p.side * lerp(-0.35, 0.06, clawUp),
       );
       p.dactylPivot.rotation.x = -dactylOpen;
     }
 
-    // 八条三段铰接步足：全程保持优美向下弯拱的真实蟹腿姿态（沉睡收于腹下，起身错峰拱起稳扎海床与沙滩）
+    // 八条三段铰接步足：扇形展开 + 错开静态/动态步态相位，剪影清晰分节且控制在切片安全范围内
     for (let i = 0; i < legs.length; i += 1) {
       const l = legs[i];
       const delay = l.staggerOrder * 0.055;
       const localU = clamp((unfold01 - delay) / Math.max(0.25, 1 - 7 * 0.055), 0, 1);
       const easeU = localU * localU * (3 - 2 * localU);
 
-      // 待机偶发轻微换脚微踏
+      // 每条步足自带不同拱高与步态相位，杜绝剪影重合
+      const stancePhase = l.idx * 0.55 + (l.side > 0 ? 0 : Math.PI);
+      const heightStagger = Math.sin(stancePhase) * 0.10;
       const microStep =
-        awakeWeight * Math.max(0, Math.sin(elapsedSec * 0.72 + l.staggerOrder * 1.35) - 0.84) * 0.65;
+        awakeWeight * Math.max(0, Math.sin(elapsedSec * 0.72 + stancePhase) - 0.82) * 0.65;
 
-      l.coxa.rotation.y = l.baseYaw + Math.sin(elapsedSec * 0.45 + l.idx) * 0.025 * awakeWeight;
-      l.coxa.rotation.z = l.side * (lerp(-0.48, 0.52, easeU) + microStep * 0.28);
-      l.knee.rotation.z = l.side * lerp(-1.72, -1.16, easeU);
-      l.ankle.rotation.z = l.side * lerp(-0.92, -0.44, easeU);
+      l.coxa.rotation.y = l.baseYaw + Math.sin(elapsedSec * 0.45 + stancePhase) * 0.03 * awakeWeight;
+      l.coxa.rotation.z = l.side * (lerp(-0.52, 0.54 + heightStagger, easeU) + microStep * 0.28);
+      l.knee.rotation.z = l.side * lerp(-1.76, -1.24 - heightStagger * 0.5, easeU);
+      l.ankle.rotation.z = l.side * lerp(-0.96, -0.52, easeU);
     }
   }
 
   function toggleWake(water) {
     if (state === 'SLEEPING' || state === 'SETTLING') {
-      state = 'PRE_QUAKE';
+      startLift = liftHeight;
+      startUnfold = legUnfoldProgress;
       phaseT = 0;
-      pierShatteredFlag = false;
+      pierShatteredFlag = startLift > 0.32;
+      if (startLift > 0.08) {
+        // 复眠中途反向唤醒：从当前实际高度与展开度平滑续升，绝不砸回 0
+        state = 'RISING';
+        phaseDur = Math.max(0.45, 1.65 * (1 - startLift / 0.90));
+      } else {
+        state = 'PRE_QUAKE';
+        phaseDur = 0.55;
+        burstDirtAndSilt(water);
+      }
       onStateChange?.(true, state);
       onMilestone?.('rumble');
-      // 立即给果冻一记浑厚剪切共振并激起第一波碎土浑水
       jellySpring.addShearImpulse(0.92, -0.76);
       jellySpring.addVerticalBounce(-0.68);
-      burstDirtAndSilt(water);
       return true;
     }
-    // 已觉醒或起身中 → 优雅复眠
+    // 已觉醒或起身中 → 从当前实际高度平滑复眠归零（按剩余高度等比缩放时长）
+    startLift = liftHeight;
+    startUnfold = legUnfoldProgress;
     state = 'SETTLING';
     phaseT = 0;
+    phaseDur = Math.max(0.45, 2.4 * Math.max(startLift / 0.90, startUnfold));
     gullsReturnedFlag = false;
     onStateChange?.(false, state);
     onMilestone?.('settle');
@@ -711,33 +751,34 @@ export function createGiantCrab({
       phaseT += dt;
       turbidityCur = Math.min(0.78, turbidityCur + dt * (0.78 / 0.8));
       lightingState.setTurbidity(turbidityCur);
-      // 预震期轻幅高频弹性抖动（无相机震动、无闪白）
       if (Math.sin(phaseT * 28) > 0.7) {
         jellySpring.addShearImpulse(Math.sin(phaseT * 19) * 0.24, Math.cos(phaseT * 23) * 0.24);
       }
-      legUnfoldProgress = clamp((phaseT / 0.6) * 0.18, 0, 0.18);
-      liftHeight = smoothstep(0.25, 0.6, phaseT) * 0.08;
+      const pFrac = clamp(phaseT / Math.max(phaseDur, 0.1), 0, 1);
+      legUnfoldProgress = lerp(startUnfold, 0.18, pFrac);
+      liftHeight = lerp(startLift, 0.08, smoothstep(0.35, 1.0, pFrac));
       applyPose(legUnfoldProgress, liftHeight, elapsedSec, 0);
 
-      if (phaseT >= 0.55) {
+      if (phaseT >= phaseDur) {
         state = 'RISING';
         phaseT = 0;
+        phaseDur = 1.65;
+        startLift = liftHeight;
+        startUnfold = legUnfoldProgress;
       }
     } else if (state === 'RISING') {
       phaseT += dt;
-      const dur = 1.65;
-      const u = clamp(phaseT / dur, 0, 1);
+      const u = clamp(phaseT / Math.max(phaseDur, 0.1), 0, 1);
       turbidityCur = Math.min(0.78, turbidityCur + dt * 0.35);
       lightingState.setTurbidity(turbidityCur);
 
-      // 8% 弹性过冲上升曲线（+0.92 托举整座青苔灯塔棕榈岛冠）
+      // 8% 弹性过冲平滑衔接至满高度 0.90
       const easeOut = 1 - Math.pow(1 - u, 3);
       const overshoot = u > 0.55 ? Math.sin(((u - 0.55) / 0.45) * Math.PI) * 0.08 : 0;
-      liftHeight = 0.08 + (0.90 - 0.08) * (easeOut + overshoot);
-      legUnfoldProgress = clamp(0.18 + u * 0.82, 0, 1);
+      liftHeight = startLift + (0.90 - startLift) * (easeOut + overshoot);
+      legUnfoldProgress = clamp(lerp(startUnfold, 1.0, u), 0, 1);
 
-      // 约 0.35s（总节拍 0.9s）震散旧木栈桥并惊飞高空海鸥
-      if (!pierShatteredFlag && phaseT >= 0.35) {
+      if (!pierShatteredFlag && liftHeight >= 0.32) {
         pierShatteredFlag = true;
         islandProps?.pier?.shatter?.(ISLAND_PEAK_CENTER.x, ISLAND_PEAK_CENTER.z, water);
         islandProps?.seagulls?.scatter?.();
@@ -745,33 +786,29 @@ export function createGiantCrab({
         onMilestone?.('shatter');
       }
 
-      // 探出眼睛后触发一次灵动眨眼
       if (u > 0.68 && u < 0.74 && blinkElapsed < 0) {
         blinkElapsed = 0;
       }
 
       applyPose(legUnfoldProgress, liftHeight, elapsedSec, smoothstep(0.7, 1.0, u));
 
-      if (phaseT >= dur) {
+      if (phaseT >= phaseDur) {
         state = 'AWAKE_IDLE';
         phaseT = 0;
         onMilestone?.('awake');
       }
     } else if (state === 'AWAKE_IDLE') {
       phaseT += dt;
-      // 觉醒后泥沙缓慢沉降到大气氛围值 0.30，既留泥沙余韵又透出橘红巨足
       turbidityCur = lerp(turbidityCur, 0.28, 1 - Math.exp(-dt * 0.45));
       lightingState.setTurbidity(turbidityCur);
       liftHeight = lerp(liftHeight, 0.90, 1 - Math.exp(-dt * 6));
       legUnfoldProgress = 1.0;
 
-      // 随机眨眼（3.5–6s）
       blinkTimer -= dt;
       if (blinkTimer <= 0 && blinkElapsed < 0) {
         blinkElapsed = 0;
         blinkTimer = 3.5 + Math.random() * 2.5;
       }
-      // 每 6–9 秒单螯轻挥致意
       waveTimer -= dt;
       if (waveTimer <= 0 && waveElapsed < 0) {
         waveElapsed = 0;
@@ -782,27 +819,28 @@ export function createGiantCrab({
       applyPose(1.0, liftHeight, elapsedSec, 1.0);
     } else if (state === 'SETTLING') {
       phaseT += dt;
-      const dur = 2.4;
-      const u = clamp(phaseT / dur, 0, 1);
+      const u = clamp(phaseT / Math.max(phaseDur, 0.1), 0, 1);
       const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 
-      liftHeight = lerp(0.90, 0.0, ease);
-      legUnfoldProgress = clamp(1.0 - ease, 0, 1);
+      liftHeight = lerp(startLift, 0.0, ease);
+      legUnfoldProgress = clamp(lerp(startUnfold, 0.0, ease), 0, 1);
 
-      // 浑浊度在 4 秒内逐渐清零，焦散与光柱缓缓重现
       turbidityCur = Math.max(0, turbidityCur - dt / 3.8);
       lightingState.setTurbidity(turbidityCur);
 
-      if (!gullsReturnedFlag && phaseT >= 1.4) {
+      if (!gullsReturnedFlag && u >= 0.58) {
         gullsReturnedFlag = true;
         islandProps?.seagulls?.returnHome?.();
       }
 
-      applyPose(legUnfoldProgress, liftHeight, elapsedSec, 1 - ease);
+      applyPose(legUnfoldProgress, liftHeight, elapsedSec, (1 - ease) * clamp(startLift / 0.90, 0, 1));
 
-      if (phaseT >= dur) {
+      if (phaseT >= phaseDur) {
         state = 'SLEEPING';
         phaseT = 0;
+        liftHeight = 0;
+        legUnfoldProgress = 0;
+        applyPose(0, 0, elapsedSec, 0);
         jellySpring.addVerticalBounce(-0.28);
         onMilestone?.('asleep');
       }
@@ -844,18 +882,20 @@ export function createGiantCrab({
   }
 
   function dispose() {
+    spotsInst.dispose();
+    clodMesh.dispose();
+    siltMesh.dispose();
     for (let i = 0; i < disposables.length; i += 1) {
       disposables[i].dispose?.();
     }
   }
 
-  // 初始化为沉睡态
+  // 初始化为沉睡态（唤醒前自动隐藏，已纳入 warmupObjects 预热零卡顿）
   applyPose(0, 0, 0, 0);
 
   return {
     group: rootGroup,
-    warmupObjects: [rootGroup, clodMesh, siltMesh],
-    isAwake: () => state === 'PRE_QUAKE' || state === 'RISING' || state === 'AWAKE_IDLE',
+    warmupObjects: [rootGroup, bodyPivot, clodMesh, siltMesh],
     getState: () => state,
     toggleWake,
     update,

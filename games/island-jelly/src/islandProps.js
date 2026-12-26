@@ -1,24 +1,14 @@
-// L2 博物微缩植物与建筑层：风动青苔草簇、羽丝分裂柔美棕榈、细栏杆双光束红白灯塔、可解体旧木栈桥、礁石海草、两段拍翅海鸥与深水海盗船
+// L2 博物微缩植物与建筑层：风动青苔草簇、羽丝分裂柔美棕榈、细栏杆双光束红白灯塔、夜间萤火虫、可解体旧木栈桥、礁石海草、两段拍翅海鸥与深水海盗船
 
 import * as THREE from 'three';
-import { SLICE_HALF, clamp, lerp, smoothstep } from './mathNoise.js';
+import { GLSL_JELLY_DEFORM_CHUNK } from './jellySpring.js';
+import { SLICE_HALF, clamp, createRng, lerp, mergeColorGeometries, smoothstep } from './mathNoise.js';
 import {
   ISLAND_PEAK_CENTER,
   TIDEPOOLS,
   evalBaseTerrainY,
   evalTotalLandY,
 } from './terrainStrata.js';
-
-/** 确定性伪随机生成器，确保每次加载岛屿构图与随机生态均可复现 */
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** 构造带根部锚点与自然收尖的单个草叶/羽丝几何体 */
 function createTaperedBladeGeometry(width, length, droop = 0.14) {
@@ -67,7 +57,7 @@ function createRoundedRockGeometry() {
   return geo;
 }
 
-/** 构造灯塔双对向柔边体积光束 ShaderMaterial（日间全隐，夜间随菲涅耳与轴向衰减柔和扫射） */
+/** 构造灯塔双对向柔边体积光束 ShaderMaterial（同步注入果冻顶点形变，夜间柔和扫射不脱节） */
 function createLighthouseBeamMaterial(jellySpring) {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -76,12 +66,15 @@ function createLighthouseBeamMaterial(jellySpring) {
       uColor: { value: new THREE.Color('#ffdfb0') },
     },
     vertexShader: /* glsl */ `
+      ${GLSL_JELLY_DEFORM_CHUNK}
       varying vec2 vUv;
       varying vec3 vNormalV;
       varying vec3 vViewDir;
       void main() {
         vUv = uv;
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        wp.xyz = gpEvalJellyDeform(wp.xyz);
+        vec4 mvPos = viewMatrix * wp;
         vNormalV = normalize(normalMatrix * normal);
         vViewDir = normalize(-mvPos.xyz);
         gl_Position = projectionMatrix * mvPos;
@@ -96,10 +89,11 @@ function createLighthouseBeamMaterial(jellySpring) {
       varying vec3 vViewDir;
       void main() {
         if (uOpacity <= 0.002) discard;
-        // 根部 (vUv.y = 1) 最亮，远端 (vUv.y = 0) 丝滑归零；侧边按视线夹角柔化无硬锥边
-        float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.15) * smoothstep(1.0, 0.94, vUv.y);
-        float edgeSoft = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.25);
-        float a = axial * edgeSoft * uOpacity;
+        // 根部 (vUv.y = 1) 最亮，远端 (vUv.y = 0) 丝滑归零；叠加细微空气尘埃起伏与柔和侧边衰减
+        float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.85) * smoothstep(1.0, 0.94, vUv.y);
+        float edgeSoft = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.75);
+        float dust = 0.86 + 0.14 * sin(vUv.y * 18.0 + vUv.x * 12.0);
+        float a = axial * edgeSoft * dust * uOpacity;
         gl_FragColor = vec4(uColor * a, 0.0);
       }
     `,
@@ -179,8 +173,8 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   const _vA = new THREE.Vector3();
   const _vB = new THREE.Vector3();
   const _vC = new THREE.Vector3();
-  const _qA = new THREE.Quaternion();
   const _up = new THREE.Vector3(0, 1, 0);
+  const _m4 = new THREE.Matrix4();
 
   // =========================================================================
   // 1. 青苔草丘风动细草簇（挂在 crownPropsGroup，随巨蟹托山同升同降）
@@ -204,7 +198,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   grassMesh.receiveShadow = true;
   grassMesh.frustumCulled = false;
 
-  const randGrass = mulberry32(7801);
+  const randGrass = createRng(7801);
   const grassPalette = ['#687d4e', '#7f9462', '#95a570', '#a9b37e', '#596e46'];
   let grassPlaced = 0;
   for (let tries = 0; tries < 700 && grassPlaced < GRASS_COUNT; tries += 1) {
@@ -293,19 +287,22 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
 
   const leafletMatrices = [];
   const leafletColors = [];
+  const trunkParts = [];
+  const coconutParts = [];
+  const midribParts = [];
   const cLeafBase = new THREE.Color('#5f7346');
   const cLeafMid = new THREE.Color('#8fa064');
   const cLeafTip = new THREE.Color('#c9d18a');
   const cBarkLight = new THREE.Color('#8c745a');
   const cBarkDark = new THREE.Color('#644f3b');
-  const coconutGeo = trackGeo(new THREE.SphereGeometry(0.036, 8, 7));
+  const coconutSrcGeo = new THREE.SphereGeometry(0.036, 8, 7);
 
   for (let pIdx = 0; pIdx < palmSpecs.length; pIdx += 1) {
     const sp = palmSpecs[pIdx];
-    const rand = mulberry32(sp.seed * 97);
+    const rand = createRng(sp.seed * 97);
     const baseY = evalTotalLandY(sp.x, sp.z) - 0.035;
 
-    // 树干 Catmull 弯曲曲线 + 9 节带环纹的渐细树干网格
+    // 树干 Catmull 弯曲曲线 + 9 节带环纹的渐细树干网格（按材质合批为单一网格）
     const trunkPts = [];
     const segs = 9;
     for (let s = 0; s <= segs; s += 1) {
@@ -320,13 +317,12 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
       );
     }
     const trunkCurve = new THREE.CatmullRomCurve3(trunkPts);
-    const trunkGeo = trackGeo(new THREE.TubeGeometry(trunkCurve, 18, 0.042, 8, false));
-    // 沿树干高度渐细半径并压出 0.06 间隔环纹 + 顶点色
+    const trunkGeo = new THREE.TubeGeometry(trunkCurve, 18, 0.042, 8, false);
     const tPos = trunkGeo.attributes.position;
     const tUv = trunkGeo.attributes.uv;
     const tCols = new Float32Array(tPos.count * 3);
     for (let i = 0; i < tPos.count; i += 1) {
-      const u = tUv.getX(i); // 0 = 根, 1 = 顶
+      const u = tUv.getX(i);
       const center = trunkCurve.getPointAt(clamp(u, 0, 1));
       const taper = lerp(1.06, 0.60, u);
       const ringGroove = 1.0 + Math.sin(u * sp.h * 92.0) * 0.075;
@@ -347,30 +343,25 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     }
     trunkGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
     trunkGeo.computeVertexNormals();
-    const trunkMesh = new THREE.Mesh(trunkGeo, barkMat);
-    trunkMesh.castShadow = true;
-    trunkMesh.receiveShadow = true;
-    trunkMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
-    palmGroup.add(trunkMesh);
+    trunkParts.push({ geometry: trunkGeo });
 
     const crownPos = trunkCurve.getPointAt(1.0);
 
-    // 树冠下方 3 颗克制莫兰迪椰子
+    // 树冠下方 3 颗克制莫兰迪椰子（9 颗合批为 1 DrawCall）
     for (let c = 0; c < 3; c += 1) {
       const ca = (c / 3) * Math.PI * 2 + pIdx * 0.9;
-      const coco = new THREE.Mesh(coconutGeo, coconutMat);
-      coco.position.set(
+      _dummy.position.set(
         crownPos.x + Math.cos(ca) * 0.042,
         crownPos.y - 0.032,
         crownPos.z + Math.sin(ca) * 0.042,
       );
-      coco.scale.set(0.95, 1.12, 0.95);
-      coco.castShadow = true;
-      coco.customDepthMaterial = jellySpring.sharedDepthMaterial;
-      palmGroup.add(coco);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.scale.set(0.95, 1.12, 0.95);
+      _dummy.updateMatrix();
+      coconutParts.push({ geometry: coconutSrcGeo, matrix: _dummy.matrix.clone() });
     }
 
-    // 7–8 条柔美拱形主叶脉 + 每侧 14 根细长下垂羽丝
+    // 7–8 条柔美拱形主叶脉（23 条合批为 1 网格，保留 uv.y 驱动风动）+ 每侧 14 根细长下垂羽丝
     for (let fIdx = 0; fIdx < sp.fronds; fIdx += 1) {
       const az = (fIdx / sp.fronds) * Math.PI * 2 + (rand() - 0.5) * 0.32 + pIdx * 0.45;
       const len = sp.frondLen * (0.88 + rand() * 0.24);
@@ -398,18 +389,13 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
         ),
       ];
       const frondCurve = new THREE.CatmullRomCurve3(fPts);
-      const midGeo = trackGeo(new THREE.TubeGeometry(frondCurve, 10, 0.0085, 5, false));
-      // 把叶脉长度进度写入 uv.y 供风动着色器驱动
+      const midGeo = new THREE.TubeGeometry(frondCurve, 10, 0.0085, 5, false);
       const mUv = midGeo.attributes.uv;
       for (let i = 0; i < mUv.count; i += 1) {
         mUv.setY(i, mUv.getX(i));
       }
-      const midMesh = new THREE.Mesh(midGeo, midribMat);
-      midMesh.castShadow = true;
-      midMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
-      palmGroup.add(midMesh);
+      midribParts.push({ geometry: midGeo });
 
-      // 每侧 14 根纺锤分布下垂羽丝（两端短、40% 处最长 0.18~0.22，尖端收细）
       const pairs = 14;
       for (let k = 1; k <= pairs; k += 1) {
         const u = 0.10 + (k / (pairs + 0.6)) * 0.86;
@@ -418,12 +404,10 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
         const sideVec = _vA.crossVectors(tangent, _up).normalize();
         if (sideVec.lengthSq() < 0.01) sideVec.set(-dirZ, 0, dirX);
 
-        // 纺锤分布曲线：40% 处最长
         const spindle = Math.sin(Math.pow(u, 0.78) * Math.PI);
         const leafLenScale = (0.48 + spindle * 0.82) * (len / 0.68);
 
         for (let side = -1; side <= 1; side += 2) {
-          // 羽丝方向：与叶脉夹角约 60° 并略微向下垂
           _vB
             .copy(tangent)
             .multiplyScalar(0.52)
@@ -442,7 +426,6 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
           _dummy.updateMatrix();
           leafletMatrices.push(_dummy.matrix.clone());
 
-          // 从叶基到叶尖莫兰迪柔绿渐变：#5f7346 → #8fa064 → #c9d18a
           if (u < 0.55) {
             _color.copy(cLeafBase).lerp(cLeafMid, u / 0.55);
           } else {
@@ -454,6 +437,28 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
       }
     }
   }
+
+  const mergedTrunkGeo = trackGeo(mergeColorGeometries(trunkParts));
+  for (let i = 0; i < trunkParts.length; i += 1) trunkParts[i].geometry.dispose();
+  const mergedTrunkMesh = new THREE.Mesh(mergedTrunkGeo, barkMat);
+  mergedTrunkMesh.castShadow = true;
+  mergedTrunkMesh.receiveShadow = true;
+  mergedTrunkMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+  palmGroup.add(mergedTrunkMesh);
+
+  const mergedCocoGeo = trackGeo(mergeColorGeometries(coconutParts));
+  coconutSrcGeo.dispose();
+  const mergedCocoMesh = new THREE.Mesh(mergedCocoGeo, coconutMat);
+  mergedCocoMesh.castShadow = true;
+  mergedCocoMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+  palmGroup.add(mergedCocoMesh);
+
+  const mergedMidribGeo = trackGeo(mergeColorGeometries(midribParts));
+  for (let i = 0; i < midribParts.length; i += 1) midribParts[i].geometry.dispose();
+  const mergedMidribMesh = new THREE.Mesh(mergedMidribGeo, midribMat);
+  mergedMidribMesh.castShadow = true;
+  mergedMidribMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+  palmGroup.add(mergedMidribMesh);
 
   const leafletMesh = new THREE.InstancedMesh(leafletGeo, leafletMat, leafletMatrices.length);
   for (let i = 0; i < leafletMatrices.length; i += 1) {
@@ -542,107 +547,152 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   lhPlinth.customDepthMaterial = jellySpring.sharedDepthMaterial;
   lighthouseGroup.add(lhPlinth);
 
-  // 5 段红白相间渐细塔身（段间留 0.004 凹缝）
+  // 按材质合批灯塔静态部件（5 段红白塔身 + 圆顶 + 2 亮窗 + 环廊 + 16 立柱 + 扶手 + 6 竖棂 + 避雷针 → 仅 5 个静态网格）
   const segH = 0.165;
   let curY = 0.09;
+  const lhRedParts = [];
+  const lhWhiteParts = [];
+  const lhMetalParts = [];
+  const lhGlowParts = [];
+
   for (let s = 0; s < 5; s += 1) {
     const rBot = lerp(0.140, 0.092, s / 5);
     const rTop = lerp(0.140, 0.092, (s + 1) / 5);
-    const segGeo = trackGeo(new THREE.CylinderGeometry(rTop, rBot, segH - 0.004, 18));
-    const segMesh = new THREE.Mesh(segGeo, s % 2 === 0 ? lhRedMat : lhWhiteMat);
-    segMesh.position.y = curY + segH * 0.5;
-    segMesh.castShadow = true;
-    segMesh.receiveShadow = true;
-    segMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
-    lighthouseGroup.add(segMesh);
+    const g = new THREE.CylinderGeometry(rTop, rBot, segH - 0.004, 18);
+    const mat4 = new THREE.Matrix4().makeTranslation(0, curY + segH * 0.5, 0);
+    (s % 2 === 0 ? lhRedParts : lhWhiteParts).push({ geometry: g, matrix: mat4 });
     curY += segH;
   }
 
-  // 塔身 2 扇小亮窗（朝向左前水域视角）
-  const winGeo = trackGeo(new THREE.BoxGeometry(0.028, 0.044, 0.016));
+  const winSrc = new THREE.BoxGeometry(0.028, 0.044, 0.016);
   const winAngles = [Math.PI * 0.72, Math.PI * 0.25];
   const winHeights = [0.34, 0.64];
   for (let w = 0; w < 2; w += 1) {
     const rAtH = lerp(0.14, 0.092, (winHeights[w] - 0.09) / (segH * 5));
-    const winMesh = new THREE.Mesh(winGeo, lhGlowMat);
-    winMesh.position.set(
+    _dummy.position.set(
       Math.cos(winAngles[w]) * (rAtH + 0.004),
       winHeights[w],
       Math.sin(winAngles[w]) * (rAtH + 0.004),
     );
-    winMesh.rotation.y = -winAngles[w] + Math.PI / 2;
-    lighthouseGroup.add(winMesh);
-  }
-
-  // 观景环廊台 + 16 根细金属立柱 + 上下两道扶手环
-  const deckY = curY + 0.014;
-  const deckMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.132, 0.118, 0.028, 20)), lhMetalMat);
-  deckMesh.position.y = deckY;
-  deckMesh.castShadow = true;
-  deckMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
-  lighthouseGroup.add(deckMesh);
-
-  const postGeo = trackGeo(new THREE.CylinderGeometry(0.0042, 0.0042, 0.068, 5));
-  const postsInst = new THREE.InstancedMesh(postGeo, lhMetalMat, 16);
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i / 16) * Math.PI * 2;
-    _dummy.position.set(Math.cos(a) * 0.124, deckY + 0.048, Math.sin(a) * 0.124);
-    _dummy.rotation.set(0, 0, 0);
+    _dummy.rotation.set(0, -winAngles[w] + Math.PI / 2, 0);
     _dummy.scale.set(1, 1, 1);
     _dummy.updateMatrix();
-    postsInst.setMatrixAt(i, _dummy.matrix);
+    lhGlowParts.push({ geometry: winSrc, matrix: _dummy.matrix.clone() });
   }
-  postsInst.instanceMatrix.needsUpdate = true;
-  lighthouseGroup.add(postsInst);
 
-  const railGeo = trackGeo(new THREE.TorusGeometry(0.124, 0.0042, 6, 28));
-  railGeo.rotateX(Math.PI / 2);
-  const railTop = new THREE.Mesh(railGeo, lhMetalMat);
-  railTop.position.y = deckY + 0.080;
-  lighthouseGroup.add(railTop);
-  const railMid = new THREE.Mesh(railGeo, lhMetalMat);
-  railMid.position.y = deckY + 0.048;
-  lighthouseGroup.add(railMid);
+  const deckY = curY + 0.014;
+  const deckSrc = new THREE.CylinderGeometry(0.132, 0.118, 0.028, 20);
+  lhMetalParts.push({ geometry: deckSrc, matrix: new THREE.Matrix4().makeTranslation(0, deckY, 0) });
 
-  // 玻璃灯室 + 6 根竖棂 + 内部发光灯芯 + 金属圆顶避雷针
+  const postSrc = new THREE.CylinderGeometry(0.0042, 0.0042, 0.068, 5);
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i / 16) * Math.PI * 2;
+    lhMetalParts.push({
+      geometry: postSrc,
+      matrix: new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.124, deckY + 0.048, Math.sin(a) * 0.124),
+    });
+  }
+
+  const railSrc = new THREE.TorusGeometry(0.124, 0.0042, 6, 28);
+  railSrc.rotateX(Math.PI / 2);
+  lhMetalParts.push({ geometry: railSrc, matrix: new THREE.Matrix4().makeTranslation(0, deckY + 0.080, 0) });
+  lhMetalParts.push({ geometry: railSrc, matrix: new THREE.Matrix4().makeTranslation(0, deckY + 0.048, 0) });
+
   const lanternCenterY = deckY + 0.072;
-  const lanternGlass = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.105, 16)), lhGlassMat);
-  lanternGlass.position.y = lanternCenterY;
-  lighthouseGroup.add(lanternGlass);
-
-  const beaconCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 10, 8)), lhGlowMat);
-  beaconCore.position.y = lanternCenterY;
-  lighthouseGroup.add(beaconCore);
-
-  const mullionGeo = trackGeo(new THREE.CylinderGeometry(0.0038, 0.0038, 0.108, 5));
+  const mullionSrc = new THREE.CylinderGeometry(0.0038, 0.0038, 0.108, 5);
   for (let m = 0; m < 6; m += 1) {
     const a = (m / 6) * Math.PI * 2;
-    const mul = new THREE.Mesh(mullionGeo, lhMetalMat);
-    mul.position.set(Math.cos(a) * 0.073, lanternCenterY, Math.sin(a) * 0.073);
-    lighthouseGroup.add(mul);
+    lhMetalParts.push({
+      geometry: mullionSrc,
+      matrix: new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.073, lanternCenterY, Math.sin(a) * 0.073),
+    });
   }
 
-  const cupolaDome = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.080, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56)),
-    lhRedMat,
+  const cupolaSrc = new THREE.SphereGeometry(0.080, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  lhRedParts.push({ geometry: cupolaSrc, matrix: new THREE.Matrix4().makeTranslation(0, lanternCenterY + 0.048, 0) });
+  const spireSrc = new THREE.CylinderGeometry(0.002, 0.006, 0.095, 6);
+  lhMetalParts.push({ geometry: spireSrc, matrix: new THREE.Matrix4().makeTranslation(0, lanternCenterY + 0.145, 0) });
+
+  const lhRedGeo = trackGeo(mergeColorGeometries(lhRedParts));
+  const lhWhiteGeo = trackGeo(mergeColorGeometries(lhWhiteParts));
+  const lhMetalGeo = trackGeo(mergeColorGeometries(lhMetalParts));
+  const lhWinGeo = trackGeo(mergeColorGeometries(lhGlowParts));
+  lhRedParts.forEach((p) => p.geometry.dispose());
+  lhWhiteParts.forEach((p) => p.geometry.dispose());
+  winSrc.dispose();
+  deckSrc.dispose();
+  postSrc.dispose();
+  railSrc.dispose();
+  mullionSrc.dispose();
+  spireSrc.dispose();
+
+  const lhRedMesh = new THREE.Mesh(lhRedGeo, lhRedMat);
+  lhRedMesh.castShadow = true;
+  lhRedMesh.receiveShadow = true;
+  lhRedMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+  const lhWhiteMesh = new THREE.Mesh(lhWhiteGeo, lhWhiteMat);
+  lhWhiteMesh.castShadow = true;
+  lhWhiteMesh.receiveShadow = true;
+  lhWhiteMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+  const lhMetalMesh = new THREE.Mesh(lhMetalGeo, lhMetalMat);
+  lhMetalMesh.castShadow = true;
+  lhMetalMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
+  const lhWinMesh = new THREE.Mesh(lhWinGeo, lhGlowMat);
+
+  const lanternGlass = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.105, 16)), lhGlassMat);
+  lanternGlass.position.y = lanternCenterY;
+  const beaconCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 10, 8)), lhGlowMat);
+  beaconCore.position.y = lanternCenterY;
+
+  lighthouseGroup.add(lhRedMesh, lhWhiteMesh, lhMetalMesh, lhWinMesh, lanternGlass, beaconCore);
+
+  // =========================================================================
+  // 3b. 夜间岛丘暖黄绿萤火虫（20 实例 InstancedMesh，1 DrawCall，日间隐身夜间轻盈脉动）
+  // =========================================================================
+  const FIREFLY_COUNT = 20;
+  const fireflyGeo = trackGeo(new THREE.SphereGeometry(0.017, 6, 5));
+  const fireflyMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.45, 1.55, 0.72),
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
   );
-  cupolaDome.position.y = lanternCenterY + 0.048;
-  cupolaDome.castShadow = true;
-  cupolaDome.customDepthMaterial = jellySpring.sharedDepthMaterial;
-  lighthouseGroup.add(cupolaDome);
+  jellySpring.injectMaterial(fireflyMat, { cacheTag: 'gp-firefly-v1' });
+  const fireflyMesh = new THREE.InstancedMesh(fireflyGeo, fireflyMat, FIREFLY_COUNT);
+  fireflyMesh.frustumCulled = false;
+  fireflyMesh.renderOrder = 5;
+  const randFf = createRng(7831);
+  const fireflies = Array.from({ length: FIREFLY_COUNT }, (_, i) => {
+    const ang = (i / FIREFLY_COUNT) * Math.PI * 2 + randFf() * 0.5;
+    const rad = 0.25 + randFf() * 1.15;
+    const bx = ISLAND_PEAK_CENTER.x + Math.cos(ang) * rad;
+    const bz = ISLAND_PEAK_CENTER.z + Math.sin(ang) * rad;
+    const by = evalTotalLandY(bx, bz) + 0.16 + randFf() * 0.85;
+    return {
+      bx,
+      by,
+      bz,
+      phase: randFf() * Math.PI * 2,
+      speed: 0.55 + randFf() * 0.65,
+      pulseFreq: 1.6 + randFf() * 1.8,
+      driftR: 0.08 + randFf() * 0.14,
+    };
+  });
+  _m4.makeScale(0, 0, 0);
+  for (let i = 0; i < FIREFLY_COUNT; i += 1) fireflyMesh.setMatrixAt(i, _m4);
+  fireflyMesh.instanceMatrix.needsUpdate = true;
+  crownPropsGroup.add(fireflyMesh);
 
-  const spire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.002, 0.006, 0.095, 6)), lhMetalMat);
-  spire.position.y = lanternCenterY + 0.145;
-  lighthouseGroup.add(spire);
-
-  // 双对向旋转柔边体积长光束（长 4.6，半角 8.2°，夜间以 0.12 圈/s 优雅扫射海面与夜空）
+  // 双对向旋转柔边体积长光束（长 3.15，半角 5.5°，克制不越入右侧 HUD 安全区）
   const beamPivot = new THREE.Group();
   beamPivot.position.y = lanternCenterY;
   lighthouseGroup.add(beamPivot);
 
   const beamMat = trackMat(createLighthouseBeamMaterial(jellySpring));
-  const beamLen = 4.6;
-  const beamRadius = Math.tan((8.2 * Math.PI) / 180) * beamLen;
+  const beamLen = 3.15;
+  const beamRadius = Math.tan((5.5 * Math.PI) / 180) * beamLen;
   const beamConeGeo = trackGeo(new THREE.CylinderGeometry(0.032, beamRadius, beamLen, 20, 1, true));
   beamConeGeo.translate(0, -beamLen * 0.5, 0);
   beamConeGeo.rotateX(Math.PI / 2);
@@ -676,7 +726,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
 
   const rockPalette = ['#9c9487', '#8a9192', '#736f68', '#a89f90', '#6d7477'];
   const rockConfigs = [];
-  const randRock = mulberry32(7809);
+  const randRock = createRng(7809);
 
   // 环绕两处天然潮池摆放低矮礁石缘
   for (let p = 0; p < TIDEPOOLS.length; p += 1) {
@@ -761,7 +811,6 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
 
   const KELP_COUNT = 95;
   const kelpMesh = new THREE.InstancedMesh(kelpGeo, kelpMat, KELP_COUNT);
-  const randKelp = mulberry32(7817);
   const kelpClusters = [
     [-1.48, -0.58],
     [-2.12, 0.45],
@@ -770,36 +819,58 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     [-1.12, -1.65],
     [-0.45, 0.28],
   ];
-  let kelpPlaced = 0;
-  for (let c = 0; c < kelpClusters.length; c += 1) {
-    const [cx, cz] = kelpClusters[c];
-    for (let k = 0; k < 16 && kelpPlaced < KELP_COUNT; k += 1) {
-      const kx = cx + (randKelp() - 0.5) * 0.52;
-      const kz = cz + (randKelp() - 0.5) * 0.52;
-      if (Math.abs(kx) > SLICE_HALF - 0.35 || Math.abs(kz) > SLICE_HALF - 0.35) continue;
-      const ky = evalBaseTerrainY(kx, kz);
-      if (ky > 0.92) continue;
-      _dummy.position.set(kx, ky - 0.015, kz);
-      _dummy.rotation.set(0, randKelp() * Math.PI * 2, 0);
-      const sc = 0.65 + randKelp() * 0.75;
-      _dummy.scale.set(sc, sc * (0.75 + randKelp() * 0.45), sc);
+
+  function layoutRocksAndKelp(seed) {
+    const rRock = createRng(seed + 13);
+    for (let i = 0; i < rockConfigs.length; i += 1) {
+      const r = rockConfigs[i];
+      const ry = evalBaseTerrainY(r.x, r.z);
+      const jitter = 0.86 + rRock() * 0.28;
+      _dummy.position.set(r.x, ry + r.sy * 0.24 * jitter, r.z);
+      _dummy.rotation.set((rRock() - 0.5) * 0.22, rRock() * Math.PI * 2, (rRock() - 0.5) * 0.22);
+      _dummy.scale.set(r.sx * jitter, r.sy * jitter, r.sz * jitter);
       _dummy.updateMatrix();
-      kelpMesh.setMatrixAt(kelpPlaced, _dummy.matrix);
-      _color.set(k % 2 === 0 ? '#4e7969' : '#658f79');
-      kelpMesh.setColorAt(kelpPlaced, _color);
-      kelpPlaced += 1;
+      rocksMesh.setMatrixAt(i, _dummy.matrix);
+      _color.set(rockPalette[Math.floor(rRock() * rockPalette.length)]);
+      rocksMesh.setColorAt(i, _color);
     }
+    rocksMesh.instanceMatrix.needsUpdate = true;
+    if (rocksMesh.instanceColor) rocksMesh.instanceColor.needsUpdate = true;
+
+    const rKelp = createRng(seed + 29);
+    let kelpPlaced = 0;
+    for (let c = 0; c < kelpClusters.length; c += 1) {
+      const [cx, cz] = kelpClusters[c];
+      for (let k = 0; k < 16 && kelpPlaced < KELP_COUNT; k += 1) {
+        const kx = cx + (rKelp() - 0.5) * 0.56;
+        const kz = cz + (rKelp() - 0.5) * 0.56;
+        if (Math.abs(kx) > SLICE_HALF - 0.35 || Math.abs(kz) > SLICE_HALF - 0.35) continue;
+        const ky = evalBaseTerrainY(kx, kz);
+        if (ky > 0.92) continue;
+        _dummy.position.set(kx, ky - 0.015, kz);
+        _dummy.rotation.set(0, rKelp() * Math.PI * 2, 0);
+        const sc = 0.65 + rKelp() * 0.75;
+        _dummy.scale.set(sc, sc * (0.75 + rKelp() * 0.45), sc);
+        _dummy.updateMatrix();
+        kelpMesh.setMatrixAt(kelpPlaced, _dummy.matrix);
+        _color.set(k % 2 === 0 ? '#4e7969' : '#658f79');
+        kelpMesh.setColorAt(kelpPlaced, _color);
+        kelpPlaced += 1;
+      }
+    }
+    kelpMesh.count = kelpPlaced;
+    kelpMesh.instanceMatrix.needsUpdate = true;
+    if (kelpMesh.instanceColor) kelpMesh.instanceColor.needsUpdate = true;
   }
-  kelpMesh.count = kelpPlaced;
-  kelpMesh.instanceMatrix.needsUpdate = true;
-  if (kelpMesh.instanceColor) kelpMesh.instanceColor.needsUpdate = true;
+
+  layoutRocksAndKelp(7817);
   kelpMesh.receiveShadow = true;
   kelpMesh.frustumCulled = false;
   baseGroup.add(kelpMesh);
 
   // =========================================================================
   // 5. 可解体旧木栈桥（14 块旧木板 + 6 桩与 X 斜撑 + 2 木箱 + 2 木桶 + 缆绳 + 夜灯柱）
-  //    每件独立矩阵追踪，供 7.9 巨型岛蟹苏醒时整座散架漂浮与贝塞尔平滑复原
+  //    每件独立矩阵追踪，供巨型岛蟹苏醒时整座散架漂浮与贝塞尔平滑复原
   // =========================================================================
   const pierGroup = new THREE.Group();
   pierGroup.name = 'DestructiblePierGroup';
@@ -856,7 +927,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   const pierSide = new THREE.Vector3(-pierDir.z, 0, pierDir.x);
   const pierLen = 1.74;
   const pierWidth = 0.32;
-  const randPier = mulberry32(7829);
+  const randPier = createRng(7829);
 
   // 所有可解体刚体部件记录表（每件含 restPos/restQuat 与实时解体物理状态）
   const pierPieces = [];
@@ -1113,6 +1184,21 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
         }
 
         pos.addScaledVector(p.vel, dt);
+        // 与深水海盗船保持球形排斥距离，杜绝漂浮木板穿插船体
+        if (boatRoot.visible) {
+          const bdx = pos.x - boatState.worldPos.x;
+          const bdz = pos.z - boatState.worldPos.z;
+          const bDist = Math.hypot(bdx, bdz);
+          const minBoatR = 0.62;
+          if (bDist < minBoatR && bDist > 1e-4) {
+            const nx = bdx / bDist;
+            const nz = bdz / bDist;
+            pos.x = boatState.worldPos.x + nx * minBoatR;
+            pos.z = boatState.worldPos.z + nz * minBoatR;
+            p.vel.x += nx * 0.42;
+            p.vel.z += nz * 0.42;
+          }
+        }
         // 柔性边界留在切片水域内，不漂丢出框外
         if (pos.x < -bound) { pos.x = -bound; p.vel.x = Math.abs(p.vel.x) * 0.4; }
         if (pos.x > bound) { pos.x = bound; p.vel.x = -Math.abs(p.vel.x) * 0.4; }
@@ -1201,17 +1287,17 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     gulls.push({
       root,
       wings,
-      orbitR: 1.35 + i * 0.34,
-      baseY: 3.12 + (i % 3) * 0.28,
-      angle: i * 1.62,
-      speed: 0.34 + (i % 2) * 0.09,
+      orbitR: 1.55 + i * 0.36,
+      baseY: 3.62 + (i % 3) * 0.28,
+      angle: i * 1.62 + 0.5,
+      speed: 0.32 + (i % 2) * 0.08,
       flapPhase: i * 1.4,
       glideTimer: 2.5 + i * 1.1,
       gliding: false,
       scatterFactor: 0,
       scatterTarget: 0,
-      centerX: 0.45 + (i % 2) * 0.45,
-      centerZ: -0.35 - (i % 2) * 0.3,
+      centerX: -0.45 + (i % 2) * 0.38,
+      centerZ: 0.22 - (i % 2) * 0.28,
     });
   }
 
@@ -1386,7 +1472,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   };
 
   function randomizeBoat(seed) {
-    const r = mulberry32(seed);
+    const r = createRng(seed);
     boatState.phase = r() * Math.PI * 2;
     boatState.centerX = -1.92 + r() * 0.34;
     boatState.centerZ = 1.48 + r() * 0.38;
@@ -1432,12 +1518,13 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
 
     boatState.worldPos.copy(boatRoot.position);
     if (stage?.lights?.boatLampLight) {
-      stage.lights.boatLampLight.position.set(bx, surfY + 0.20, bz);
+      _worldLampPos.set(bx, surfY + 0.20, bz);
+      jellySpring.deformPointCPU(_worldLampPos, stage.lights.boatLampLight.position);
     }
   }
 
   // =========================================================================
-  // 8. 每帧统一更新（风动、灯塔双光束、3 盏夜间常驻点光源位置/亮度、栈桥、海鸥与海盗船）
+  // 8. 每帧统一更新（风动、灯塔双光束、夜间萤火虫、3 盏点光源同步形变、栈桥、海鸥与海盗船）
   // =========================================================================
   const _worldLampPos = new THREE.Vector3();
 
@@ -1451,18 +1538,39 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     pierLampGlowMat.emissiveIntensity = lerp(0.10, 2.25, n);
     boatLampMat.emissiveIntensity = lerp(0.10, 2.15, n);
 
-    // 灯塔长光束在黄昏后（nightFactor > 0.02）渐亮并按 0.12 圈/s 优雅旋转
+    // 灯塔长光束在黄昏后渐亮并优雅旋转
     beamPivot.rotation.y = elapsedSec * 0.12 * Math.PI * 2;
-    beamMat.uniforms.uOpacity.value = n > 0.02 ? 0.36 * n : 0;
+    beamMat.uniforms.uOpacity.value = n > 0.02 ? 0.28 * n : 0;
 
-    // 将灯塔与栈桥点光源位置精确同步到灯室和吊灯（含巨蟹抬升岛冠时的实时高度！）
+    // 夜间岛丘暖黄绿萤火虫柔和漂浮与脉动微光（日间隐藏零绘制开销）
+    fireflyMesh.visible = n > 0.05;
+    if (fireflyMesh.visible) {
+      const ffVis = smoothstep(0.05, 0.55, n);
+      for (let i = 0; i < FIREFLY_COUNT; i += 1) {
+        const f = fireflies[i];
+        const t = elapsedSec * f.speed + f.phase;
+        const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(elapsedSec * f.pulseFreq + f.phase * 2.1), 1.6);
+        _dummy.position.set(
+          f.bx + Math.sin(t) * f.driftR,
+          f.by + Math.sin(t * 1.35 + 1.1) * 0.085,
+          f.bz + Math.cos(t * 0.85) * f.driftR,
+        );
+        _dummy.rotation.set(0, 0, 0);
+        _dummy.scale.setScalar(ffVis * pulse * 0.95);
+        _dummy.updateMatrix();
+        fireflyMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      fireflyMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 3 盏夜间常驻点光源位置同步施加果冻形变，避免摇晃期光源脱节
     if (stage?.lights?.lighthouseLight) {
       beaconCore.getWorldPosition(_worldLampPos);
-      stage.lights.lighthouseLight.position.copy(_worldLampPos);
+      jellySpring.deformPointCPU(_worldLampPos, stage.lights.lighthouseLight.position);
     }
     if (stage?.lights?.pierLampLight) {
       lpBulb.getWorldPosition(_worldLampPos);
-      stage.lights.pierLampLight.position.copy(_worldLampPos);
+      jellySpring.deformPointCPU(_worldLampPos, stage.lights.pierLampLight.position);
     }
 
     updatePier(dt, water, elapsedSec);
@@ -1473,6 +1581,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   function reset() {
     resetPier();
     returnSeagulls();
+    layoutRocksAndKelp(7817);
     boatState.phase = 0.4;
     boatState.centerX = -1.78;
     boatState.centerZ = 1.68;
@@ -1480,6 +1589,11 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   }
 
   function dispose() {
+    grassMesh.dispose();
+    leafletMesh.dispose();
+    fireflyMesh.dispose();
+    rocksMesh.dispose();
+    kelpMesh.dispose();
     for (let i = 0; i < disposables.length; i += 1) {
       disposables[i].dispose?.();
     }
@@ -1491,6 +1605,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     lighthouseGroup,
     pierGroup,
     boatRoot,
+    warmupObjects: [fireflyMesh],
     getBoatInfo: () => ({
       id: 'boat',
       worldPos: boatState.worldPos,
@@ -1501,13 +1616,13 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
       shatter: shatterPier,
       reassemble: startReassemblePier,
       reset: resetPier,
-      getMode: () => pierMode,
     },
     seagulls: {
       scatter: scatterSeagulls,
       returnHome: returnSeagulls,
     },
     randomizeBoat,
+    randomizeVariants: layoutRocksAndKelp,
     triggerBoatSquish,
     update,
     reset,

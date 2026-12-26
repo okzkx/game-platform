@@ -8,6 +8,7 @@ import {
   clamp,
   lerp,
   mapGridToRoundedSlice,
+  mergeColorGeometries,
   sdSlice2D,
 } from './mathNoise.js';
 import { evalBaseTerrainY, evalLocalRestWaterY } from './terrainStrata.js';
@@ -70,67 +71,82 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorldPos);
   float NdotV = clamp(dot(N, V), 0.0, 1.0);
 
-  // Beer-Lambert 深度透射与莫兰迪浅滩→深海青碧色阶 (#8fd4d2 → #3fa9b7 → #1b5c6d)
+  // Beer-Lambert 深度透射与莫兰迪浅滩→深海青碧色阶（夜间真正压暗至深邃靛蓝 #12263c，突出岸线与涟漪蓝眼泪）
   float d = max(vDepth, 0.0);
-  vec3 shallowCol = vec3(0.285, 0.655, 0.642);
-  vec3 midCol     = vec3(0.052, 0.415, 0.492);
-  vec3 deepCol    = vec3(0.012, 0.128, 0.185);
-  vec3 nightTint  = vec3(0.018, 0.062, 0.138);
+  vec3 shallowCol = vec3(0.465, 0.725, 0.695);
+  vec3 midCol     = vec3(0.115, 0.345, 0.405);
+  vec3 deepCol    = vec3(0.014, 0.125, 0.175);
+  vec3 nightDeep  = vec3(0.005, 0.016, 0.038);
 
   vec3 waterCol = mix(shallowCol, midCol, smoothstep(0.04, 0.42, d));
   waterCol = mix(waterCol, deepCol, smoothstep(0.36, 1.05, d));
-  waterCol = mix(waterCol, mix(waterCol * 0.42, nightTint, 0.64), uNightFactor);
+  waterCol = mix(waterCol, nightDeep, uNightFactor * 0.94);
 
-  // 巨蟹苏醒泥沙浑浊混合 (#8a6a48 → #5e4630)
-  vec3 turbidCol = mix(vec3(0.254, 0.145, 0.066), vec3(0.112, 0.062, 0.029), smoothstep(0.15, 0.85, d));
-  waterCol = mix(waterCol, turbidCol, uTurbidity * 0.78);
+  // 以巨蟹为中心的暖沙赭径向泥沙羽流（半径 3.4 衰减，远端水域保留清澈青碧透底）
+  float distCrab = length(vUndeformedPos.xz - vec2(1.48, -1.16));
+  float plumeWisp = 0.68 + 0.32 * sin(vUndeformedPos.x * 2.9 - vUndeformedPos.z * 2.5 + uTime * 0.35)
+                  * cos(vUndeformedPos.x * 1.7 + vUndeformedPos.z * 2.3);
+  float localTurb = uTurbidity * smoothstep(3.55, 0.85, distCrab) * clamp(plumeWisp, 0.35, 1.0);
+  vec3 turbidCol = mix(vec3(0.58, 0.42, 0.19), vec3(0.38, 0.26, 0.11), smoothstep(0.15, 0.85, d));
+  waterCol = mix(waterCol, turbidCol, localTurb * 0.84);
 
-  // 菲涅耳天空/宣纸微反射 (F0 = 0.02)
+  // 菲涅耳天空/宣纸微反射（夜间压低防整池发灰泛亮）
   float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 4.2);
   vec3 skyLin = srgbToLinear(uBgCenterSRGB);
-  waterCol = mix(waterCol, skyLin, fresnel * mix(0.28, 0.24, uNightFactor));
+  waterCol = mix(waterCol, skyLin, fresnel * mix(0.26, 0.06, uNightFactor));
 
-  // 太阳 / 月光锐利微闪点 (交由柔和 Bloom 晕染，克制不死白)
+  // 太阳 / 月光锐利微闪点（融合实时日光色温 uSunColor）
   vec3 L = normalize(uSunDir);
   vec3 H = normalize(L + V);
-  float specBroad = pow(max(dot(N, H), 0.0), 110.0) * 0.16;
-  float specGlint = pow(max(dot(N, H), 0.0), 720.0) * mix(1.65, 1.05, uNightFactor);
-  vec3 glintCol = mix(vec3(1.0, 0.96, 0.88), vec3(0.78, 0.88, 1.0), uNightFactor);
-  waterCol += glintCol * (specBroad + specGlint) * (1.0 - uTurbidity * 0.65);
+  float specBroad = pow(max(dot(N, H), 0.0), 110.0) * mix(0.16, 0.04, uNightFactor);
+  float specGlint = pow(max(dot(N, H), 0.0), 720.0) * mix(1.65, 0.48, uNightFactor);
+  vec3 glintCol = mix(mix(vec3(1.0, 0.96, 0.88), uSunColor, 0.45), vec3(0.75, 0.86, 1.0), uNightFactor);
+  waterCol += glintCol * (specBroad + specGlint) * (1.0 - localTurb * 0.65);
 
-  // 岸线动态呼吸细白沫 (#f4f1ea)
+  // 岸线动态呼吸细白沫（日间柔暖白，夜间暗隐交由蓝眼泪光带呈现）
   float breath = 0.056 + 0.020 * sin(uTime * 1.45 + vUndeformedPos.x * 2.1 - vUndeformedPos.z * 1.7);
   float shoreFoam = (1.0 - smoothstep(0.008, breath, d)) * smoothstep(-0.01, 0.016, d);
-  float energyFoam = smoothstep(0.08, 0.34, vEnergy) * 0.48;
-  float foamMask = clamp(shoreFoam * 0.62 + energyFoam, 0.0, 0.76);
-  vec3 foamCol = mix(vec3(0.88, 0.86, 0.81), vec3(0.55, 0.66, 0.82), uNightFactor * 0.72);
+  float energyFoam = smoothstep(0.14, 0.42, vEnergy) * 0.56;
+  float foamMask = clamp(shoreFoam * 0.62 + energyFoam, 0.0, 0.78) * (1.0 - uNightFactor * 0.82);
+  vec3 foamCol = vec3(0.92, 0.90, 0.85);
   waterCol = mix(waterCol, foamCol, foamMask);
 
-  // 夜间搅水轨迹与岸线蓝眼泪生物荧光（强度 <= 0.65，绝不压过弯月面）
-  if (uNightFactor > 0.15) {
-    float bio = clamp(vEnergy * 1.65 + shoreFoam * 0.42, 0.0, 1.0) * smoothstep(0.15, 0.82, uNightFactor);
-    waterCol += vec3(0.14, 0.82, 0.88) * bio * 0.62;
+  // 夜间蓝眼泪生物荧光：严格限定在「窄岸线丝带 + 强划水扰动轨迹」，用无规律 2D 噪声打散杜绝横向条纹与全池霓虹亮
+  if (uNightFactor > 0.18) {
+    float nFade = smoothstep(0.18, 0.82, uNightFactor);
+    float shoreBand = (1.0 - smoothstep(0.008, 0.16, d)) * smoothstep(-0.004, 0.02, d);
+    vec2 bp = vUndeformedPos.xz;
+    float w1 = sin(bp.x * 4.3 + bp.y * 3.1 + uTime * 0.55);
+    float w2 = sin(bp.x * 7.1 - bp.y * 6.3 - uTime * 0.42);
+    float w3 = cos(bp.x * 11.7 + bp.y * 9.5 + uTime * 0.78);
+    float organic = smoothstep(-0.15, 0.75, (w1 + w2 * 0.7 + w3 * 0.5) * 0.45);
+    // 仅高能真实划水轨迹触发荧光（阈值 > 0.34 滤除全池环境微浪）
+    float wakeGlow = smoothstep(0.34, 0.78, vEnergy) * (0.45 + 0.55 * organic);
+    float shoreGlow = shoreBand * (0.28 + 0.72 * organic);
+    float bioMask = clamp(shoreGlow * 1.05 + wakeGlow * 1.25, 0.0, 1.35) * nFade;
+    waterCol += vec3(0.05, 0.72, 0.86) * bioMask * 0.92;
   }
 
-  // 清透树脂果冻水体透明度：浅滩近乎全透露沙与焦散，深海保持晶莹青透而不糊成死蓝带
+  // 清透树脂果冻水体透明度（夜间保持深邃半透，绝不反白发亮）
   float clearMod = mix(1.28, 0.72, clamp(uClarity, 0.0, 1.0));
   float alpha = clamp((0.06 + (1.0 - exp(-d * 1.32 * clearMod)) * 0.56) * smoothstep(-0.012, 0.032, vDepth), 0.0, 0.72);
-  alpha = max(alpha, foamMask * 0.72);
-  alpha = mix(alpha, 0.88, uTurbidity * 0.55 * smoothstep(0.02, 0.15, d));
+  alpha = mix(alpha, clamp(0.42 + (1.0 - exp(-d * 1.5)) * 0.40, 0.35, 0.84), uNightFactor * 0.82);
+  alpha = max(alpha, foamMask * 0.76);
+  alpha = mix(alpha, 0.86, localTurb * 0.54 * smoothstep(0.02, 0.15, d));
 
-  // 核心视觉锚点：fwidth 屏幕空间 1.6px 冰蓝弯月面高光细边 (#e6f7ff + #2f6f7a 下暗折射细线)
+  // 核心视觉锚点：fwidth 屏幕空间 1.6px 冰蓝弯月面高光细边（夜间保底清晰不发黑）
   float edgePx = abs(vEdgeDist) / max(fwidth(vEdgeDist), 1e-4);
   float edgeMask = smoothstep(0.02, 0.09, d);
   float meniscusCore = smoothstep(2.05, 0.32, edgePx) * edgeMask;
   float meniscusSub = smoothstep(3.4, 1.7, edgePx) * (1.0 - smoothstep(1.85, 0.8, edgePx)) * edgeMask;
 
-  vec3 menCol = mix(vec3(0.79, 0.94, 1.0), vec3(0.38, 0.72, 1.0), uNightFactor);
-  vec3 subRimCol = vec3(0.030, 0.158, 0.195); // #2f6f7a 折射暗线
+  vec3 menCol = mix(vec3(0.79, 0.94, 1.0), vec3(0.45, 0.82, 1.0), uNightFactor);
+  vec3 subRimCol = vec3(0.030, 0.158, 0.195);
   float shimmer = 0.76 + 0.24 * fresnel;
 
   waterCol = mix(waterCol, subRimCol, meniscusSub * 0.32);
-  waterCol = mix(waterCol, menCol * 1.24, meniscusCore * 0.88 * shimmer);
-  alpha = max(alpha, meniscusCore * 0.92);
+  waterCol = mix(waterCol, menCol * mix(1.24, 1.12, uNightFactor), meniscusCore * 0.90 * shimmer);
+  alpha = max(alpha, meniscusCore * 0.94);
 
   gl_FragColor = vec4(waterCol, alpha);
 }
@@ -185,19 +201,21 @@ void main() {
   float NdotV = clamp(abs(dot(N, V)), 0.0, 1.0);
   float fresnel = pow(1.0 - NdotV, 3.2);
 
-  // 水壁纵向果冻青蓝渐变（上缘 #7cc6c6 → 下缘 #1d5866）
+  // 水壁纵向果冻青蓝渐变（夜间沉入深海靛蓝，烘托冰蓝弯月面与蓝眼泪）
   vec3 topCol = vec3(0.205, 0.568, 0.568);
   vec3 botCol = vec3(0.012, 0.098, 0.135);
   vec3 col = mix(topCol, botCol, smoothstep(0.0, 1.0, vWallV));
-  col = mix(col, vec3(0.018, 0.055, 0.115), uNightFactor * 0.65);
+  col = mix(col, vec3(0.004, 0.014, 0.035), uNightFactor * 0.92);
 
-  // 浑浊泥沙云（巨蟹苏醒时由内向外漫出浑褐水雾）
-  vec3 turbidCol = mix(vec3(0.24, 0.14, 0.065), vec3(0.11, 0.06, 0.028), vWallV);
-  col = mix(col, turbidCol, uTurbidity * 0.80);
+  // 暖沙赭径向泥沙浑浊羽流（远端保留澄澈海色）
+  float distCrabW = length(vWorldPos.xz - vec2(1.48, -1.16));
+  float localTurbW = uTurbidity * smoothstep(3.55, 0.85, distCrabW);
+  vec3 turbidCol = mix(vec3(0.56, 0.40, 0.18), vec3(0.34, 0.23, 0.10), vWallV);
+  col = mix(col, turbidCol, localTurbW * 0.80);
 
-  // 圆角处竖向果冻内折射高光（宽度约 8%，#e8f6f6 alpha 0.14）
-  col += vec3(0.81, 0.93, 0.93) * vCornerMask * (0.14 + 0.10 * fresnel) * (1.0 - uNightFactor * 0.45);
-  col = mix(col, srgbToLinear(uBgCenterSRGB), fresnel * 0.24);
+  // 圆角处竖向果冻内折射高光
+  col += vec3(0.81, 0.93, 0.93) * vCornerMask * (0.14 + 0.10 * fresnel) * (1.0 - uNightFactor * 0.62);
+  col = mix(col, srgbToLinear(uBgCenterSRGB), fresnel * mix(0.22, 0.10, uNightFactor));
 
   // 上缘 1.6px 冰蓝弯月面高光边 + 下方 0.5px 暗折射细线 + 底缝微透光边
   float topPx = vWallV / max(fwidth(vWallV), 1e-4);
@@ -207,15 +225,16 @@ void main() {
   float subDarkLine = smoothstep(3.3, 1.7, topPx) * (1.0 - smoothstep(1.85, 0.9, topPx));
   float botSeam = smoothstep(1.5, 0.25, botPx);
 
-  vec3 menCol = mix(vec3(0.79, 0.94, 1.0), vec3(0.38, 0.72, 1.0), uNightFactor);
+  vec3 menCol = mix(vec3(0.79, 0.94, 1.0), vec3(0.45, 0.82, 1.0), uNightFactor);
   col = mix(col, vec3(0.030, 0.158, 0.195), subDarkLine * 0.34);
-  col = mix(col, menCol * 1.24, topMeniscus * 0.90);
-  col = mix(col, vec3(0.62, 0.82, 0.88), botSeam * 0.22);
+  col = mix(col, menCol * mix(1.24, 1.12, uNightFactor), topMeniscus * 0.92);
+  col = mix(col, vec3(0.62, 0.82, 0.88), botSeam * mix(0.22, 0.10, uNightFactor));
 
   float clearMod = mix(1.25, 0.74, clamp(uClarity, 0.0, 1.0));
   float alpha = clamp(mix(0.24, 0.56, vWallV) * clearMod, 0.18, 0.68);
-  alpha = mix(alpha, 0.86, uTurbidity * 0.55);
-  alpha = max(alpha, topMeniscus * 0.90);
+  alpha = mix(alpha, alpha * 0.78, uNightFactor);
+  alpha = mix(alpha, 0.84, localTurbW * 0.52);
+  alpha = max(alpha, topMeniscus * 0.92);
   alpha *= smoothstep(0.015, 0.055, vWallHeight);
 
   gl_FragColor = vec4(col, alpha);
@@ -460,52 +479,118 @@ export function createWaterSystem(jellySpring) {
     blendDstAlpha: THREE.OneFactor,
   });
   const shaftConfigs = [
-    { x: -2.05, z: 1.85, w: 0.52, h: 0.82, ry: 0.45 },
-    { x: -1.35, z: 2.35, w: 0.44, h: 0.78, ry: -0.35 },
-    { x: -2.42, z: 0.72, w: 0.56, h: 0.84, ry: 0.85 },
-    { x: -0.95, z: 1.25, w: 0.38, h: 0.72, ry: 0.15 },
-    { x: -1.85, z: -0.15, w: 0.42, h: 0.74, ry: -0.65 },
+    { x: -2.05, z: 1.75, w: 0.72, h: 0.92, ry: 0.52 },
+    { x: -1.32, z: 2.28, w: 0.62, h: 0.86, ry: -0.35 },
+    { x: -2.42, z: 0.68, w: 0.76, h: 0.94, ry: 0.82 },
+    { x: -0.95, z: 1.25, w: 0.52, h: 0.80, ry: 0.22 },
+    { x: -1.85, z: -0.15, w: 0.58, h: 0.84, ry: -0.62 },
   ];
-  const shaftGeos = [];
+  const shaftParts = [];
+  const shaftMat4 = new THREE.Matrix4();
+  const shaftEuler = new THREE.Euler();
+  const shaftQuat = new THREE.Quaternion();
+  const shaftPos = new THREE.Vector3();
+  const shaftScale = new THREE.Vector3(1, 1, 1);
   for (let i = 0; i < shaftConfigs.length; i += 1) {
     const cfg = shaftConfigs[i];
     const g = new THREE.PlaneGeometry(cfg.w, cfg.h, 1, 1);
-    shaftGeos.push(g);
-    const m = new THREE.Mesh(g, shaftMat);
-    m.position.set(cfg.x, 0.78, cfg.z);
-    m.rotation.set(0.24, cfg.ry, -0.34);
-    m.renderOrder = 1;
-    shaftsGroup.add(m);
+    shaftPos.set(cfg.x, 0.78, cfg.z);
+    shaftEuler.set(0.24, cfg.ry, -0.34);
+    shaftQuat.setFromEuler(shaftEuler);
+    shaftMat4.compose(shaftPos, shaftQuat, shaftScale);
+    shaftParts.push({ geometry: g, matrix: shaftMat4.clone() });
   }
+  // 将 5 片水下倾斜丁达尔体积光柱合并为单一网格（1 DrawCall）
+  const mergedShaftGeo = mergeColorGeometries(shaftParts);
+  for (let i = 0; i < shaftParts.length; i += 1) shaftParts[i].geometry.dispose();
+  const shaftMesh = new THREE.Mesh(mergedShaftGeo, shaftMat);
+  shaftMesh.renderOrder = 1;
+  shaftsGroup.add(shaftMesh);
   group.add(shaftsGroup);
 
-  // 5. 预分配 InstancedMesh 粒子池（热循环零 new / 零 GC）：柔和羽化水彩白沫涟漪环、飞溅水花微滴、深水慢升气泡
+  // 5. 预分配 InstancedMesh 粒子池：噪声打断水彩涟漪泡沫环（无硬边弹簧圈）、半透明菲涅尔水滴与气泡
   const MAX_FOAM = 36;
-  const foamTexCanvas = document.createElement('canvas');
-  foamTexCanvas.width = 128;
-  foamTexCanvas.height = 128;
-  const fctx = foamTexCanvas.getContext('2d');
-  fctx.clearRect(0, 0, 128, 128);
-  const fGrad = fctx.createRadialGradient(64, 64, 34, 64, 64, 62);
-  fGrad.addColorStop(0.0, 'rgba(244, 241, 234, 0.0)');
-  fGrad.addColorStop(0.56, 'rgba(244, 241, 234, 0.04)');
-  fGrad.addColorStop(0.76, 'rgba(244, 241, 234, 0.46)');
-  fGrad.addColorStop(0.88, 'rgba(244, 241, 234, 0.24)');
-  fGrad.addColorStop(1.0, 'rgba(244, 241, 234, 0.0)');
-  fctx.fillStyle = fGrad;
-  fctx.fillRect(0, 0, 128, 128);
-  const foamTex = new THREE.CanvasTexture(foamTexCanvas);
-
   const foamGeo = new THREE.PlaneGeometry(2.0, 2.0);
   foamGeo.rotateX(-Math.PI / 2);
-  const foamMat = new THREE.MeshBasicMaterial({
-    map: foamTex,
-    color: '#ffffff',
+  const foamAgeArr = new Float32Array(MAX_FOAM).fill(1);
+  const foamSeedArr = new Float32Array(MAX_FOAM);
+  for (let i = 0; i < MAX_FOAM; i += 1) foamSeedArr[i] = (i * 1.6180339) % 10;
+  const foamAgeAttr = new THREE.InstancedBufferAttribute(foamAgeArr, 1);
+  foamGeo.setAttribute('aFoamAge', foamAgeAttr);
+  foamGeo.setAttribute('aFoamSeed', new THREE.InstancedBufferAttribute(foamSeedArr, 1));
+
+  const foamMat = new THREE.ShaderMaterial({
+    uniforms: {
+      ...jellySpring.uniforms,
+      uTime: sharedWaterUniforms.uTime,
+      uNightFactor: sharedWaterUniforms.uNightFactor,
+    },
+    vertexShader: /* glsl */ `
+      ${GLSL_JELLY_DEFORM_CHUNK}
+      attribute float aFoamAge;
+      attribute float aFoamSeed;
+      varying vec2 vUv;
+      varying float vAge;
+      varying float vSeed;
+      void main() {
+        vUv = uv;
+        vAge = aFoamAge;
+        vSeed = aFoamSeed;
+        vec4 wp = instanceMatrix * vec4(position, 1.0);
+        wp.xyz = gpEvalJellyDeform(wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      uniform float uTime;
+      uniform float uNightFactor;
+      varying vec2 vUv;
+      varying float vAge;
+      varying float vSeed;
+
+      float h21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x),
+          mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      float fbm2(vec2 p) {
+        return vnoise(p) * 0.62 + vnoise(p * 2.13 + 3.7) * 0.38;
+      }
+
+      void main() {
+        if (vAge >= 0.99) discard;
+        vec2 c = vUv * 2.0 - 1.0;
+        float d = length(c);
+        // 环宽随年龄轻扩、噪声自然打断成断续水彩泡沫丝（日间清晰可读、夜间化作青蓝蓝眼泪微光丝）
+        float targetR = mix(0.28, 0.90, 1.0 - (1.0 - vAge) * (1.0 - vAge));
+        float bandW = mix(0.15, 0.30, vAge);
+        float ring = smoothstep(bandW, 0.0, abs(d - targetR));
+        float breakN = fbm2(vUv * 6.2 + vec2(vSeed, uTime * 0.28));
+        float lace = smoothstep(0.30, 0.66, breakN);
+        float life = pow(1.0 - vAge, 1.55);
+        float a = ring * lace * life * mix(0.62, 0.68, uNightFactor);
+        if (a < 0.008) discard;
+        vec3 dayCol = vec3(0.95, 0.94, 0.90);
+        vec3 bioCol = vec3(0.12, 0.84, 0.96);
+        vec3 col = mix(dayCol, bioCol, smoothstep(0.35, 0.78, uNightFactor));
+        gl_FragColor = vec4(col, a);
+      }
+    `,
     transparent: true,
-    opacity: 0.58,
     depthWrite: false,
   });
-  jellySpring.injectMaterial(foamMat, { cacheTag: 'gp-foam-ring-v2' });
+
   const foamMesh = new THREE.InstancedMesh(foamGeo, foamMat, MAX_FOAM);
   foamMesh.renderOrder = 4;
   foamMesh.frustumCulled = false;
@@ -518,18 +603,22 @@ export function createWaterSystem(jellySpring) {
     maxRadius: 0.5,
   }));
   let foamCursor = 0;
+  let lastFoamX = 999;
+  let lastFoamZ = 999;
   group.add(foamMesh);
 
   const MAX_DROPS = 96;
-  const dropGeo = new THREE.SphereGeometry(0.022, 6, 5);
-  const dropMat = new THREE.MeshStandardMaterial({
-    color: '#e6f7ff',
-    roughness: 0.15,
+  const dropGeo = new THREE.SphereGeometry(0.019, 6, 5);
+  const dropMat = new THREE.MeshPhysicalMaterial({
+    color: '#d6f2fa',
+    roughness: 0.08,
     metalness: 0.0,
+    clearcoat: 1.0,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.36,
+    depthWrite: false,
   });
-  jellySpring.injectMaterial(dropMat, { cacheTag: 'gp-splash-drop-v1' });
+  jellySpring.injectMaterial(dropMat, { cacheTag: 'gp-splash-drop-v2' });
   const dropMesh = new THREE.InstancedMesh(dropGeo, dropMat, MAX_DROPS);
   dropMesh.renderOrder = 4;
   dropMesh.frustumCulled = false;
@@ -577,20 +666,19 @@ export function createWaterSystem(jellySpring) {
 
   let currentTideY = 1.15;
 
-  /** 将世界 (x, z) 近似映射到 64×64 高度场网格索引 */
-  function worldToGridCoord(x, z) {
-    const gx = ((x / SLICE_HALF + 1) * 0.5) * WATER_SEG;
-    const gz = ((z / SLICE_HALF + 1) * 0.5) * WATER_SEG;
-    return {
-      ix: clamp(Math.round(gx), 1, WATER_SEG - 1),
-      iz: clamp(Math.round(gz), 1, WATER_SEG - 1),
-    };
+  /** 将世界坐标 (x, z) 无分配映射为 64×64 高度场标量行/列索引 */
+  function worldToGridX(x) {
+    return clamp(Math.round(((x / SLICE_HALF + 1) * 0.5) * WATER_SEG), 1, WATER_SEG - 1);
+  }
+  function worldToGridZ(z) {
+    return clamp(Math.round(((z / SLICE_HALF + 1) * 0.5) * WATER_SEG), 1, WATER_SEG - 1);
   }
 
-  /** 在指定水面点注入波纹、同心白沫圈与飞溅水滴 */
+  /** 在指定水面点注入波纹、噪声水彩白沫环与半透明飞溅水滴 */
   function disturb(x, z, strength = 0.08, spawnDrops = 5, spawnFoam = true) {
     if (sdSlice2D(x, z) > -0.05) return;
-    const { ix, iz } = worldToGridCoord(x, z);
+    const ix = worldToGridX(x);
+    const iz = worldToGridZ(z);
     const centerIdx = iz * STRIDE + ix;
     if (evalLocalRestWaterY(x, z, currentTideY) - terrainY[centerIdx] < 0.02) return;
 
@@ -609,15 +697,17 @@ export function createWaterSystem(jellySpring) {
       }
     }
 
-    if (spawnFoam) {
+    if (spawnFoam && Math.hypot(x - lastFoamX, z - lastFoamZ) > 0.22) {
+      lastFoamX = x;
+      lastFoamZ = z;
       const slot = foamSlots[foamCursor];
       foamCursor = (foamCursor + 1) % MAX_FOAM;
       slot.alive = true;
-      slot.x = x;
-      slot.z = z;
+      slot.x = x + (Math.random() - 0.5) * 0.05;
+      slot.z = z + (Math.random() - 0.5) * 0.05;
       slot.age = 0;
-      slot.maxAge = 0.85 + Math.random() * 0.45;
-      slot.maxRadius = 0.24 + clamp(Math.abs(strength) * 3.8, 0.12, 0.52);
+      slot.maxAge = 1.05 + Math.random() * 0.55;
+      slot.maxRadius = (0.44 + clamp(Math.abs(strength) * 4.2, 0.18, 0.62)) * (0.85 + Math.random() * 0.34);
     }
 
     const dropCount = Math.min(spawnDrops, 14);
@@ -638,16 +728,16 @@ export function createWaterSystem(jellySpring) {
     }
   }
 
-  /** 采样任意 (x, z) 处实时水面高度（供海盗船、浮木与交互拾取调用） */
+  /** 采样任意 (x, z) 处实时水面高度（零临时对象分配） */
   function sampleWaterSurfaceY(x, z) {
     const restY = evalLocalRestWaterY(x, z, currentTideY);
-    const { ix, iz } = worldToGridCoord(x, z);
-    return restY + waveCurr[iz * STRIDE + ix];
+    return restY + waveCurr[worldToGridZ(z) * STRIDE + worldToGridX(x)];
   }
 
-  /** 采样实时水面法线（供海盗船与浮木随浪自然摇晃） */
+  /** 采样实时水面法线（零临时对象分配，供海盗船与浮木随浪摇晃） */
   function sampleWaterNormal(x, z, out = new THREE.Vector3()) {
-    const { ix, iz } = worldToGridCoord(x, z);
+    const ix = worldToGridX(x);
+    const iz = worldToGridZ(z);
     const hL = waveCurr[iz * STRIDE + Math.max(0, ix - 1)];
     const hR = waveCurr[iz * STRIDE + Math.min(WATER_SEG, ix + 1)];
     const hD = waveCurr[Math.max(0, iz - 1) * STRIDE + ix];
@@ -656,10 +746,9 @@ export function createWaterSystem(jellySpring) {
     return out.set((hL - hR) / (2 * dx), 1.0, (hD - hU) / (2 * dx)).normalize();
   }
 
-  /** 采样局部水波扰动能量（供鱼群受惊散开调用） */
+  /** 采样局部水波扰动能量（零临时对象分配，供鱼群与小蟹感知波浪） */
   function sampleWaveEnergy(x, z) {
-    const { ix, iz } = worldToGridCoord(x, z);
-    return waveEnergy[iz * STRIDE + ix];
+    return waveEnergy[worldToGridZ(z) * STRIDE + worldToGridX(x)];
   }
 
   function step(dt, snap, elapsedSec) {
@@ -782,29 +871,34 @@ export function createWaterSystem(jellySpring) {
     sharedWaterUniforms.uTime.value = elapsedSec;
 
     const sunElVis = clamp((snap.sunDir.y - 0.12) / 0.45, 0, 1);
-    const shaftDayOp = lerp(0.05, 0.135, snap.clarity) * sunElVis;
-    const shaftOp = lerp(shaftDayOp, 0.032, snap.nightFactor) * (1 - snap.turbidity * 0.95);
-    shaftMat.uniforms.uOpacity.value = clamp(shaftOp, 0, 0.16);
-    shaftMat.uniforms.uColor.value.set(snap.nightFactor > 0.55 ? '#9fc4ff' : '#fff4dc');
+    const shaftDayOp = lerp(0.07, 0.175, snap.clarity) * sunElVis;
+    const shaftOp = lerp(shaftDayOp, 0.042, snap.nightFactor) * (1 - snap.turbidity * 0.92);
+    shaftMat.uniforms.uOpacity.value = clamp(shaftOp, 0, 0.18);
+    shaftMat.uniforms.uColor.value.setHex(snap.nightFactor > 0.55 ? 0x9fc4ff : 0xfff5de);
 
-    // 5. 更新柔和羽化泡沫环、水花微滴与深水气泡池
+    // 5. 更新噪声打断水彩泡沫环、水花微滴与深水气泡池
     for (let i = 0; i < MAX_FOAM; i += 1) {
       const f = foamSlots[i];
-      if (!f.alive) continue;
+      if (!f.alive) {
+        foamAgeArr[i] = 1;
+        continue;
+      }
       f.age += dt;
       if (f.age >= f.maxAge) {
         f.alive = false;
+        foamAgeArr[i] = 1;
         foamMesh.setMatrixAt(i, _zeroMat);
         continue;
       }
       const p = f.age / f.maxAge;
-      const rad = lerp(0.08, f.maxRadius, 1 - (1 - p) * (1 - p)) * (1 - p * 0.25);
+      foamAgeArr[i] = p;
       _dummy.position.set(f.x, sampleWaterSurfaceY(f.x, f.z) + 0.008, f.z);
-      _dummy.rotation.set(0, p * 0.5 + i * 0.7, 0);
-      _dummy.scale.set(rad, 1, rad);
+      _dummy.rotation.set(0, i * 1.17, 0);
+      _dummy.scale.set(f.maxRadius, 1, f.maxRadius);
       _dummy.updateMatrix();
       foamMesh.setMatrixAt(i, _dummy.matrix);
     }
+    foamAgeAttr.needsUpdate = true;
     foamMesh.instanceMatrix.needsUpdate = true;
 
     for (let i = 0; i < MAX_DROPS; i += 1) {
@@ -819,8 +913,8 @@ export function createWaterSystem(jellySpring) {
         d.alive = false;
         dropMesh.setMatrixAt(i, _zeroMat);
         if (sdSlice2D(d.x, d.z) < -0.15) {
-          const { ix, iz } = worldToGridCoord(d.x, d.z);
-          waveCurr[iz * STRIDE + ix] = clamp(waveCurr[iz * STRIDE + ix] - 0.015, -0.14, 0.14);
+          const idx = worldToGridZ(d.z) * STRIDE + worldToGridX(d.x);
+          waveCurr[idx] = clamp(waveCurr[idx] - 0.015, -0.14, 0.14);
         }
         continue;
       }
@@ -858,6 +952,10 @@ export function createWaterSystem(jellySpring) {
     wavePrev.fill(0);
     waveNext.fill(0);
     waveEnergy.fill(0);
+    lastFoamX = 999;
+    lastFoamZ = 999;
+    foamAgeArr.fill(1);
+    foamAgeAttr.needsUpdate = true;
     for (let i = 0; i < MAX_FOAM; i += 1) {
       foamSlots[i].alive = false;
       foamMesh.setMatrixAt(i, _zeroMat);
@@ -875,15 +973,17 @@ export function createWaterSystem(jellySpring) {
     waterTopMat.dispose();
     wallGeo.dispose();
     waterWallMat.dispose();
-    for (let i = 0; i < shaftGeos.length; i += 1) shaftGeos[i].dispose();
+    mergedShaftGeo.dispose();
     shaftMat.dispose();
     foamGeo.dispose();
-    foamTex.dispose();
     foamMat.dispose();
+    foamMesh.dispose();
     dropGeo.dispose();
     dropMat.dispose();
+    dropMesh.dispose();
     bubbleGeo.dispose();
     bubbleMat.dispose();
+    bubbleMesh.dispose();
   }
 
   return {

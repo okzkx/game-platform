@@ -1,15 +1,6 @@
 // L3 杂志编辑风 HUD 控制器：5 滑块 + 自动潮汐 + 8 物种色点胶囊 + 博物物种小卡 + 唤醒主按钮 + 三主题对比同步
 
-const SPECIES_PILL_META = [
-  { id: 'crab', label: '小蟹', color: '#e39a7e' },
-  { id: 'starfish', label: '海星', color: '#d98c8a' },
-  { id: 'anemone', label: '海葵', color: '#b49ac4' },
-  { id: 'snail', label: '蜗牛', color: '#c9a983' },
-  { id: 'mussel', label: '贻贝', color: '#4d6178' },
-  { id: 'shrimp', label: '虾', color: '#f0b48e' },
-  { id: 'fish', label: '小鱼', color: '#9fb6c6' },
-  { id: 'boat', label: '海盗船', color: '#7a5638' },
-];
+import { SPECIES_META } from './lightingState.js';
 
 export function createHud({
   lightingState,
@@ -61,12 +52,27 @@ export function createHud({
   const spClose = document.getElementById('sp-close');
 
   let collapsed = window.innerWidth < 720;
+  let lastNarrow = window.innerWidth < 720;
   const pillButtons = new Map();
+
+  // 视口跨入窄屏（<720px）时自动收起底抽屉为 60px 预览条，确保手机首屏完整展示果冻岛
+  function onResize() {
+    const isNarrow = window.innerWidth < 720;
+    if (isNarrow && !lastNarrow) {
+      collapsed = true;
+      applyCollapse();
+    } else if (!isNarrow && lastNarrow) {
+      collapsed = false;
+      applyCollapse();
+    }
+    lastNarrow = isNarrow;
+  }
+  window.addEventListener('resize', onResize);
 
   // 渲染 2×4 紧凑物种色点胶囊
   speciesGrid.innerHTML = '';
-  for (let i = 0; i < SPECIES_PILL_META.length; i += 1) {
-    const sp = SPECIES_PILL_META[i];
+  for (let i = 0; i < SPECIES_META.length; i += 1) {
+    const sp = SPECIES_META[i];
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sp-pill is-on';
@@ -203,6 +209,10 @@ export function createHud({
   applyCollapse();
   syncFromState();
 
+  function dispose() {
+    window.removeEventListener('resize', onResize);
+  }
+
   return {
     syncFromState,
     syncDynamicReadouts,
@@ -212,5 +222,6 @@ export function createHud({
     showSpeciesCard,
     hideSpeciesCard,
     fadeBottomHint,
+    dispose,
   };
 }

@@ -198,18 +198,21 @@ vec3 evalDisplayBackdrop(vec2 uv) {
   }
 
   if (uMoonAlpha > 0.005) {
-    // 右上天幕（避开右侧面板）清冷圆月与 3 层柔和大气晕圈
+    // 右上天幕（避开右侧面板）暖象牙白圆月（叠月海低频暗斑）与 2.5 倍柔和大气晕圈
     vec2 moonCenter = vec2(0.68, 0.86);
     vec2 dm = uv - moonCenter;
     dm.x *= aspect;
     float r = length(dm);
-    float moonR = 0.022;
+    float moonR = 0.020;
     float disc = smoothstep(moonR + 0.0025, moonR - 0.001, r);
-    float halo1 = exp(-r * r / (moonR * moonR * 4.8)) * 0.18;
-    float halo2 = exp(-r * r / (moonR * moonR * 16.0)) * 0.09;
-    float halo3 = exp(-r * r / (moonR * moonR * 46.0)) * 0.045;
-    bg += vec3(0.933, 0.949, 0.973) * disc * uMoonAlpha * 0.95;
-    bg += vec3(0.75, 0.84, 0.98) * (halo1 + halo2 + halo3) * uMoonAlpha;
+    // 淡淡月海斑纹，告别死白平片
+    float maria = sin(dm.x * 165.0 + 1.2) * cos(dm.y * 145.0 - 0.6) * 0.5 + 0.5;
+    float moonShade = mix(0.90, 1.0, maria);
+    float halo1 = exp(-r * r / (moonR * moonR * 12.0)) * 0.16;
+    float halo2 = exp(-r * r / (moonR * moonR * 36.0)) * 0.085;
+    float halo3 = exp(-r * r / (moonR * moonR * 90.0)) * 0.038;
+    bg += vec3(0.945, 0.914, 0.824) * moonShade * disc * uMoonAlpha * 0.78;
+    bg += vec3(0.76, 0.84, 0.96) * (halo1 + halo2 + halo3) * uMoonAlpha;
   }
 
   return clamp(bg, 0.0, 1.0);
@@ -275,6 +278,8 @@ export function createStageAndPost(container) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  // 关闭每次 render 自动清零，以便在帧首手动重置并真实统计主场景 + 阴影 + 3-Pass 后期的全部 DrawCall
+  renderer.info.autoReset = false;
   renderer.setClearColor(0x000000, 0);
 
   container.innerHTML = '';
@@ -446,7 +451,8 @@ export function createStageAndPost(container) {
   function applyRenderSize(w, h, dpr) {
     viewW = Math.max(1, Math.floor(w));
     viewH = Math.max(1, Math.floor(h));
-    currentDpr = clamp(dpr, 1.0, 1.6);
+    const dprCap = viewW < 720 ? 2.0 : 1.6;
+    currentDpr = clamp(dpr, 1.0, dprCap);
 
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(viewW, viewH, false);
@@ -465,19 +471,24 @@ export function createStageAndPost(container) {
     compositeMat.uniforms.uResolution.value.set(pw, ph);
 
     const aspect = viewW / viewH;
-    camera.left = -FRUSTUM_HALF_H * aspect;
-    camera.right = FRUSTUM_HALF_H * aspect;
-    camera.top = FRUSTUM_HALF_H;
-    camera.bottom = -FRUSTUM_HALF_H;
+    // 竖屏/窄屏按水平可视宽自适应拉高正交半高，保证整块果冻岛左右保留充足呼吸留白
+    const halfH = aspect < 1.0 ? FRUSTUM_HALF_H / clamp(aspect * 0.88, 0.42, 1.0) : FRUSTUM_HALF_H;
+    camera.left = -halfH * aspect;
+    camera.right = halfH * aspect;
+    camera.top = halfH;
+    camera.bottom = -halfH;
     updateCameraOffset();
     camera.updateProjectionMatrix();
   }
 
   function updateCameraOffset() {
-    // 宽屏展开右侧 248px 面板时微幅左移画面中心避让，窄屏居中
+    // 宽屏展开右侧 248px 面板时左移避让；窄屏（< 720px）底部抽屉避让使主体稳落上方可视中心
     if (viewW >= 820 && orbit.panelOffsetFactor > 0.005) {
       const shiftX = (248 * 0.42 + 12) * orbit.panelOffsetFactor;
       camera.setViewOffset(viewW, viewH, shiftX, -viewH * 0.01, viewW, viewH);
+    } else if (viewW < 720) {
+      const drawerPx = orbit.panelExpanded ? Math.min(viewH * 0.44, 340) : 64;
+      camera.setViewOffset(viewW, viewH, 0, drawerPx * 0.44, viewW, viewH);
     } else {
       camera.clearViewOffset();
     }
@@ -492,7 +503,7 @@ export function createStageAndPost(container) {
     const desiredTarget = orbit.focusActive ? orbit.focusPos : baseTarget;
     orbit.currentTarget.lerp(desiredTarget, 1 - Math.exp(-dt * 7.2));
 
-    const targetPanelFactor = orbit.panelExpanded && viewW >= 820 ? 1 : 0;
+    const targetPanelFactor = orbit.panelExpanded ? 1 : 0;
     const prevPanelFactor = orbit.panelOffsetFactor;
     orbit.panelOffsetFactor = lerp(orbit.panelOffsetFactor, targetPanelFactor, 1 - Math.exp(-dt * 7.5));
     if (Math.abs(orbit.panelOffsetFactor - prevPanelFactor) > 0.001) {
@@ -569,11 +580,12 @@ export function createStageAndPost(container) {
     rimLight.color.copy(snap.rimColor);
     rimLight.intensity = snap.rimIntensity;
 
-    // 夜间建筑与船灯平滑点亮（零重编译，白昼保持极小值）
+    // 夜间建筑与船灯平滑点亮（隐藏海盗船时同步熄灭船尾灯，避免海面残留幽灵光源）
     const n = snap.nightFactor;
+    const boatOn = snap.speciesVisible?.boat ?? true;
     lighthouseLight.intensity = n > 0.001 ? 2.1 * n : 0.0001;
     pierLampLight.intensity = n > 0.001 ? 1.65 * n : 0.0001;
-    boatLampLight.intensity = n > 0.001 ? 0.85 * n : 0.0001;
+    boatLampLight.intensity = n > 0.001 && boatOn ? 0.85 * n : 0.0001;
 
     scene.environmentIntensity = snap.envIntensity;
 
@@ -589,7 +601,7 @@ export function createStageAndPost(container) {
     compositeMat.uniforms.uTime.value = elapsedSec;
   }
 
-  /** 启动全管线 PSO 预热：迫使 ANGLE/WebGL2 在首帧前完成全部材质与阴影编译，唤醒巨蟹零掉帧 */
+  /** 启动全管线 PSO 预热：首帧前完成主场景、隐藏巨蟹、阴影与 3-Pass 后期着色器预编译 */
   function warmupPipeline(hiddenObjects = []) {
     const saved = hiddenObjects.map((o) => ({
       obj: o,
@@ -605,15 +617,22 @@ export function createStageAndPost(container) {
     renderer.setRenderTarget(sceneRT);
     renderer.clear(true, true, false);
     renderer.render(scene, camera);
+    renderer.setRenderTarget(bloomRT_A);
+    renderer.render(bloomExtractScene, postCamera);
+    renderer.setRenderTarget(bloomRT_B);
+    renderer.render(bloomBlurVScene, postCamera);
     renderer.setRenderTarget(null);
+    renderer.compile(compositeScene, postCamera);
     for (let i = 0; i < saved.length; i += 1) {
       saved[i].obj.visible = saved[i].visible;
       saved[i].obj.frustumCulled = saved[i].frustumCulled;
     }
+    renderer.info.reset();
   }
 
   /** 执行隔帧阴影 + 3-Pass 离屏后期合成，并做迟滞自适应 DPR 调控 */
   function renderFrame(dt, snap, elapsedSec, highMotion = false) {
+    renderer.info.reset();
     syncCameraPose(dt);
     syncLighting(snap, elapsedSec);
 
