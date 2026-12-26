@@ -1,0 +1,343 @@
+/* 禅意锦鲤庭院 · 极简和风毛玻璃胶囊与三主题/四天候自适应样式（全离线本地字体栈） */
+:root {
+  --zen-bg: rgba(248, 244, 216, 0.72);
+  --zen-bg-strong: rgba(252, 249, 236, 0.86);
+  --zen-border: rgba(45, 58, 52, 0.16);
+  --zen-text: #1f2a26;
+  --zen-sub: #4d5d56;
+  --zen-accent: #266b63;
+  --zen-accent-soft: rgba(38, 107, 99, 0.15);
+  --zen-accent-text: #fbf8ee;
+  --zen-seal-bg: #b83b2a;
+  --zen-shadow: 0 10px 28px rgba(24, 30, 24, 0.14);
+}
+
+html[data-theme='warm_beige'] {
+  --zen-bg: rgba(242, 231, 204, 0.76);
+  --zen-bg-strong: rgba(248, 240, 220, 0.88);
+  --zen-border: rgba(74, 58, 42, 0.2);
+  --zen-text: #2a241d;
+  --zen-sub: #5b5044;
+  --zen-accent: #2d665c;
+  --zen-accent-soft: rgba(45, 102, 92, 0.16);
+}
+
+html[data-theme='dark'],
+html[data-weather='rainy_night'],
+html[data-weather='lantern_dusk'] {
+  --zen-bg: rgba(16, 22, 32, 0.68);
+  --zen-bg-strong: rgba(22, 30, 44, 0.84);
+  --zen-border: rgba(218, 232, 246, 0.16);
+  --zen-text: #eef3f5;
+  --zen-sub: #aebcc6;
+  --zen-accent: #d4894a;
+  --zen-accent-soft: rgba(212, 137, 74, 0.22);
+  --zen-accent-text: #16181f;
+  --zen-shadow: 0 12px 32px rgba(4, 8, 16, 0.42);
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #233d3a;
+  font-family: 'Yu Mincho', 'Songti SC', 'Noto Serif SC', 'Microsoft YaHei UI', serif;
+  color: var(--zen-text);
+}
+
+#canvas-wrap {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* 右上角毛玻璃胶囊：外留白 24px 兼顾池心与岸畔地标 ≥40px 呼吸距 */
+.zen-dock {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 268px;
+  padding: 12px 14px 11px;
+  border-radius: 18px;
+  background: var(--zen-bg);
+  border: 1px solid var(--zen-border);
+  box-shadow: var(--zen-shadow);
+  backdrop-filter: blur(14px) saturate(1.18);
+  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 0.28s ease, transform 0.28s ease, background 0.35s ease, border-color 0.35s ease;
+}
+
+.zen-dock.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px) scale(0.97);
+  pointer-events: none;
+  transition: none;
+}
+
+.zen-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zen-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.zen-seal {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--zen-seal-bg);
+  color: #faf4e8;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 224, 0.28);
+}
+
+.zen-title-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zen-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.zen-sub {
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 10.5px;
+  color: var(--zen-sub);
+  line-height: 1.25;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+.zen-util-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.zen-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--zen-border);
+  background: var(--zen-bg-strong);
+  color: var(--zen-text);
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.zen-icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--zen-accent);
+}
+
+.zen-icon-btn.active {
+  background: var(--zen-accent);
+  color: var(--zen-accent-text);
+  border-color: transparent;
+}
+
+.zen-seg-group {
+  display: grid;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--zen-accent-soft);
+  border: 1px solid var(--zen-border);
+}
+
+.weather-group {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tool-group {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.zen-seg-btn {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--zen-text);
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.zen-seg-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.zen-seg-btn.active {
+  background: var(--zen-accent);
+  color: var(--zen-accent-text);
+  box-shadow: 0 2px 8px rgba(10, 22, 18, 0.18);
+}
+
+.zen-hint-line {
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 10.5px;
+  color: var(--zen-sub);
+  text-align: center;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+/* 纯净屏保角落微标 */
+.pure-restore-btn {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--zen-border);
+  background: var(--zen-bg);
+  color: var(--zen-text);
+  font-family: 'Yu Mincho', 'Songti SC', serif;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.56;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.pure-restore-btn:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+/* 暂停定格底端微标 */
+.pause-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--zen-bg-strong);
+  border: 1px solid var(--zen-border);
+  box-shadow: var(--zen-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 12px;
+  color: var(--zen-text);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.pause-banner[hidden],
+.pure-restore-btn[hidden] {
+  display: none;
+}
+
+.pause-resume-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 11px;
+  background: var(--zen-accent);
+  color: var(--zen-accent-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 窄屏（含 412×844）自动折叠为贴底紧凑胶囊，零横向溢出与裁切 */
+@media (max-width: 560px) {
+  .zen-dock {
+    top: auto;
+    right: 12px;
+    left: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    padding: 9px 10px 8px;
+    border-radius: 16px;
+    gap: 6px;
+  }
+
+  .zen-hint-line {
+    display: none;
+  }
+
+  .zen-title {
+    font-size: 12px;
+  }
+
+  .zen-seg-btn {
+    font-size: 11px;
+    padding: 5px 2px;
+  }
+
+  .pause-banner {
+    bottom: auto;
+    top: 14px;
+    font-size: 11px;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+  }
+}

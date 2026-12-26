@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <!-- 京都深潭水体多阶立体光影渐变（与 3D 写实水庭同源色板） -->
+    <radialGradient id="pondBase" cx="56%" cy="52%" r="72%">
+      <stop offset="0%" stop-color="#3c7a72" />
+      <stop offset="38%" stop-color="#22524c" />
+      <stop offset="76%" stop-color="#143230" />
+      <stop offset="100%" stop-color="#0a1c1d" />
+    </radialGradient>
+    <radialGradient id="sunShaft" cx="55%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#fff3d2" stop-opacity="0.22" />
+      <stop offset="45%" stop-color="#7ec9be" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#7ec9be" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="pebLight" cx="32%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#aca594" stop-opacity="0.46" />
+      <stop offset="65%" stop-color="#606964" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#1c3534" stop-opacity="0.18" />
+    </radialGradient>
+    <radialGradient id="pebDark" cx="34%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#777872" stop-opacity="0.42" />
+      <stop offset="70%" stop-color="#3b4947" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#142928" stop-opacity="0.15" />
+    </radialGradient>
+    <!-- 写实厚涂锦鲤体表光影渐变 -->
+    <linearGradient id="kohakuBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fbf6ec" />
+      <stop offset="52%" stop-color="#efe6d6" />
+      <stop offset="100%" stop-color="#bfb5a3" />
+    </linearGradient>
+    <linearGradient id="kohakuRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#df432d" />
+      <stop offset="58%" stop-color="#c4301d" />
+      <stop offset="100%" stop-color="#8f1f12" />
+    </linearGradient>
+    <linearGradient id="goldBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fce084" />
+      <stop offset="48%" stop-color="#e0a426" />
+      <stop offset="100%" stop-color="#9e670d" />
+    </linearGradient>
+    <!-- 半透明放射鳍尾渐变（杜绝灰斑） -->
+    <linearGradient id="finSilkWhite" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#f7f0e2" stop-opacity="0.72" />
+      <stop offset="60%" stop-color="#e6f2ee" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#d4ebe6" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="finSilkGold" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#f9dc8c" stop-opacity="0.74" />
+      <stop offset="62%" stop-color="#ecd084" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#d4ebe6" stop-opacity="0.06" />
+    </linearGradient>
+    <radialGradient id="padReal" cx="42%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#657b42" />
+      <stop offset="55%" stop-color="#415a31" />
+      <stop offset="92%" stop-color="#293d20" />
+      <stop offset="100%" stop-color="#1e2f18" />
+    </radialGradient>
+    <filter id="softShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" />
+    </filter>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.2" />
+    </filter>
+  </defs>
+
+  <!-- 1. 深邃京都翡翠水底与丰富水下光滑卵石层 -->
+  <rect width="800" height="500" fill="url(#pondBase)" />
+  <ellipse cx="475" cy="260" rx="345" ry="215" fill="url(#sunShaft)" />
+
+  <g>
+    <ellipse cx="260" cy="340" rx="34" ry="22" transform="rotate(-12 260 340)" fill="url(#pebLight)" />
+    <ellipse cx="322" cy="398" rx="28" ry="18" transform="rotate(15 322 398)" fill="url(#pebDark)" />
+    <ellipse cx="408" cy="430" rx="32" ry="20" transform="rotate(-8 408 430)" fill="url(#pebLight)" />
+    <ellipse cx="592" cy="176" rx="30" ry="19" transform="rotate(22 592 176)" fill="url(#pebLight)" />
+    <ellipse cx="662" cy="218" rx="36" ry="22" transform="rotate(-14 662 218)" fill="url(#pebDark)" />
+    <ellipse cx="642" cy="378" rx="38" ry="24" transform="rotate(10 642 378)" fill="url(#pebLight)" />
+    <ellipse cx="715" cy="322" rx="30" ry="19" transform="rotate(-18 715 322)" fill="url(#pebDark)" />
+    <ellipse cx="445" cy="142" rx="26" ry="16" transform="rotate(8 445 142)" fill="url(#pebDark)" />
+    <ellipse cx="220" cy="242" rx="28" ry="17" transform="rotate(18 220 242)" fill="url(#pebDark)" />
+    <ellipse cx="510" cy="396" rx="25" ry="16" transform="rotate(-20 510 396)" fill="url(#pebLight)" />
+  </g>
+
+  <!-- 域扭曲纤细日光焦散丝网 -->
+  <g fill="none" stroke="#d9f4ec" stroke-linecap="round" filter="url(#softGlow)" opacity="0.24">
+    <path d="M210 185 C280 148 345 204 425 174 C505 144 575 208 665 172 C710 155 750 182 785 208" stroke-width="1.4" />
+    <path d="M180 288 C265 245 352 308 448 274 C538 242 618 296 712 268" stroke-width="1.2" />
+    <path d="M260 398 C345 358 432 414 532 378 C615 348 688 388 765 362" stroke-width="1.1" />
+    <path d="M350 132 C392 198 348 278 404 345 C445 395 430 448 468 485" stroke-width="1.0" />
+    <path d="M555 128 C588 202 536 276 588 352 C622 402 605 452 638 488" stroke-width="1.0" />
+  </g>
+
+  <!-- 2. 轻柔水面同心涟漪 -->
+  <g fill="none" stroke="#e4f5f0">
+    <circle cx="518" cy="282" r="92" stroke-width="1.2" opacity="0.20" />
+    <circle cx="518" cy="282" r="142" stroke-width="1.0" opacity="0.13" />
+    <circle cx="518" cy="282" r="196" stroke-width="0.8" opacity="0.07" />
+  </g>
+
+  <!-- 3. 写实水下投影 + 红白/黄金双锦鲤太极游姿 -->
+  <g transform="translate(515, 282)">
+    <!-- 池底柔和双鱼投影（拉出真实水深悬浮感） -->
+    <g opacity="0.34" fill="#061414" filter="url(#softShadow)">
+      <ellipse cx="-52" cy="-18" rx="74" ry="20" transform="rotate(-26 -52 -18)" />
+      <ellipse cx="42" cy="84" rx="68" ry="18" transform="rotate(154 42 84)" />
+    </g>
+
+    <!-- 红白锦鲤（上方） -->
+    <g transform="translate(-44, -46) rotate(-26)">
+      <!-- 透明放射丝纱胸鳍与双叶尾鳍 -->
+      <path d="M-10,-18 C-34,-44 -64,-38 -54,-12 C-42,-2 -22,-6 -10,-10 Z" fill="url(#finSilkWhite)" />
+      <path d="M-10,18 C-34,44 -64,38 -54,12 C-42,2 -22,6 -10,10 Z" fill="url(#finSilkWhite)" />
+      <path d="M-82,2 C-114,-30 -146,-22 -130,-2 C-118,4 -138,26 -116,32 C-98,34 -88,14 -82,2 Z" fill="url(#finSilkWhite)" />
+      <!-- 精细鳍条线 -->
+      <g stroke="#f8f2e6" stroke-width="0.7" opacity="0.38">
+        <line x1="-88" y1="2" x2="-126" y2="-16" />
+        <line x1="-88" y1="2" x2="-124" y2="-4" />
+        <line x1="-88" y1="2" x2="-122" y2="14" />
+        <line x1="-88" y1="2" x2="-114" y2="25" />
+      </g>
+      <!-- 饱满立体鱼身 -->
+      <path d="M60,0 C48,-26 8,-30 -32,-19 C-62,-11 -78,-4 -88,2 C-76,9 -56,16 -26,22 C12,28 48,22 60,0 Z" fill="url(#kohakuBody)" />
+      <!-- 丹顶朱印与羽化绯红背斑 -->
+      <ellipse cx="36" cy="0" rx="13" ry="10" fill="url(#kohakuRed)" />
+      <path d="M12,-20 C-8,-24 -30,-17 -44,-5 C-32,10 -10,16 10,9 C21,2 21,-13 12,-20 Z" fill="url(#kohakuRed)" />
+      <path d="M-50,-11 C-64,-7 -73,-2 -76,4 C-66,11 -52,9 -45,3 C-44,-3 -46,-8 -50,-11 Z" fill="url(#kohakuRed)" />
+      <!-- 背脊光泽高光与双黑亮眼 -->
+      <path d="M40,-6 C12,-14 -24,-10 -58,-1" fill="none" stroke="#fffbf2" stroke-width="3.2" stroke-linecap="round" opacity="0.34" />
+      <circle cx="46" cy="-10" r="2.8" fill="#121416" />
+      <circle cx="46" cy="10" r="2.8" fill="#121416" />
+      <circle cx="47" cy="-10.8" r="0.9" fill="#ffffff" />
+      <circle cx="47" cy="9.2" r="0.9" fill="#ffffff" />
+    </g>
+
+    <!-- 黄金锦鲤（下方） -->
+    <g transform="translate(46, 56) rotate(154)">
+      <path d="M-10,-17 C-32,-40 -60,-34 -50,-10 C-38,-2 -20,-6 -10,-10 Z" fill="url(#finSilkGold)" />
+      <path d="M-10,17 C-32,40 -60,34 -50,10 C-38,2 -20,6 -10,10 Z" fill="url(#finSilkGold)" />
+      <path d="M-78,2 C-110,-28 -138,-20 -124,-2 C-112,4 -132,24 -110,30 C-94,32 -84,12 -78,2 Z" fill="url(#finSilkGold)" />
+      <path d="M56,0 C44,-24 6,-28 -30,-17 C-58,-10 -74,-3 -84,2 C-72,9 -54,15 -26,20 C10,26 44,20 56,0 Z" fill="url(#goldBody)" />
+      <path d="M36,-6 C10,-13 -22,-9 -54,-1" fill="none" stroke="#fff4c8" stroke-width="3.2" stroke-linecap="round" opacity="0.46" />
+      <circle cx="42" cy="-9" r="2.6" fill="#141414" />
+      <circle cx="42" cy="9" r="2.6" fill="#141414" />
+      <circle cx="43" cy="-9.8" r="0.8" fill="#ffffff" />
+      <circle cx="43" cy="8.2" r="0.8" fill="#ffffff" />
+    </g>
+  </g>
+
+  <!-- 4. 左下角带叶脉睡莲叶、透明露珠与宽瓣睡莲花 -->
+  <g transform="translate(152, 404)">
+    <ellipse cx="6" cy="14" rx="76" ry="68" fill="#061412" opacity="0.34" filter="url(#softShadow)" />
+    <path d="M0,0 L74,-18 A78,74 0 1,1 56,-54 Z" fill="url(#padReal)" />
+    <path d="M-76,42 L-22,28 A56,52 0 1,1 -34,2 Z" fill="url(#padReal)" opacity="0.94" />
+    <path d="M98,44 L144,32 A48,45 0 1,1 134,8 Z" fill="url(#padReal)" opacity="0.9" />
+    <g stroke="#8da262" stroke-width="0.9" opacity="0.28">
+      <line x1="0" y1="0" x2="-58" y2="-32" />
+      <line x1="0" y1="0" x2="-68" y2="12" />
+      <line x1="0" y1="0" x2="-22" y2="62" />
+      <line x1="0" y1="0" x2="42" y2="54" />
+    </g>
+    <circle cx="-18" cy="-14" r="6" fill="#213933" fill-opacity="0.38" stroke="#dff6f0" stroke-width="1" />
+    <circle cx="-20" cy="-16" r="1.8" fill="#ffffff" />
+    <circle cx="24" cy="28" r="4.5" fill="#213933" fill-opacity="0.38" stroke="#dff6f0" stroke-width="0.9" />
+    <circle cx="22.5" cy="26.5" r="1.4" fill="#ffffff" />
+    <!-- 宽瓣多层粉白睡莲 -->
+    <g transform="translate(20, -18)">
+      <ellipse cx="0" cy="-18" rx="11" ry="20" fill="#f0cdd8" />
+      <ellipse cx="17" cy="-8" rx="11" ry="19" transform="rotate(62 17 -8)" fill="#f0cdd8" />
+      <ellipse cx="14" cy="14" rx="11" ry="19" transform="rotate(128 14 14)" fill="#ebc2d0" />
+      <ellipse cx="-14" cy="14" rx="11" ry="19" transform="rotate(-128 -14 14)" fill="#ebc2d0" />
+      <ellipse cx="-17" cy="-8" rx="11" ry="19" transform="rotate(-62 -17 -8)" fill="#f0cdd8" />
+      <ellipse cx="0" cy="-10" rx="7.5" ry="13" fill="#fcf1f4" />
+      <ellipse cx="10" cy="4" rx="7.5" ry="13" transform="rotate(110 10 4)" fill="#fcf1f4" />
+      <ellipse cx="-10" cy="4" rx="7.5" ry="13" transform="rotate(-110 -10 4)" fill="#fcf1f4" />
+      <circle cx="0" cy="0" r="8" fill="#e6b23e" />
+    </g>
+  </g>
+
+  <!-- 5. 右上角古朴樱花枝与心形花瓣 -->
+  <g>
+    <path d="M808,28 C740,54 675,84 606,100 C570,108 540,116 516,126" fill="none" stroke="#382720" stroke-width="8.5" stroke-linecap="round" />
+    <path d="M685,76 C660,102 646,124 626,142" fill="none" stroke="#382720" stroke-width="4.5" stroke-linecap="round" />
+    <g fill="#f4d0d9">
+      <circle cx="604" cy="100" r="13" />
+      <circle cx="622" cy="92" r="11" fill="#e9b5c3" />
+      <circle cx="585" cy="112" r="10" />
+      <circle cx="655" cy="82" r="12" />
+      <circle cx="634" cy="134" r="11" fill="#e9b5c3" />
+      <circle cx="718" cy="64" r="13" />
+      <circle cx="748" cy="54" r="11" fill="#e9b5c3" />
+    </g>
+    <ellipse cx="566" cy="168" rx="6.5" ry="4" transform="rotate(28 566 168)" fill="#f2c6d0" opacity="0.8" />
+    <ellipse cx="645" cy="212" rx="6" ry="3.8" transform="rotate(-18 645 212)" fill="#e8b4c2" opacity="0.74" />
+    <ellipse cx="386" cy="238" rx="5.5" ry="3.6" transform="rotate(42 386 238)" fill="#f2c6d0" opacity="0.7" />
+  </g>
+
+  <!-- 6. 左上留白区和风标题与印章 -->
+  <g transform="translate(46, 54)">
+    <rect x="0" y="0" width="54" height="54" rx="12" fill="#b83b2a" />
+    <text x="27" y="37" text-anchor="middle" fill="#faf4e8" font-size="30" font-family="Yu Mincho, Songti SC, serif" font-weight="700">禅</text>
+    <text x="72" y="34" fill="#f7f2e6" font-size="42" font-family="Yu Mincho, Songti SC, serif" font-weight="700" letter-spacing="3">禅意锦鲤庭院</text>
+    <text x="74" y="61" fill="#cde6df" font-size="18" font-family="Segoe UI, sans-serif" font-weight="600" letter-spacing="4" opacity="0.94">ZEN KOI POND</text>
+    <line x1="72" y1="76" x2="344" y2="76" stroke="#cde6df" stroke-width="1.4" opacity="0.4" />
+    <text x="72" y="102" fill="#e1f0ec" font-size="18" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" opacity="0.9">焦散清潭 · 十二彩鲤 · 九秒鹿威し</text>
+  </g>
+</svg>
