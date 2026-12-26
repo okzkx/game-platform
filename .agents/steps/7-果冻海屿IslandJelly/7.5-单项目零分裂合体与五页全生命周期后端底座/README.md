@@ -4,14 +4,14 @@ kind: segment
 id: "7.5"
 step: 7
 title: 单项目零分裂合体与五页全生命周期后端底座
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 扩展纯 Rust 项目模型支持「创意先行」与只读项目文件清单，落地构想与内置/本地本体自动无损合体引擎根治果冻岛（及后续 08～14）双卡分裂，并同步接通 Tauri 与 MCP 双宿接口，为 7.6 前端五页工作台铺路
 ---
 
 # 7.5 单项目零分裂合体与五页全生命周期后端底座
 
-> 状态：**⬜ 待开工**（2026-12-26 已立案）｜ 上级：[步骤 7：果冻海屿（Island Jelly）](../README.md)
+> 状态：**✅ 收官**（2026-12-26 已验收合入 `step/7`）｜ 上级：[步骤 7：果冻海屿（Island Jelly）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,17 @@ summary: 扩展纯 Rust 项目模型支持「创意先行」与只读项目文�
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+已完成单项目全生命周期后端底座与自动无损合体引擎并通过全量 Rust 门禁验收：
+- 纯 Rust 模型向后兼容扩展了 `ideaBrief`、`promptTechniqueNotes`、`designOriginId` 与五页流程偏好 `activeProjectTab`（自动平滑兼容旧 `MainView::Design`），并落地严格只读、防路径穿越与防符号链接越界的 `list_game_files` 清点模块；
+- 落地 `reconcile_design_ideas_with_builtins`（按 `designOriginId` 精确匹配 + 中英双语名与 slug 兜底）与显式 `merge_design_idea_into_game`，启动时自动将分裂的纯构想条目无损合入可运行本体，完整保留最高分、存档、收藏/置顶、合集、截图与创意提示词且重复启动幂等；
+- Tauri 薄命令与 SEP-1865 MCP 工具已全部同步接通，`cargo test --workspace`（28 项全绿）、`cargo clippy --workspace --all-targets -- -D warnings`（零警告）与 `npm run check:arch` 全部通过。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 7.5.1 | 扩展 `GameDesignDoc`（新增 `ideaBrief` / 技巧备注）、`GameManifest`（`designOriginId`）、`GamePreferences`（`activeProjectTab`）及只读防越界 `list_game_files` | 尚未开工 |
-| 7.5.2 | 实现构想与内置/本地本体自动无损合体引擎（解决果冻岛及未来 08～14 分裂）、同步 Tauri/MCP 双宿接口并跑通纯 Rust 单测与 `clippy` | 尚未开工 |
+| 7.5.1 | 扩展 `GameDesignDoc`（新增 `ideaBrief` / 技巧备注）、`GameManifest`（`designOriginId`）、`GamePreferences`（`activeProjectTab`）及只读防越界 `list_game_files` | 已完成模型/偏好向后兼容扩展与防越界只读文件清点，25 项单测与 `clippy`/`check:arch` 全绿（`df29493`） |
+| 7.5.2 | 实现构想与内置/本地本体自动无损合体引擎（解决果冻岛及未来 08～14 分裂）、同步 Tauri/MCP 双宿接口并跑通纯 Rust 单测与 `clippy` | 已完成启动自动无损合体、`merge_design_idea_into_game`、`builtin:<slug>` 关联及双宿接口同步，28 项单测与 `clippy`/`check:arch` 全绿（`ec8c29a`） |
 
 ## 详细材料
 
