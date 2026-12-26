@@ -846,7 +846,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
         const kz = cz + (rKelp() - 0.5) * 0.56;
         if (Math.abs(kx) > SLICE_HALF - 0.35 || Math.abs(kz) > SLICE_HALF - 0.35) continue;
         const ky = evalBaseTerrainY(kx, kz);
-        if (ky > 0.92) continue;
+        if (ky > 1.88) continue;
         _dummy.position.set(kx, ky - 0.015, kz);
         _dummy.rotation.set(0, rKelp() * Math.PI * 2, 0);
         const sc = 0.65 + rKelp() * 0.75;
@@ -921,7 +921,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
   });
 
   // 栈桥轴线：从沙滩 (0.64, 0.16) 斜向伸入清澈礁湖 (-0.90, 0.98)，总长 1.74，桥面紧贴水面 0.14
-  const pierStart = new THREE.Vector3(0.64, 1.36, 0.16);
+  const pierStart = new THREE.Vector3(0.64, 2.24, 0.16);
   const pierDir = new THREE.Vector3(-0.885, 0, 0.466).normalize();
   const pierYaw = Math.atan2(pierDir.x, pierDir.z);
   const pierSide = new THREE.Vector3(-pierDir.z, 0, pierDir.x);
@@ -997,7 +997,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
       const px = pierStart.x + pierDir.x * d + pierSide.x * s * 0.135;
       const pz = pierStart.z + pierDir.z * d + pierSide.z * s * 0.135;
       const pileGroup = new THREE.Group();
-      pileGroup.position.set(px, 1.25, pz);
+      pileGroup.position.set(px, 2.13, pz);
       const upper = new THREE.Mesh(postUpperGeo, woodMat);
       upper.position.y = 0.08;
       upper.castShadow = true;
@@ -1014,7 +1014,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     const cz = pierStart.z + pierDir.z * d;
     for (let xDir = -1; xDir <= 1; xDir += 2) {
       const brace = new THREE.Mesh(braceGeo, wetWoodMat);
-      brace.position.set(cx, 1.18, cz);
+      brace.position.set(cx, 2.06, cz);
       brace.rotation.order = 'YXZ';
       brace.rotation.y = pierYaw + Math.PI / 2;
       brace.rotation.x = xDir * 0.56;
@@ -1166,7 +1166,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
       for (let i = 0; i < pierPieces.length; i += 1) {
         const p = pierPieces[i];
         const pos = p.mesh.position;
-        const waterY = water ? water.sampleWaterSurfaceY(pos.x, pos.z) : 1.15;
+        const waterY = water ? water.sampleWaterSurfaceY(pos.x, pos.z) : 2.11;
         const floorY = evalBaseTerrainY(pos.x, pos.z) + 0.02;
         const targetFloatY = Math.max(waterY + p.floatOffset, floorY);
 
@@ -1288,7 +1288,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
       root,
       wings,
       orbitR: 1.55 + i * 0.36,
-      baseY: 3.62 + (i % 3) * 0.28,
+      baseY: 4.48 + (i % 3) * 0.28,
       angle: i * 1.62 + 0.5,
       speed: 0.32 + (i % 2) * 0.08,
       flapPhase: i * 1.4,
@@ -1468,7 +1468,7 @@ export function createIslandProps({ jellySpring, terrain, stage }) {
     squishEnergy: 0,
     smoothRoll: 0,
     smoothPitch: 0,
-    worldPos: new THREE.Vector3(-1.78, 1.15, 1.68),
+    worldPos: new THREE.Vector3(-1.78, 2.11, 1.68),
   };
 
   function randomizeBoat(seed) {

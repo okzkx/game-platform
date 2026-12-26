@@ -8,6 +8,7 @@ import { createInteraction } from './src/interaction.js';
 import { createIslandProps } from './src/islandProps.js';
 import { createJellySpring } from './src/jellySpring.js';
 import { createLightingState } from './src/lightingState.js';
+import { createProceduralAssets } from './src/proceduralAssets.js';
 import { createStageAndPost } from './src/stageAndPost.js';
 import { createTerrainAndStrata } from './src/terrainStrata.js';
 import { createWaterSystem } from './src/waterSystem.js';
@@ -17,12 +18,13 @@ const sdk = window.GamePlatform;
 
 const lightingState = createLightingState();
 const jellySpring = createJellySpring();
+const proceduralAssets = createProceduralAssets();
 const audio = createAudioEngine();
 
 const canvasWrap = document.getElementById('canvas-wrap');
 const stage = createStageAndPost(canvasWrap);
-const terrain = createTerrainAndStrata(jellySpring);
-const water = createWaterSystem(jellySpring);
+const terrain = createTerrainAndStrata(jellySpring, proceduralAssets);
+const water = createWaterSystem(jellySpring, terrain, proceduralAssets);
 const islandProps = createIslandProps({ jellySpring, terrain, stage });
 const ecosystem = createEcosystem({ jellySpring, islandProps });
 const giantCrab = createGiantCrab({
@@ -374,6 +376,7 @@ function disposeAll() {
   water.dispose();
   terrain.dispose();
   jellySpring.dispose();
+  proceduralAssets.dispose();
   audio.dispose();
   stage.dispose();
 }

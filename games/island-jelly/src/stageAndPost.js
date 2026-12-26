@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './mathNoise.js';
 
-const FRUSTUM_HALF_H = 4.35;
+const FRUSTUM_HALF_H = 4.78;
 const DEFAULT_THETA = Math.PI / 4; // 45° 经典等距方位角
 const DEFAULT_PHI = Math.PI / 3; // 30° 俯角（极角 60°）
 const CAMERA_DIST = 22.0;
@@ -423,7 +423,7 @@ export function createStageAndPost(container) {
   compositeScene.add(new THREE.Mesh(triGeo, compositeMat));
 
   // 正交阻尼轨道 + 物种聚焦 + 右侧面板平滑避让状态
-  const baseTarget = new THREE.Vector3(0, 0.78, 0);
+  const baseTarget = new THREE.Vector3(0, 1.24, 0);
   const orbit = {
     theta: DEFAULT_THETA,
     phi: DEFAULT_PHI,

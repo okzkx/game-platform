@@ -1,10 +1,11 @@
-// L0 状态与色板契约层：管理 5 滑块、自动潮汐、8 物种掩码、浑浊度与 5 关键帧日夜/三主题线性插值
+// L0 状态与色板契约层：管理 5 滑块、自动潮汐、8 物种掩码、浑浊度与三段宣纸/深海星夜色板插值
 
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from './mathNoise.js';
 
-export const TIDE_MIN_Y = 0.94;
-export const TIDE_MAX_Y = 1.34;
+/** 厚比例微缩水块潮位基准（基岩底 y=0，深水海床 y≈0.42，常态海面 y≈2.11） */
+export const TIDE_MIN_Y = 1.88;
+export const TIDE_MAX_Y = 2.30;
 export const DEFAULT_TIDE_SLIDER = 55;
 
 /** 八类潮间带博物物种统一元数据表（供生态、拾取小卡与 HUD 胶囊共用单一信源） */
@@ -13,17 +14,17 @@ export const SPECIES_META = [
     id: 'crab',
     index: 1,
     label: '小蟹',
-    color: '#e39a7e',
+    color: '#ff7a4a',
     cnName: '潮汐小蟹',
     enName: 'Littoral Shore Crab',
-    habitat: '礁石与湿沙潮线',
+    habitat: '湿沙与礁石潮线',
     note: '习惯沿湿润沙线横行巡游，水波涌来时会轻巧缩起螯足并向高处躲避。',
   },
   {
     id: 'starfish',
     index: 2,
     label: '海星',
-    color: '#d98c8a',
+    color: '#f49a7a',
     cnName: '潮池海星',
     enName: 'Tidepool Sea Star',
     habitat: '岩间潮池与浅水沙床',
@@ -33,7 +34,7 @@ export const SPECIES_META = [
     id: 'anemone',
     index: 3,
     label: '海葵',
-    color: '#b49ac4',
+    color: '#c87ad9',
     cnName: '紫丁香海葵',
     enName: 'Lilac Beadlet Anemone',
     habitat: '潮池岩壁与水下礁石',
@@ -43,145 +44,151 @@ export const SPECIES_META = [
     id: 'snail',
     index: 4,
     label: '蜗牛',
-    color: '#c9a983',
-    cnName: '滨海卷螺',
-    enName: 'Periwinkle Coastal Snail',
+    color: '#e0a040',
+    cnName: '琥珀卷螺',
+    enName: 'Amber Coastal Snail',
     habitat: '湿润砂岸与潮池岩缘',
-    note: '背负两圈半暖沙色螺旋壳，沿着退潮后尚未风干的岩缘缓慢爬行。',
+    note: '背负多圈琥珀色螺旋软糖壳，沿着退潮后尚未风干的岩缘缓慢爬行。',
   },
   {
     id: 'mussel',
     index: 5,
     label: '贻贝',
-    color: '#4d6178',
-    cnName: '蓝灰贻贝簇',
-    enName: 'Intertidal Blue Mussel',
+    color: '#3a5688',
+    cnName: '虹彩蓝贻贝',
+    enName: 'Iridescent Blue Mussel',
     habitat: '潮间带礁石水线',
-    note: '成簇附着于水线礁岩：涨潮浸没时微张双壳滤食，退潮露出水面时紧闭贝壳。',
+    note: '成簇附着于水线礁岩：涨潮浸没时微张双壳显露虹彩珍珠层，退潮露出水面时紧闭贝壳。',
   },
   {
     id: 'shrimp',
     index: 6,
     label: '虾',
-    color: '#f0b48e',
+    color: '#ff9f8a',
     cnName: '晶透玻璃虾',
     enName: 'Translucent Tide Shrimp',
-    habitat: '浅水海草丛与沙底',
-    note: '半透明弧形身躯隐匿在摇曳海草间，感知波纹扰动时会以尾扇迅捷向后弹跳。',
+    habitat: '主鱼池与浅水海草丛',
+    note: '半透明弧形身躯隐匿在摇曳海草间，感知波纹扰动时会以尾扇迅捷前冲或后弹。',
   },
   {
     id: 'fish',
     index: 7,
     label: '小鱼',
-    color: '#9fb6c6',
-    cnName: '礁湖银羽鱼',
-    enName: 'Lagoon Minnow School',
-    habitat: '澄澈中深水与焦散区',
-    note: '十尾微缩雕塑小鱼按群游规则穿梭于焦散光影之间，划水搅波时会惊散四游。',
+    color: '#6fc3df',
+    cnName: '礁湖彩羽鱼',
+    enName: 'Lagoon Jewel Minnows',
+    habitat: '主潮池与左前澄澈深水',
+    note: '彩羽小鱼成群穿梭于主鱼池与外海焦散光影之间，划水搅波时会惊散四游。',
   },
   {
     id: 'boat',
     index: 8,
     label: '海盗船',
-    color: '#7a5638',
+    color: '#7a5234',
     cnName: '迷你海盗帆船',
     enName: 'Miniature Corsair Sloop',
-    habitat: '切片左前深水区',
-    note: '弧形木船随实时水面波高与法线自然横纵摇摆，入夜后船尾点起一盏暖金小灯。',
+    habitat: '切片左前开阔深水',
+    note: '鼓风白帆与手绘海盗旗随实时水面坡度摇曳前行，船首劈开细浪、船尾拖曳扩散泡沫。',
   },
 ];
 
 export const SPECIES_BY_ID = Object.fromEntries(SPECIES_META.map((item) => [item.id, item]));
 
-/** 五关键帧日夜光照与显示空间背景色板（线性空间平滑插值防中段发灰） */
+/** 五关键帧日夜光照与显示空间三段背景色板（暖亚麻宣纸 ↔ 午夜深海蓝星空） */
 const DAY_KEYFRAMES = [
   {
     t: 0, // 清晨薄雾
-    bgCenter: new THREE.Color('#eef0ea'),
-    bgEdge: new THREE.Color('#d2d6cf'),
-    sunColor: new THREE.Color('#ffe6cc'),
-    sunIntensity: 1.28,
-    sunAzimuthDeg: -52,
-    sunElevDeg: 22,
-    hemiSky: new THREE.Color('#e6eef0'),
-    hemiGround: new THREE.Color('#b8ad98'),
-    hemiIntensity: 0.44,
-    rimColor: new THREE.Color('#d4e4f8'),
-    rimIntensity: 0.42,
-    exposure: 0.98,
+    bgCenter: new THREE.Color('#f7f6ef'),
+    bgMid: new THREE.Color('#eae8df'),
+    bgEdge: new THREE.Color('#d7d7cd'),
+    sunColor: new THREE.Color('#ffe8cf'),
+    sunIntensity: 1.55,
+    sunAzimuthDeg: -50,
+    sunElevDeg: 28,
+    hemiSky: new THREE.Color('#e3eff4'),
+    hemiGround: new THREE.Color('#c2ad8c'),
+    hemiIntensity: 0.48,
+    rimColor: new THREE.Color('#d2e4fa'),
+    rimIntensity: 0.38,
+    exposure: 0.99,
   },
   {
-    t: 30, // 晴朗正午（默认开屏高光）
-    bgCenter: new THREE.Color('#f2ede3'),
-    bgEdge: new THREE.Color('#dad2c3'),
-    sunColor: new THREE.Color('#fff2de'),
-    sunIntensity: 1.85,
-    sunAzimuthDeg: -28,
-    sunElevDeg: 52,
-    hemiSky: new THREE.Color('#eef3f2'),
-    hemiGround: new THREE.Color('#b5a284'),
-    hemiIntensity: 0.42,
+    t: 30, // 透亮晴日（明净暖宣纸 #fcf8ef → #f2ebdd → #e6dbc6）
+    bgCenter: new THREE.Color('#fcf8ef'),
+    bgMid: new THREE.Color('#f2ebdd'),
+    bgEdge: new THREE.Color('#e6dbc6'),
+    sunColor: new THREE.Color('#fff1d6'),
+    sunIntensity: 2.35,
+    sunAzimuthDeg: -34,
+    sunElevDeg: 54,
+    hemiSky: new THREE.Color('#dfeef5'),
+    hemiGround: new THREE.Color('#c9a77a'),
+    hemiIntensity: 0.52,
     rimColor: new THREE.Color('#cfe3ff'),
-    rimIntensity: 0.44,
-    exposure: 0.98,
+    rimIntensity: 0.36,
+    exposure: 1.0,
   },
   {
     t: 58, // 暖金黄昏
-    bgCenter: new THREE.Color('#f0dcc5'),
-    bgEdge: new THREE.Color('#c8a78c'),
-    sunColor: new THREE.Color('#ffb07a'),
-    sunIntensity: 1.55,
-    sunAzimuthDeg: 32,
-    sunElevDeg: 16,
-    hemiSky: new THREE.Color('#f3d9c0'),
-    hemiGround: new THREE.Color('#8f7258'),
-    hemiIntensity: 0.38,
+    bgCenter: new THREE.Color('#f6dfc4'),
+    bgMid: new THREE.Color('#e4c09c'),
+    bgEdge: new THREE.Color('#c69d7e'),
+    sunColor: new THREE.Color('#ffb27a'),
+    sunIntensity: 1.72,
+    sunAzimuthDeg: 28,
+    sunElevDeg: 18,
+    hemiSky: new THREE.Color('#f4d8bc'),
+    hemiGround: new THREE.Color('#967354'),
+    hemiIntensity: 0.42,
     rimColor: new THREE.Color('#f2c8a2'),
-    rimIntensity: 0.36,
-    exposure: 0.95,
+    rimIntensity: 0.32,
+    exposure: 0.96,
   },
   {
     t: 78, // 蓝调暮色
-    bgCenter: new THREE.Color('#34405a'),
-    bgEdge: new THREE.Color('#171e32'),
-    sunColor: new THREE.Color('#95a8d4'),
+    bgCenter: new THREE.Color('#32415c'),
+    bgMid: new THREE.Color('#1d273c'),
+    bgEdge: new THREE.Color('#101726'),
+    sunColor: new THREE.Color('#9db4e6'),
     sunIntensity: 0.68,
-    sunAzimuthDeg: -38,
-    sunElevDeg: 24,
-    hemiSky: new THREE.Color('#3c4a6c'),
-    hemiGround: new THREE.Color('#1a1e28'),
-    hemiIntensity: 0.42,
-    rimColor: new THREE.Color('#7c9ad4'),
-    rimIntensity: 0.44,
-    exposure: 0.91,
+    sunAzimuthDeg: -36,
+    sunElevDeg: 26,
+    hemiSky: new THREE.Color('#3b4c70'),
+    hemiGround: new THREE.Color('#181f2c'),
+    hemiIntensity: 0.34,
+    rimColor: new THREE.Color('#80a0dc'),
+    rimIntensity: 0.36,
+    exposure: 0.88,
   },
   {
-    t: 100, // 午夜月光
-    bgCenter: new THREE.Color('#0f192d'),
-    bgEdge: new THREE.Color('#060b16'),
-    sunColor: new THREE.Color('#aabfe4'),
-    sunIntensity: 0.85,
-    sunAzimuthDeg: -45,
+    t: 100, // 午夜星月（深海星空 #1c2639 → #101726 → #080d16）
+    bgCenter: new THREE.Color('#1c2639'),
+    bgMid: new THREE.Color('#101726'),
+    bgEdge: new THREE.Color('#080d16'),
+    sunColor: new THREE.Color('#9fb8ff'),
+    sunIntensity: 0.66,
+    sunAzimuthDeg: -42,
     sunElevDeg: 38,
-    hemiSky: new THREE.Color('#24345a'),
-    hemiGround: new THREE.Color('#0e121a'),
-    hemiIntensity: 0.36,
-    rimColor: new THREE.Color('#6f8fc8'),
-    rimIntensity: 0.48,
-    exposure: 0.88,
+    hemiSky: new THREE.Color('#304064'),
+    hemiGround: new THREE.Color('#0c111c'),
+    hemiIntensity: 0.28,
+    rimColor: new THREE.Color('#7494d0'),
+    rimIntensity: 0.34,
+    exposure: 0.84,
   },
 ];
 
-const WARM_BEIGE_CENTER = new THREE.Color('#eee3cc');
-const WARM_BEIGE_EDGE = new THREE.Color('#d2c2a2');
+const WARM_BEIGE_CENTER = new THREE.Color('#f4ead4');
+const WARM_BEIGE_MID = new THREE.Color('#e8d9bc');
+const WARM_BEIGE_EDGE = new THREE.Color('#d6c4a0');
 
 export function createDefaultSettings() {
   return {
     tideHeight: DEFAULT_TIDE_SLIDER,
     autoTide: true,
     waveStrength: 38,
-    waterClarity: 78,
-    jellySoftness: 58,
+    waterClarity: 80,
+    jellySoftness: 60,
     dayNight: 30,
     species: {
       crab: true,
@@ -206,40 +213,42 @@ export function createLightingState() {
   let turbidity = 0;
   let warmBeigeWeight = 0;
 
-  // 预分配每帧评估快照（避免每帧 new Color / Vector3）
   const snapshot = {
     dayNight: 30,
     nightFactor: 0,
+    lampFactor: 0.15,
     starAlpha: 0,
     moonAlpha: 0,
-    sunElevationRad: (52 * Math.PI) / 180,
-    sunDir: new THREE.Vector3(-0.4, 0.79, 0.45).normalize(),
-    bgCenterSRGB: new THREE.Vector3(0.949, 0.929, 0.89),
-    bgEdgeSRGB: new THREE.Vector3(0.855, 0.824, 0.765),
-    sunColor: new THREE.Color('#fff3e0'),
-    sunIntensity: 2.55,
-    hemiSky: new THREE.Color('#eef3f2'),
-    hemiGround: new THREE.Color('#bba88a'),
-    hemiIntensity: 0.58,
+    sunElevationRad: (54 * Math.PI) / 180,
+    sunDir: new THREE.Vector3(-0.33, 0.81, 0.49).normalize(),
+    bgCenterSRGB: new THREE.Vector3(0.988, 0.973, 0.937),
+    bgMidSRGB: new THREE.Vector3(0.949, 0.922, 0.867),
+    bgEdgeSRGB: new THREE.Vector3(0.902, 0.859, 0.776),
+    sunColor: new THREE.Color('#fff1d6'),
+    sunIntensity: 2.35,
+    hemiSky: new THREE.Color('#dfeef5'),
+    hemiGround: new THREE.Color('#c9a77a'),
+    hemiIntensity: 0.52,
     rimColor: new THREE.Color('#cfe3ff'),
-    rimIntensity: 0.58,
+    rimIntensity: 0.36,
     exposure: 1.0,
     bloomThreshold: 0.86,
-    bloomStrength: 0.28,
-    vignetteStrength: 0.18,
-    grainStrength: 0.017,
-    envIntensity: 1.0,
+    bloomStrength: 0.22,
+    vignetteStrength: 0.16,
+    grainStrength: 0.015,
+    envIntensity: 0.78,
     tideY: lerp(TIDE_MIN_Y, TIDE_MAX_Y, DEFAULT_TIDE_SLIDER / 100),
     effectiveTideSlider: DEFAULT_TIDE_SLIDER,
     turbidity: 0,
-    clarity: 0.78,
+    clarity: 0.80,
     waveStrength: 0.38,
-    softness: 0.58,
+    softness: 0.60,
     themeId: 'light',
     speciesVisible: settings.species,
   };
 
   const tmpBgCenter = new THREE.Color();
+  const tmpBgMid = new THREE.Color();
   const tmpBgEdge = new THREE.Color();
   const tmpRgb = { r: 0, g: 0, b: 0 };
 
@@ -277,17 +286,16 @@ export function createLightingState() {
     const targetWarm = themeId === 'warm_beige' ? 1 : 0;
     warmBeigeWeight = lerp(warmBeigeWeight, targetWarm, blend);
 
-    // 自动潮汐呼吸（周期 20 秒平滑涨落，叠加到用户设定的基准水位附近）
+    // 自动潮汐呼吸（周期 20 秒平滑涨落）
     if (settings.autoTide) {
       autoTidePhase += dt * ((Math.PI * 2) / 20);
-      const wave = Math.sin(autoTidePhase) * 26;
+      const wave = Math.sin(autoTidePhase) * 24;
       snapshot.effectiveTideSlider = clamp(settings.tideHeight + wave, 4, 96);
     } else {
       snapshot.effectiveTideSlider = clamp(settings.tideHeight, 0, 100);
     }
     snapshot.tideY = lerp(TIDE_MIN_Y, TIDE_MAX_Y, snapshot.effectiveTideSlider / 100);
 
-    // 定位当前所处日夜关键帧区间
     const t = clamp(dayNightCurrent, 0, 100);
     let k0 = DAY_KEYFRAMES[0];
     let k1 = DAY_KEYFRAMES[DAY_KEYFRAMES.length - 1];
@@ -300,28 +308,31 @@ export function createLightingState() {
     }
     const localU = smoothstep(k0.t, k1.t, t);
 
-    // 显示空间背景色在线性空间插值后输出 sRGB，防止中段灰暗
     tmpBgCenter.copy(k0.bgCenter).lerp(k1.bgCenter, localU);
+    tmpBgMid.copy(k0.bgMid).lerp(k1.bgMid, localU);
     tmpBgEdge.copy(k0.bgEdge).lerp(k1.bgEdge, localU);
 
-    const nightFactor = smoothstep(55, 80, t);
+    const nightFactor = smoothstep(54, 82, t);
     const dayWeight = 1 - nightFactor;
     if (warmBeigeWeight > 0.001 && dayWeight > 0.001) {
       const wb = warmBeigeWeight * dayWeight;
       tmpBgCenter.lerp(WARM_BEIGE_CENTER, wb);
+      tmpBgMid.lerp(WARM_BEIGE_MID, wb);
       tmpBgEdge.lerp(WARM_BEIGE_EDGE, wb);
     }
 
-    // Color.getRGB 输出到 {r,g,b} 后再同步写入 Vector3 的 (x,y,z)，确保着色器精确读取显示空间 sRGB 背景色
     tmpBgCenter.getRGB(tmpRgb, THREE.SRGBColorSpace);
     snapshot.bgCenterSRGB.set(tmpRgb.r, tmpRgb.g, tmpRgb.b);
+    tmpBgMid.getRGB(tmpRgb, THREE.SRGBColorSpace);
+    snapshot.bgMidSRGB.set(tmpRgb.r, tmpRgb.g, tmpRgb.b);
     tmpBgEdge.getRGB(tmpRgb, THREE.SRGBColorSpace);
     snapshot.bgEdgeSRGB.set(tmpRgb.r, tmpRgb.g, tmpRgb.b);
 
     snapshot.dayNight = t;
     snapshot.nightFactor = nightFactor;
-    snapshot.starAlpha = smoothstep(68, 92, t);
-    snapshot.moonAlpha = smoothstep(60, 86, t);
+    snapshot.lampFactor = Math.max(0.12, smoothstep(48, 78, t));
+    snapshot.starAlpha = smoothstep(66, 92, t);
+    snapshot.moonAlpha = smoothstep(58, 86, t);
 
     snapshot.sunColor.copy(k0.sunColor).lerp(k1.sunColor, localU);
     snapshot.sunIntensity = lerp(k0.sunIntensity, k1.sunIntensity, localU);
@@ -338,11 +349,11 @@ export function createLightingState() {
     const cosEl = Math.cos(el);
     snapshot.sunDir.set(Math.sin(az) * cosEl, Math.sin(el), Math.cos(az) * cosEl).normalize();
 
-    snapshot.bloomThreshold = lerp(1.16, 0.72, nightFactor);
-    snapshot.bloomStrength = lerp(0.24, 0.54, nightFactor);
-    snapshot.vignetteStrength = lerp(0.16, 0.26, nightFactor);
-    snapshot.grainStrength = lerp(0.015 + warmBeigeWeight * 0.006, 0.024, nightFactor);
-    snapshot.envIntensity = lerp(0.54, 0.22, nightFactor);
+    snapshot.bloomThreshold = lerp(0.86, 0.56, nightFactor);
+    snapshot.bloomStrength = lerp(0.20, 0.58, nightFactor);
+    snapshot.vignetteStrength = lerp(0.16, 0.24, nightFactor);
+    snapshot.grainStrength = lerp(0.015 + warmBeigeWeight * 0.005, 0.012, nightFactor);
+    snapshot.envIntensity = lerp(0.76, 0.38, nightFactor);
 
     snapshot.turbidity = turbidity;
     snapshot.clarity = clamp(settings.waterClarity / 100, 0, 1);

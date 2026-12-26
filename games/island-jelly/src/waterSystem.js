@@ -11,7 +11,7 @@ import {
   mergeColorGeometries,
   sdSlice2D,
 } from './mathNoise.js';
-import { evalBaseTerrainY, evalLocalRestWaterY } from './terrainStrata.js';
+import { evalLocalRestWaterY, evalRawTerrainY } from './terrainStrata.js';
 
 export const WATER_SEG = 64;
 const STRIDE = WATER_SEG + 1;
@@ -295,7 +295,7 @@ export function createWaterSystem(jellySpring) {
       const idx = iz * STRIDE + ix;
       gridX[idx] = tmpPt.x;
       gridZ[idx] = tmpPt.z;
-      terrainY[idx] = evalBaseTerrainY(tmpPt.x, tmpPt.z);
+      terrainY[idx] = evalRawTerrainY(tmpPt.x, tmpPt.z);
       edgeDist[idx] = sdSlice2D(tmpPt.x, tmpPt.z);
     }
   }
@@ -928,7 +928,7 @@ export function createWaterSystem(jellySpring) {
 
     for (let i = 0; i < MAX_BUBBLES; i += 1) {
       const b = bubbleSlots[i];
-      const floor = evalBaseTerrainY(b.x, b.z) + 0.05;
+      const floor = evalRawTerrainY(b.x, b.z) + 0.05;
       const ceil = evalLocalRestWaterY(b.x, b.z, currentTideY) - 0.06;
       if (ceil <= floor + 0.08 || snap.turbidity > 0.65) {
         bubbleMesh.setMatrixAt(i, _zeroMat);
