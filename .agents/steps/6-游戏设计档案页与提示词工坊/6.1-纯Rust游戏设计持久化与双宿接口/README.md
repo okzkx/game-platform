@@ -19,8 +19,8 @@ summary: 落地纯 Rust 游戏设计提示词模型、私有目录 designs/<game
 
 ### 打算怎么做
 
-1. **设计模型、原子存储与内置/模板种子（`6.1.1`）**：新增 `GameDesignSource`、`GameDesignDoc` 与 `MainView::Design`；在 `RegistryStore` 增加 `designs/<safe_id>.json` 原子读写与 `.bak` 自愈；实现内置 `games/<slug>/design.json` 与本地目录只读 `design.json` 的安全种子回退；为 4 款内置 3D 游戏补齐真实示范 `design.json`，并在模板脚手架附带默认 `design.json`。
-2. **业务服务、双宿接口与 Rust 全量测试（`6.1.2`）**：在 `GamePlatformService` 增加带清册校验与串行写锁的 `get_game_design` / `save_game_design`；在 `src-tauri` 注册薄命令并在 `src/mcp/tools.rs` 注册对应 MCP 工具；补齐覆盖原子写入、`.bak` 恢复、种子回退、越界与零侵入及 MCP stdio 往返的单元测试。
+1. **设计模型、原子存储与内置/模板种子（`6.1.1`）**：新增 `GameDesignSource`、`GameDesignDoc`、`GameSourceKind::DesignOnly`（纯提示词设计构想）、`SidebarFilter::DesignOnly` 与 `MainView::Design`；在 `asset_server.rs` 中对纯设计构想安全拦截返回 404；在 `RegistryStore` 增加 `designs/<safe_id>.json` 原子读写与 `.bak` 自愈；实现内置 `games/<slug>/design.json` 与本地目录只读 `design.json` 的安全种子回退；为 4 款内置 3D 游戏补齐真实示范 `design.json`，并在模板脚手架附带默认 `design.json`。
+2. **业务服务、灵感创建/原位关联、双宿接口与 Rust 全量测试（`6.1.2`）**：在 `GamePlatformService` 增加带清册校验与串行写锁的 `get_game_design` / `save_game_design`、无游戏本体直接记录灵感的 `create_design_idea` 以及后续制作完成后原位绑定本地目录/URL 的 `link_design_source`；在 `src-tauri` 注册薄命令（并在托盘快捷开玩过滤掉纯设计构想）且在 `src/mcp/tools.rs` 同步注册对应 4 项 MCP 工具；补齐完整单元测试。
 
 ### 明确不碰什么
 

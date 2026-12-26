@@ -305,7 +305,7 @@ impl GamePlatformService {
             GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
                 Ok(read_game_readme(Path::new(&game.root_path)))
             }
-            GameSourceKind::WebUrl => Ok(GameReadmeDto::default()),
+            GameSourceKind::WebUrl | GameSourceKind::DesignOnly => Ok(GameReadmeDto::default()),
         }
     }
 
@@ -320,7 +320,7 @@ impl GamePlatformService {
             GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
                 read_game_image_asset(Path::new(&game.root_path), relative_src)
             }
-            GameSourceKind::WebUrl => Ok(GameReadmeAssetDto::default()),
+            GameSourceKind::WebUrl | GameSourceKind::DesignOnly => Ok(GameReadmeAssetDto::default()),
         }
     }
 
@@ -564,6 +564,7 @@ fn source_prefix(kind: GameSourceKind) -> &'static str {
         GameSourceKind::LocalDir => "dir",
         GameSourceKind::LocalHtml => "html",
         GameSourceKind::WebUrl => "url",
+        GameSourceKind::DesignOnly => "design",
     }
 }
 

@@ -6,8 +6,8 @@ use anyhow::{Context, Result};
 use chrono::Utc;
 
 use crate::model::{
-    GamePreferences, GameRegistryData, GameSaveEnvelope, ScoreRecord, clamp_ui_zoom,
-    default_categories,
+    GameDesignDoc, GameDesignSource, GamePreferences, GameRegistryData, GameSaveEnvelope,
+    ScoreRecord, clamp_ui_zoom, default_categories,
 };
 use crate::storage::atomic::{
     LoadOutcome, atomic_write_utf8, read_json_with_bak_recovery, sanitize_id_filename,
@@ -41,6 +41,10 @@ impl RegistryStore {
         self.data_dir.join("saves")
     }
 
+    pub fn designs_dir(&self) -> PathBuf {
+        self.data_dir.join("designs")
+    }
+
     pub fn screenshots_dir(&self) -> PathBuf {
         self.data_dir.join("screenshots")
     }
@@ -48,6 +52,11 @@ impl RegistryStore {
     pub fn save_path_for(&self, game_id: &str) -> PathBuf {
         let safe = sanitize_id_filename(game_id);
         self.saves_dir().join(format!("{safe}.json"))
+    }
+
+    pub fn design_path_for(&self, game_id: &str) -> PathBuf {
+        let safe = sanitize_id_filename(game_id);
+        self.designs_dir().join(format!("{safe}.json"))
     }
 
     pub fn load_registry(&self) -> Result<LoadOutcome<GameRegistryData>> {
@@ -149,6 +158,39 @@ impl RegistryStore {
         let json = serde_json::to_string_pretty(env).context("序列化游戏存档失败")?;
         atomic_write_utf8(&path, &(json + "\n"))
     }
+
+    /// 读取平台私有目录中已保存的游戏设计档案（含 `.bak` 自动自愈）；若用户尚未保存则返回 `Ok(None)`。
+    pub fn load_saved_game_design(&self, game_id: &str) -> Result<Option<GameDesignDoc>> {
+        let path = self.design_path_for(game_id);
+        let outcome: LoadOutcome<GameDesignDoc> = read_json_with_bak_recovery(&path)?;
+        if outcome.used_default {
+            return Ok(None);
+        }
+        let mut doc = outcome.data;
+        doc.game_id = game_id.to_string();
+        doc.source = GameDesignSource::Saved;
+        Ok(Some(doc))
+    }
+
+    /// 将单款游戏的设计提示词（玩法 + 美术资产）原子持久化到私有目录 `designs/<game_id>.json`。
+    pub fn save_game_design(
+        &self,
+        game_id: &str,
+        gameplay_prompt: String,
+        art_asset_prompt: String,
+    ) -> Result<GameDesignDoc> {
+        let doc = GameDesignDoc {
+            game_id: game_id.to_string(),
+            gameplay_prompt,
+            art_asset_prompt,
+            updated_at: Utc::now().timestamp(),
+            source: GameDesignSource::Saved,
+        };
+        let path = self.design_path_for(game_id);
+        let json = serde_json::to_string_pretty(&doc).context("序列化游戏设计档案失败")?;
+        atomic_write_utf8(&path, &(json + "\n"))?;
+        Ok(doc)
+    }
 }
 
 #[cfg(test)]
@@ -201,5 +243,26 @@ mod tests {
             .save_game_state("demo-1", serde_json::json!({"level": 4}))
             .unwrap();
         assert_eq!(with_state.state["level"], 4);
+
+        // 游戏设计提示词原子持久化与 .bak 自愈恢复
+        assert!(store.load_saved_game_design("demo-1").unwrap().is_none());
+        let d1 = store
+            .save_game_design("demo-1", "初版玩法提示词".to_string(), "初版美术提示词".to_string())
+            .unwrap();
+        assert_eq!(d1.source, GameDesignSource::Saved);
+        assert!(d1.updated_at > 0);
+
+        let d2 = store
+            .save_game_design("demo-1", "二版玩法提示词".to_string(), "二版美术提示词".to_string())
+            .unwrap();
+        assert_eq!(d2.gameplay_prompt, "二版玩法提示词");
+
+        // 模拟主文件损坏，自动从 .bak 自愈恢复到上一版有效设计稿
+        let design_file = store.design_path_for("demo-1");
+        std::fs::write(&design_file, "{corrupted-json").unwrap();
+        let recovered = store.load_saved_game_design("demo-1").unwrap().unwrap();
+        assert_eq!(recovered.gameplay_prompt, "初版玩法提示词");
+        assert_eq!(recovered.art_asset_prompt, "初版美术提示词");
+        assert_eq!(recovered.source, GameDesignSource::Saved);
     }
 }

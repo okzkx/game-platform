@@ -87,6 +87,19 @@ pub fn scaffold_threejs_game_template(
     );
     atomic_write_utf8(&target_dir.join("README.md"), &readme_md)?;
 
+    let design_json = serde_json::json!({
+        "gameplayPrompt": format!(
+            "## 核心玩法目标\n- 为《{trimmed_name}》设计一局 1–3 分钟的高爽感 3D 小游戏循环。\n\n## 操控与反馈\n- 明确主操作键位（鼠标/键盘）与即时命中反馈。\n- 设计递增难度曲线、连击倍率与失败重开节奏。\n\n## 计分与存档\n- 局末通过 `window.GamePlatform.submitScore` 上报高分，关键进度写入 `saveState`。"
+        ),
+        "artAssetPrompt": format!(
+            "## 整体美术风格\n- 为《{trimmed_name}》设定统一的 3D 视觉主题、主辅色板与明暗对比。\n\n## 3D 资产与材质清单\n- 主角/可交互物体：简洁程序化几何体 + PBR 粗糙度/金属度层次。\n- 场景与灯光：环境光 + 主方向光 + 点缀自发光，兼顾 60 FPS 流畅度与辨识度。"
+        )
+    });
+    atomic_write_utf8(
+        &target_dir.join("design.json"),
+        &(serde_json::to_string_pretty(&design_json)? + "\n"),
+    )?;
+
     let index_html = format!(
         r#"<!doctype html>
 <html lang="zh-CN">

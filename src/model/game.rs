@@ -10,6 +10,8 @@ pub enum GameSourceKind {
     LocalDir,
     LocalHtml,
     WebUrl,
+    /// 纯提示词构想（仅记录游戏设计灵感，尚未关联可运行游戏本体，后续可原位关联）
+    DesignOnly,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -163,6 +165,29 @@ pub struct GameSaveEnvelope {
     pub updated_at: i64,
     pub state: serde_json::Value,
     pub high_scores: Vec<ScoreRecord>,
+}
+
+/// 游戏设计档案数据来源。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GameDesignSource {
+    #[default]
+    Empty,
+    Saved,
+    BuiltinSeed,
+    LocalSeed,
+}
+
+/// 单款游戏的设计提示词档案（`designs/<game_id>.json`）。
+/// 首期聚焦「玩法提示词」与「美术资产提示词」两块，字段均带 `default` 便于后续平滑扩展新分块。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameDesignDoc {
+    pub game_id: String,
+    pub gameplay_prompt: String,
+    pub art_asset_prompt: String,
+    pub updated_at: i64,
+    pub source: GameDesignSource,
 }
 
 /// 游戏截图画廊条目。
