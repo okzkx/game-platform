@@ -21,8 +21,8 @@ export const TIDEPOOLS = [
   { id: 'poolB', x: 0.44, z: 1.74, radius: 0.44, floorY: 0.88, retainY: 1.09 },
 ];
 
-/** 主岛青苔山冠中心（沉睡巨型岛蟹正下方托举点） */
-export const ISLAND_PEAK_CENTER = { x: 1.38, z: -1.04 };
+/** 主岛青苔山冠中心（沉睡巨型岛蟹正下方托举点，与潮池 A 留出清爽沙滩过渡带） */
+export const ISLAND_PEAK_CENTER = { x: 1.48, z: -1.16 };
 
 /**
  * 评估基底地形高度（含左前深海、S 形缓坡沙滩、右后岛座台地与两处岩间潮池）。
@@ -66,12 +66,12 @@ export function evalBaseTerrainY(x, z) {
 export function evalIslandCrownOffsetY(x, z) {
   const dx = x - ISLAND_PEAK_CENTER.x;
   const dz = z - ISLAND_PEAK_CENTER.z;
-  const dist = Math.hypot(dx * 0.78, dz * 0.88);
-  const mask = 1 - smoothstep(0.65, 1.88, dist);
+  const dist = Math.hypot(dx * 0.86, dz * 0.94);
+  const mask = 1 - smoothstep(0.55, 1.54, dist);
   if (mask <= 0.001) return 0;
-  const ridge = Math.exp(-Math.pow((dx - 0.35) * 0.9, 2) - Math.pow((dz + 0.15) * 0.95, 2));
-  const detail = fbm2D(x * 1.15 + 5.2, z * 1.15 - 3.6, 3) * 0.12;
-  return (mask * 0.46 + ridge * 0.28 + detail * mask) * smoothstep(0.0, 0.25, mask);
+  const ridge = Math.exp(-Math.pow((dx - 0.25) * 0.95, 2) - Math.pow((dz + 0.12) * 1.0, 2));
+  const detail = fbm2D(x * 1.15 + 5.2, z * 1.15 - 3.6, 3) * 0.10;
+  return (mask * 0.44 + ridge * 0.26 + detail * mask) * smoothstep(0.0, 0.25, mask);
 }
 
 /** 返回含青苔山冠在内的总地表高度（用于摆放树、灯塔与沉睡态地形查询） */
@@ -149,7 +149,7 @@ function buildBaseTerrainGeometry() {
 function buildIslandCrownGeometry() {
   const segR = 28;
   const segA = 48;
-  const maxR = 1.92;
+  const maxR = 1.56;
   const vertCount = (segR + 1) * (segA + 1);
   const positions = new Float32Array(vertCount * 3);
   const colors = new Float32Array(vertCount * 3);
@@ -360,11 +360,11 @@ export function createTerrainAndStrata(jellySpring) {
         float waterDepth = localWaterY - wp.y;
         float grain = (gpNoise3(wp * 14.0) - 0.5) * 0.08 + gpFbm3(wp * 1.4) * 0.04;
 
-        // 莫兰迪低饱和海沙色阶（干沙 #ddd0b4 → 湿沙 #b5a484 → 水下偏青沙 #a89e84）
-        vec3 drySand = vec3(0.728, 0.632, 0.456);
-        vec3 wetSand = vec3(0.462, 0.371, 0.238);
-        vec3 subSand = vec3(0.395, 0.348, 0.242);
-        vec3 rockTint = vec3(0.365, 0.345, 0.305);
+        // 莫兰迪低饱和海沙色阶（干沙 #ddd0b4 → 湿沙 #b5a484 → 水下偏青沙 #8f9e95，受光自然不死白）
+        vec3 drySand = vec3(0.605, 0.518, 0.365);
+        vec3 wetSand = vec3(0.398, 0.320, 0.208);
+        vec3 subSand = vec3(0.305, 0.325, 0.275);
+        vec3 rockTint = vec3(0.325, 0.312, 0.282);
 
         float wetMask = 1.0 - smoothstep(localWaterY - 0.015, uHighWaterY + 0.06, wp.y);
         float subMask = smoothstep(-0.01, 0.06, waterDepth);
@@ -385,18 +385,18 @@ export function createTerrainAndStrata(jellySpring) {
           baseCol = mix(baseCol, vec3(0.24, 0.16, 0.095), uTurbidity * clamp(waterDepth * 1.4, 0.0, 0.82));
         }
 
-        // 双层相移 Voronoi 海底明锐焦散（浅滩温润、中深水明锐、上限 +0.52 防死白）
+        // 双层相移 Voronoi 海底明锐焦散（细丝织网质感、浅滩温润、中深水明锐、上限 +0.34 保青碧色阶）
         if (waterDepth > 0.02) {
           vec2 refractUv = wp.xz - wp.y * (uSunDir.xz / max(uSunDir.y, 0.35)) * 0.32;
-          float caust = gpCausticPattern(refractUv, uTime);
-          float depthCurve = mix(0.28, 1.0, smoothstep(0.04, 0.32, waterDepth))
-                           * (1.0 - 0.58 * smoothstep(0.95, 1.45, waterDepth));
+          float caust = pow(clamp(gpCausticPattern(refractUv, uTime), 0.0, 1.0), 1.38);
+          float depthCurve = mix(0.24, 1.0, smoothstep(0.05, 0.34, waterDepth))
+                           * (1.0 - 0.52 * smoothstep(0.92, 1.42, waterDepth));
           float sunVis = smoothstep(0.08, 0.42, uSunDir.y);
           float clarityPow = pow(clamp(uClarity, 0.0, 1.0), 1.45);
           float caustAmp = caust * depthCurve * clarityPow * (1.0 - uTurbidity * 0.94)
-                         * mix(sunVis * 0.52, 0.11, uNightFactor);
-          vec3 caustColor = mix(vec3(1.0, 0.96, 0.85), vec3(0.68, 0.82, 1.0), uNightFactor);
-          baseCol += caustColor * min(caustAmp, 0.52);
+                         * mix(sunVis * 0.34, 0.09, uNightFactor);
+          vec3 caustColor = mix(vec3(0.95, 0.98, 0.92), vec3(0.62, 0.80, 1.0), uNightFactor);
+          baseCol += caustColor * min(caustAmp, 0.34);
         }
 
         diffuseColor.rgb = max(baseCol + grain, vec3(0.02));
@@ -476,8 +476,8 @@ export function createTerrainAndStrata(jellySpring) {
         float nFine = (gpNoise3(p * 18.0) - 0.5) * 0.055;
 
         // 5 层莫兰迪博物地质色阶（严格对齐美术总监 HEX 规格并转线性空间）
-        vec3 colSandDry = vec3(0.728, 0.632, 0.456);  // #ddd0b4
-        vec3 colSandWet = vec3(0.462, 0.371, 0.238);  // #b5a484
+        vec3 colSandDry = vec3(0.605, 0.518, 0.365);  // #ddd0b4
+        vec3 colSandWet = vec3(0.398, 0.320, 0.208);  // #b5a484
         vec3 colHumusTop = vec3(0.262, 0.084, 0.030); // #8c5230
         vec3 colHumusBot = vec3(0.156, 0.045, 0.017); // #6e3c22
         vec3 colPeat = vec3(0.046, 0.017, 0.009);     // #3d2318

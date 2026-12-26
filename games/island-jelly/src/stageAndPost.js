@@ -14,11 +14,11 @@ function createOfflineStudioEnvMap(renderer) {
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color('#f4efe6');
+  envScene.background = new THREE.Color('#cfc8bc');
 
-  // 顶部 3×3 柔光主灯阵
-  const topMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.15, 2.1, 2.02) });
-  const topGeo = new THREE.PlaneGeometry(3.2, 3.2);
+  // 顶部 3×3 柔光主灯阵（克制棚拍反射强度，保留立体明暗对比不洗白沙滩）
+  const topMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.22, 1.18, 1.12) });
+  const topGeo = new THREE.PlaneGeometry(3.0, 3.0);
   for (let gx = -1; gx <= 1; gx += 1) {
     for (let gz = -1; gz <= 1; gz += 1) {
       const m = new THREE.Mesh(topGeo, topMat);
@@ -29,9 +29,9 @@ function createOfflineStudioEnvMap(renderer) {
   }
 
   // 左侧暖调竖灯条 + 右侧冷调补光灯条 + 暖纸地面反光
-  const leftMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.65, 1.54, 1.38) });
-  const rightMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.18, 1.28, 1.42) });
-  const floorMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.76, 0.7, 0.6) });
+  const leftMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.05, 0.98, 0.88) });
+  const rightMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.84, 0.92, 1.04) });
+  const floorMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.5, 0.42) });
   const stripGeo = new THREE.PlaneGeometry(3.5, 9.0);
   const floorGeo = new THREE.PlaneGeometry(24, 24);
 
@@ -198,8 +198,8 @@ vec3 evalDisplayBackdrop(vec2 uv) {
   }
 
   if (uMoonAlpha > 0.005) {
-    // 右上角清冷圆月与 3 层柔和大气晕圈
-    vec2 moonCenter = vec2(0.82, 0.84);
+    // 右上天幕（避开右侧面板）清冷圆月与 3 层柔和大气晕圈
+    vec2 moonCenter = vec2(0.68, 0.86);
     vec2 dm = uv - moonCenter;
     dm.x *= aspect;
     float r = length(dm);
@@ -235,16 +235,19 @@ void main() {
   vec3 bloomRaw = texture2D(tBloom, vUv).rgb;
   vec3 backdropSRGB = evalDisplayBackdrop(vUv);
 
-  // C1 连续反预乘合成：同时兼容半透明水壁透底与夜间灯塔体积光跨过星空
+  // C1 连续反预乘 + 在线性 HDR 空间叠加克制 Bloom 后再执行 ACES Filmic（绝不把亮沙炸白，也不把暖宣纸压灰）
   float a = clamp(sceneSample.a, 0.0, 1.0);
   float wSurf = smoothstep(0.0, 0.05, a);
-  vec3 surfSRGB = linearToSRGB(acesFilmic((sceneSample.rgb / max(a, 0.05)) * uExposure)) * a;
-  vec3 addSRGB = linearToSRGB(acesFilmic(sceneSample.rgb * uExposure));
+  vec3 bloomLin = min(bloomRaw * uBloomStrength, vec3(0.55));
+  vec3 linSurf = (sceneSample.rgb / max(a, 0.05)) * uExposure;
+  vec3 linAdd = sceneSample.rgb * uExposure;
+  vec3 surfSRGB = linearToSRGB(acesFilmic(linSurf + bloomLin)) * a;
+  vec3 addSRGB = linearToSRGB(acesFilmic(linAdd + bloomLin));
   vec3 fgSRGB = mix(addSRGB, surfSRGB, wSurf);
 
-  // 限制单像素 Bloom 增亮上限（<= 0.35），杜绝吞没冰蓝弯月面细边
-  vec3 bloomSRGB = min(linearToSRGB(bloomRaw * uBloomStrength), vec3(0.35));
-  vec3 color = backdropSRGB * (1.0 - a) + fgSRGB + bloomSRGB;
+  // 高光外溢柔晕（仅当高光越过轮廓进入背景区时微弱晕染，零灰化）
+  vec3 spillHalo = linearToSRGB(acesFilmic(bloomLin)) * (1.0 - a) * 0.32;
+  vec3 color = backdropSRGB * (1.0 - a) + fgSRGB + spillHalo;
 
   // 柔和边缘暗角（向背景四角色收敛，绝不往纯黑压死）
   vec2 vp = vUv - vec2(0.5);

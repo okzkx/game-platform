@@ -25,45 +25,45 @@ const DAY_KEYFRAMES = [
     bgCenter: new THREE.Color('#eef0ea'),
     bgEdge: new THREE.Color('#d2d6cf'),
     sunColor: new THREE.Color('#ffe6cc'),
-    sunIntensity: 1.55,
+    sunIntensity: 1.28,
     sunAzimuthDeg: -52,
     sunElevDeg: 22,
     hemiSky: new THREE.Color('#e6eef0'),
     hemiGround: new THREE.Color('#b8ad98'),
-    hemiIntensity: 0.62,
+    hemiIntensity: 0.44,
     rimColor: new THREE.Color('#d4e4f8'),
-    rimIntensity: 0.55,
-    exposure: 1.02,
+    rimIntensity: 0.42,
+    exposure: 0.98,
   },
   {
     t: 30, // 晴朗正午（默认开屏高光）
     bgCenter: new THREE.Color('#f2ede3'),
     bgEdge: new THREE.Color('#dad2c3'),
-    sunColor: new THREE.Color('#fff3e0'),
-    sunIntensity: 2.55,
+    sunColor: new THREE.Color('#fff2de'),
+    sunIntensity: 1.85,
     sunAzimuthDeg: -28,
     sunElevDeg: 52,
     hemiSky: new THREE.Color('#eef3f2'),
-    hemiGround: new THREE.Color('#bba88a'),
-    hemiIntensity: 0.58,
+    hemiGround: new THREE.Color('#b5a284'),
+    hemiIntensity: 0.42,
     rimColor: new THREE.Color('#cfe3ff'),
-    rimIntensity: 0.58,
-    exposure: 1.0,
+    rimIntensity: 0.44,
+    exposure: 0.98,
   },
   {
     t: 58, // 暖金黄昏
     bgCenter: new THREE.Color('#f0dcc5'),
     bgEdge: new THREE.Color('#c8a78c'),
     sunColor: new THREE.Color('#ffb07a'),
-    sunIntensity: 1.95,
+    sunIntensity: 1.55,
     sunAzimuthDeg: 32,
     sunElevDeg: 16,
     hemiSky: new THREE.Color('#f3d9c0'),
     hemiGround: new THREE.Color('#8f7258'),
-    hemiIntensity: 0.48,
+    hemiIntensity: 0.38,
     rimColor: new THREE.Color('#f2c8a2'),
-    rimIntensity: 0.46,
-    exposure: 0.96,
+    rimIntensity: 0.36,
+    exposure: 0.95,
   },
   {
     t: 78, // 蓝调暮色
@@ -165,6 +165,7 @@ export function createLightingState() {
 
   const tmpBgCenter = new THREE.Color();
   const tmpBgEdge = new THREE.Color();
+  const tmpRgb = { r: 0, g: 0, b: 0 };
 
   function applyTheme(nextTheme, instant = false) {
     themeId = nextTheme === 'dark' || nextTheme === 'warm_beige' ? nextTheme : 'light';
@@ -235,9 +236,11 @@ export function createLightingState() {
       tmpBgEdge.lerp(WARM_BEIGE_EDGE, wb);
     }
 
-    // Color.getRGB(target, SRGBColorSpace) 直接写出显示空间精确 sRGB 分量
-    tmpBgCenter.getRGB(snapshot.bgCenterSRGB, THREE.SRGBColorSpace);
-    tmpBgEdge.getRGB(snapshot.bgEdgeSRGB, THREE.SRGBColorSpace);
+    // Color.getRGB 输出到 {r,g,b} 后再同步写入 Vector3 的 (x,y,z)，确保着色器精确读取显示空间 sRGB 背景色
+    tmpBgCenter.getRGB(tmpRgb, THREE.SRGBColorSpace);
+    snapshot.bgCenterSRGB.set(tmpRgb.r, tmpRgb.g, tmpRgb.b);
+    tmpBgEdge.getRGB(tmpRgb, THREE.SRGBColorSpace);
+    snapshot.bgEdgeSRGB.set(tmpRgb.r, tmpRgb.g, tmpRgb.b);
 
     snapshot.dayNight = t;
     snapshot.nightFactor = nightFactor;
@@ -259,11 +262,11 @@ export function createLightingState() {
     const cosEl = Math.cos(el);
     snapshot.sunDir.set(Math.sin(az) * cosEl, Math.sin(el), Math.cos(az) * cosEl).normalize();
 
-    snapshot.bloomThreshold = lerp(0.86, 0.72, nightFactor);
-    snapshot.bloomStrength = lerp(0.28, 0.52, nightFactor);
-    snapshot.vignetteStrength = lerp(0.17, 0.27, nightFactor);
-    snapshot.grainStrength = lerp(0.016 + warmBeigeWeight * 0.006, 0.025, nightFactor);
-    snapshot.envIntensity = lerp(1.0, 0.28, nightFactor);
+    snapshot.bloomThreshold = lerp(1.16, 0.72, nightFactor);
+    snapshot.bloomStrength = lerp(0.24, 0.54, nightFactor);
+    snapshot.vignetteStrength = lerp(0.16, 0.26, nightFactor);
+    snapshot.grainStrength = lerp(0.015 + warmBeigeWeight * 0.006, 0.024, nightFactor);
+    snapshot.envIntensity = lerp(0.54, 0.22, nightFactor);
 
     snapshot.turbidity = turbidity;
     snapshot.clarity = clamp(settings.waterClarity / 100, 0, 1);
