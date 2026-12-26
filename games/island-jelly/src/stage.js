@@ -75,14 +75,14 @@ function createContactGlowTexture() {
 // 自写阻尼球坐标轨道相机：支持射线交互临时锁定与双指缩放
 function createOrbitCamera(camera, domElement) {
   const DEFAULT_THETA = 0.72;
-  const DEFAULT_PHI = 1.02;
-  const DEFAULT_RADIUS = 13.8;
+  const DEFAULT_PHI = 1.03;
+  const DEFAULT_RADIUS = 14.9;
   const MIN_PHI = 0.48;
   const MAX_PHI = 1.32;
   const MIN_RADIUS = 8.4;
-  const MAX_RADIUS = 20.5;
+  const MAX_RADIUS = 21.5;
 
-  const target = new THREE.Vector3(0, 1.35, 0);
+  const target = new THREE.Vector3(0, 1.54, 0);
   let theta = DEFAULT_THETA;
   let phi = DEFAULT_PHI;
   let radius = DEFAULT_RADIUS;
