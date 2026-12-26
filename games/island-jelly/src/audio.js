@@ -52,6 +52,7 @@ export function createAudioEngine() {
   let oceanPhase = 0;
   let stirTarget = 0;
   let lastWobbleAt = 0;
+  let lastWoodSplashAt = 0;
   let ambientGullTimer = 11.5;
   let chimeCursor = 0;
 
@@ -286,7 +287,7 @@ export function createAudioEngine() {
     } catch {}
   }
 
-  // 通道 6a：巨型岛蟹苏醒深海低频地鸣 + 泥沙翻涌
+  // 通道 6a：巨型岛蟹苏醒深海长时低频岩层地鸣 + 碎石泥沙翻涌声（匹配 8 秒破土演出）
   function playCrabRumble() {
     if (!ctx || effectiveGain() <= 0.001 || !pinkBuf) return;
     try {
@@ -294,31 +295,97 @@ export function createAudioEngine() {
       const sub = ctx.createOscillator();
       const subEnv = ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(52, t);
-      sub.frequency.exponentialRampToValueAtTime(34, t + 1.55);
+      sub.frequency.setValueAtTime(54, t);
+      sub.frequency.exponentialRampToValueAtTime(36, t + 1.8);
+      sub.frequency.exponentialRampToValueAtTime(28, t + 4.8);
       subEnv.gain.setValueAtTime(0.001, t);
-      subEnv.gain.linearRampToValueAtTime(0.32, t + 0.24);
-      subEnv.gain.exponentialRampToValueAtTime(0.0008, t + 1.8);
+      subEnv.gain.linearRampToValueAtTime(0.32, t + 0.45);
+      subEnv.gain.setValueAtTime(0.26, t + 2.6);
+      subEnv.gain.exponentialRampToValueAtTime(0.0008, t + 5.2);
       sub.connect(subEnv);
       subEnv.connect(limiter);
       sub.start(t);
-      sub.stop(t + 1.85);
+      sub.stop(t + 5.3);
 
       const mud = ctx.createBufferSource();
       mud.buffer = pinkBuf;
+      mud.loop = true;
       const mudFilt = ctx.createBiquadFilter();
       mudFilt.type = 'lowpass';
-      mudFilt.frequency.setValueAtTime(280, t);
-      mudFilt.frequency.exponentialRampToValueAtTime(110, t + 1.6);
+      mudFilt.frequency.setValueAtTime(310, t);
+      mudFilt.frequency.exponentialRampToValueAtTime(160, t + 2.4);
+      mudFilt.frequency.exponentialRampToValueAtTime(92, t + 4.9);
       const mudEnv = ctx.createGain();
       mudEnv.gain.setValueAtTime(0.001, t);
-      mudEnv.gain.linearRampToValueAtTime(0.28, t + 0.18);
-      mudEnv.gain.exponentialRampToValueAtTime(0.0008, t + 1.75);
+      mudEnv.gain.linearRampToValueAtTime(0.28, t + 0.35);
+      mudEnv.gain.exponentialRampToValueAtTime(0.0008, t + 5.0);
       mud.connect(mudFilt);
       mudFilt.connect(mudEnv);
       mudEnv.connect(limiter);
       mud.start(t);
-      mud.stop(t + 1.8);
+      mud.stop(t + 5.1);
+
+      // 碎石滚落颗粒感中频轻刷
+      const gravel = ctx.createBufferSource();
+      gravel.buffer = pinkBuf;
+      gravel.loop = true;
+      const gravBp = ctx.createBiquadFilter();
+      gravBp.type = 'bandpass';
+      gravBp.frequency.setValueAtTime(860, t + 0.35);
+      gravBp.frequency.exponentialRampToValueAtTime(420, t + 3.4);
+      gravBp.Q.value = 1.6;
+      const gravEnv = ctx.createGain();
+      gravEnv.gain.setValueAtTime(0.0005, t + 0.35);
+      gravEnv.gain.linearRampToValueAtTime(0.11, t + 1.1);
+      gravEnv.gain.exponentialRampToValueAtTime(0.0006, t + 3.6);
+      gravel.connect(gravBp);
+      gravBp.connect(gravEnv);
+      gravEnv.connect(limiter);
+      gravel.start(t + 0.35);
+      gravel.stop(t + 3.7);
+    } catch {}
+  }
+
+  // 通道 6b-2：单块抛飞木件入水空心木撞 + 质量速度映射水花声（45ms 节流防 38 件齐响过载）
+  function playWoodSplash(mass = 1.0, speed = 2.0) {
+    if (!ctx || effectiveGain() <= 0.001 || !pinkBuf) return;
+    const nowMs = performance.now();
+    if (nowMs - lastWoodSplashAt < 45) return;
+    lastWoodSplashAt = nowMs;
+    try {
+      const t = ctx.currentTime;
+      const energy = Math.max(0.22, Math.min(1.15, (0.35 + mass * speed * 0.14)));
+
+      const knock = ctx.createOscillator();
+      const knockEnv = ctx.createGain();
+      knock.type = 'triangle';
+      const baseHz = Math.max(180, Math.min(460, 380 - mass * 95 + (Math.random() - 0.5) * 60));
+      knock.frequency.setValueAtTime(baseHz, t);
+      knock.frequency.exponentialRampToValueAtTime(baseHz * 0.52, t + 0.065);
+      knockEnv.gain.setValueAtTime(0.001, t);
+      knockEnv.gain.linearRampToValueAtTime(0.095 * energy, t + 0.005);
+      knockEnv.gain.exponentialRampToValueAtTime(0.0008, t + 0.075);
+      knock.connect(knockEnv);
+      knockEnv.connect(limiter);
+      knock.start(t);
+      knock.stop(t + 0.082);
+
+      const sp = ctx.createBufferSource();
+      sp.buffer = pinkBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(760 + energy * 420, t);
+      bp.frequency.exponentialRampToValueAtTime(340, t + 0.16);
+      bp.Q.value = 1.25;
+      const spEnv = ctx.createGain();
+      spEnv.gain.setValueAtTime(0.001, t);
+      spEnv.gain.linearRampToValueAtTime(0.14 * energy, t + 0.012);
+      spEnv.gain.exponentialRampToValueAtTime(0.0008, t + 0.19);
+      sp.connect(bp);
+      bp.connect(spEnv);
+      spEnv.connect(limiter);
+      sp.start(t);
+      sp.stop(t + 0.21);
     } catch {}
   }
 
@@ -441,6 +508,7 @@ export function createAudioEngine() {
     playSeagullCry,
     playCrabRumble,
     playWoodShatter,
+    playWoodSplash,
     playCrabSettle,
     update,
     dispose() {

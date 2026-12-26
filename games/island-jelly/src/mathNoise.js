@@ -1,11 +1,13 @@
-// L0 纯算工具层：确定性 PRNG、2D/3D 噪声与 FBM、圆角方片双射网格映射、纯 Three.js 顶点色几何合批器
+// L0 纯算工具层：确定性 PRNG、2D/3D 噪声与 FBM、厚比例圆角切片双射映射、变径曲线放样器与纯 Three.js 顶点色合批器
 
 import * as THREE from 'three';
 
-export const SLICE_HALF = 3.6;
+/** 厚比例微缩海屿切片硬尺寸（总宽 7.28 : 参考总高 2.80 = 2.60 : 1） */
+export const SLICE_HALF = 3.64;
 export const SLICE_SIZE = SLICE_HALF * 2;
-export const SLICE_RADIUS = 0.58;
-export const SLICE_HEIGHT_REF = 2.2;
+export const SLICE_RADIUS = 0.54;
+export const SLICE_TOTAL_H = 2.80;
+export const SLICE_HEIGHT_REF = 2.85;
 
 export function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -79,7 +81,7 @@ export function sdSlice2D(x, z, half = SLICE_HALF, radius = SLICE_RADIUS) {
 
 /**
  * 将单位方形参数 (u, v) ∈ [-1, 1]² 双射映射到圆角切片 (x, z)。
- * 外圈 max(|u|, |v|) == 1 严格落在 sdSlice2D == 0 边界上，保证地形、地层切面、水面与水壁零缝隙咬合。
+ * 外圈 max(|u|, |v|) == 1 严格落在 sdSlice2D == 0 边界上，确保地形、地层切面、水面与水壁无缝咬合。
  */
 export function mapGridToRoundedSlice(u, v, out = { x: 0, z: 0 }, half = SLICE_HALF, radius = SLICE_RADIUS) {
   const m = Math.max(Math.abs(u), Math.abs(v));
@@ -116,7 +118,6 @@ export function buildSlicePerimeterLoop(segPerSide, half = SLICE_HALF, radius = 
 
   const pushUV = (u, v) => {
     mapGridToRoundedSlice(u, v, tmp, half, radius);
-    // 解析计算圆角框外法线
     const core = half - radius;
     const cx = clamp(tmp.x, -core, core);
     const cz = clamp(tmp.z, -core, core);
@@ -136,24 +137,138 @@ export function buildSlicePerimeterLoop(segPerSide, half = SLICE_HALF, radius = 
     pts[idx++] = { x: tmp.x, z: tmp.z, nx, nz, u, v };
   };
 
-  // 底前边 (v = +1, u: -1 -> +1)
-  for (let i = 0; i < segPerSide; i += 1) {
-    pushUV(-1 + (2 * i) / segPerSide, 1);
-  }
-  // 右边 (u = +1, v: +1 -> -1)
-  for (let i = 0; i < segPerSide; i += 1) {
-    pushUV(1, 1 - (2 * i) / segPerSide);
-  }
-  // 后边 (v = -1, u: +1 -> -1)
-  for (let i = 0; i < segPerSide; i += 1) {
-    pushUV(1 - (2 * i) / segPerSide, -1);
-  }
-  // 左边 (u = -1, v: -1 -> +1)
-  for (let i = 0; i < segPerSide; i += 1) {
-    pushUV(-1, -1 + (2 * i) / segPerSide);
-  }
+  for (let i = 0; i < segPerSide; i += 1) pushUV(-1 + (2 * i) / segPerSide, 1);
+  for (let i = 0; i < segPerSide; i += 1) pushUV(1, 1 - (2 * i) / segPerSide);
+  for (let i = 0; i < segPerSide; i += 1) pushUV(1 - (2 * i) / segPerSide, -1);
+  for (let i = 0; i < segPerSide; i += 1) pushUV(-1, -1 + (2 * i) / segPerSide);
 
   return pts;
+}
+
+/**
+ * 通用无翻转平行传输曲线变径放样器（供棕榈树干、悬链麻绳、对数螺壳、巨蟹螯足共用）。
+ * radiusFn(t, angle) -> 截面半径；colorFn(t, angle, outColor) -> 可选顶点色。
+ */
+export function createLoftedTubeGeometry(
+  curve,
+  tubularSegs = 20,
+  radialSegs = 10,
+  radiusFn = () => 0.04,
+  options = {},
+) {
+  const { closed = false, capStart = false, capEnd = false, colorFn = null, flattenY = 1.0 } = options;
+  const frames = curve.computeFrenetFrames(tubularSegs, closed);
+  const ringStride = radialSegs + 1;
+  const bodyVerts = (tubularSegs + 1) * ringStride;
+  const extraVerts = (capStart ? 1 : 0) + (capEnd ? 1 : 0);
+  const totalVerts = bodyVerts + extraVerts;
+
+  const positions = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const colors = colorFn ? new Float32Array(totalVerts * 3) : null;
+  const tmpP = new THREE.Vector3();
+  const tmpN = new THREE.Vector3();
+  const tmpB = new THREE.Vector3();
+  const tmpC = new THREE.Color();
+
+  for (let i = 0; i <= tubularSegs; i += 1) {
+    const u = i / tubularSegs;
+    curve.getPointAt(clamp(u, 0, 1), tmpP);
+    tmpN.copy(frames.normals[i]);
+    tmpB.copy(frames.binormals[i]);
+
+    for (let j = 0; j <= radialSegs; j += 1) {
+      const v = j / radialSegs;
+      const ang = v * Math.PI * 2;
+      const r = Math.max(0.0005, radiusFn(u, ang));
+      const sinA = Math.sin(ang);
+      const cosA = Math.cos(ang) * flattenY;
+      const idx = i * ringStride + j;
+
+      positions[idx * 3] = tmpP.x + r * (cosA * tmpN.x + sinA * tmpB.x);
+      positions[idx * 3 + 1] = tmpP.y + r * (cosA * tmpN.y + sinA * tmpB.y);
+      positions[idx * 3 + 2] = tmpP.z + r * (cosA * tmpN.z + sinA * tmpB.z);
+      uvs[idx * 2] = u;
+      uvs[idx * 2 + 1] = v;
+
+      if (colors) {
+        colorFn(u, ang, tmpC);
+        colors[idx * 3] = tmpC.r;
+        colors[idx * 3 + 1] = tmpC.g;
+        colors[idx * 3 + 2] = tmpC.b;
+      }
+    }
+  }
+
+  const triCount =
+    tubularSegs * radialSegs * 2 + (capStart ? radialSegs : 0) + (capEnd ? radialSegs : 0);
+  const indices = new Uint32Array(triCount * 3);
+  let ptr = 0;
+  for (let i = 0; i < tubularSegs; i += 1) {
+    for (let j = 0; j < radialSegs; j += 1) {
+      const a = i * ringStride + j;
+      const b = (i + 1) * ringStride + j;
+      const c = (i + 1) * ringStride + (j + 1);
+      const d = i * ringStride + (j + 1);
+      indices[ptr++] = a;
+      indices[ptr++] = b;
+      indices[ptr++] = d;
+      indices[ptr++] = b;
+      indices[ptr++] = c;
+      indices[ptr++] = d;
+    }
+  }
+
+  let capCursor = bodyVerts;
+  if (capStart) {
+    curve.getPointAt(0, tmpP);
+    positions[capCursor * 3] = tmpP.x;
+    positions[capCursor * 3 + 1] = tmpP.y;
+    positions[capCursor * 3 + 2] = tmpP.z;
+    uvs[capCursor * 2] = 0;
+    uvs[capCursor * 2 + 1] = 0.5;
+    if (colors) {
+      colorFn(0, 0, tmpC);
+      colors[capCursor * 3] = tmpC.r;
+      colors[capCursor * 3 + 1] = tmpC.g;
+      colors[capCursor * 3 + 2] = tmpC.b;
+    }
+    for (let j = 0; j < radialSegs; j += 1) {
+      indices[ptr++] = capCursor;
+      indices[ptr++] = j + 1;
+      indices[ptr++] = j;
+    }
+    capCursor += 1;
+  }
+
+  if (capEnd) {
+    curve.getPointAt(1, tmpP);
+    positions[capCursor * 3] = tmpP.x;
+    positions[capCursor * 3 + 1] = tmpP.y;
+    positions[capCursor * 3 + 2] = tmpP.z;
+    uvs[capCursor * 2] = 1;
+    uvs[capCursor * 2 + 1] = 0.5;
+    if (colors) {
+      colorFn(1, 0, tmpC);
+      colors[capCursor * 3] = tmpC.r;
+      colors[capCursor * 3 + 1] = tmpC.g;
+      colors[capCursor * 3 + 2] = tmpC.b;
+    }
+    const lastRing = tubularSegs * ringStride;
+    for (let j = 0; j < radialSegs; j += 1) {
+      indices[ptr++] = capCursor;
+      indices[ptr++] = lastRing + j;
+      indices[ptr++] = lastRing + j + 1;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
@@ -196,7 +311,6 @@ export function mergeColorGeometries(parts) {
     if (!src.getAttribute('normal')) {
       src.computeVertexNormals();
     } else if (part.matrix) {
-      // 确保非均匀缩放后的法线依然单位长度
       const normAttr = src.getAttribute('normal');
       tmpNormMat.getNormalMatrix(part.matrix);
       for (let v = 0; v < normAttr.count; v += 1) {
@@ -268,8 +382,14 @@ export function mergeColorGeometries(parts) {
   return merged;
 }
 
-/** 共享 GLSL 3D 噪声、FBM 与双层 Voronoi 焦散工具段（供地形、地层与水体复用） */
+/** 共享 GLSL 2D/3D 噪声、FBM 与双频干涉焦散工具段（供地形、地层、水体与巨蟹复用） */
 export const GLSL_NOISE_CHUNK = /* glsl */ `
+float gpHash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
 float gpHash31(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.yzx + 33.33);
@@ -280,6 +400,28 @@ vec2 gpHash22(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float gpNoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(gpHash21(i), gpHash21(i + vec2(1.0, 0.0)), u.x),
+    mix(gpHash21(i + vec2(0.0, 1.0)), gpHash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float gpFbm2(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    v += a * (gpNoise2(p) * 2.0 - 1.0);
+    p = mat2(0.80, -0.60, 0.60, 0.80) * p * 2.04 + vec2(17.1, 11.3);
+    a *= 0.5;
+  }
+  return v;
 }
 
 float gpNoise3(vec3 p) {
@@ -333,13 +475,21 @@ float gpVoronoiEdge(vec2 uv, float phase) {
     }
   }
   float edge = sqrt(md2) - sqrt(md1);
-  return 1.0 - smoothstep(0.0, 0.24, edge);
+  return 1.0 - smoothstep(0.0, 0.22, edge);
 }
 
+/** 双频域扭曲相干波纹 + Voronoi 脊线干涉焦散 */
 float gpCausticPattern(vec2 uv, float time) {
-  float c1 = gpVoronoiEdge(uv * 2.65 + vec2(time * 0.22, -time * 0.16), time * 0.78);
-  float c2 = gpVoronoiEdge(uv * 3.85 + vec2(-time * 0.19, time * 0.24) + 3.7, time * 0.62 + 1.4);
-  float combined = max(c1 * 0.72 + c2 * 0.56, min(c1, c2) * 1.35);
-  return pow(clamp(combined, 0.0, 1.0), 2.15);
+  vec2 warp = vec2(
+    gpFbm2(uv * 1.4 + vec2(time * 0.16, -time * 0.12)),
+    gpFbm2(uv * 1.4 + vec2(-time * 0.14, time * 0.18) + 4.3)
+  ) * 0.24;
+  vec2 wuv = uv + warp;
+  float c1 = gpVoronoiEdge(wuv * 2.35 + vec2(time * 0.21, -time * 0.15), time * 0.72);
+  float c2 = gpVoronoiEdge(wuv * 3.65 + vec2(-time * 0.18, time * 0.23) + 3.7, time * 0.58 + 1.4);
+  float f1 = sin(wuv.x * 6.5 + wuv.y * 4.2 + time * 0.85) * sin(wuv.x * 4.1 - wuv.y * 6.8 - time * 0.65);
+  float waveNet = pow(clamp(1.0 - abs(f1), 0.0, 1.0), 6.0) * 0.52;
+  float voroNet = pow(clamp(c1 * 0.68 + c2 * 0.56 + min(c1, c2) * 0.65, 0.0, 1.0), 1.85);
+  return clamp(voroNet * 0.78 + waveNet * 0.42, 0.0, 1.0);
 }
 `;

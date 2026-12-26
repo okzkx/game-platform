@@ -41,6 +41,7 @@ export function createHud({
   const btnWake = document.getElementById('btn-wake');
   const wakeCn = document.getElementById('wake-cn');
   const wakeEn = document.getElementById('wake-en');
+  const btnWakeMini = document.getElementById('btn-wake-mini');
 
   const speciesCardEl = document.getElementById('species-card');
   const spDot = document.getElementById('sp-dot');
@@ -53,6 +54,7 @@ export function createHud({
 
   let collapsed = window.innerWidth < 720;
   let lastNarrow = window.innerWidth < 720;
+  let lastAutoTideDisplay = -1;
   const pillButtons = new Map();
 
   // 视口跨入窄屏（<720px）时自动收起底抽屉为 60px 预览条，确保手机首屏完整展示果冻岛
@@ -101,7 +103,12 @@ export function createHud({
   collapseBtn.addEventListener('click', toggleCollapse);
   panelHeadEl.addEventListener('click', (e) => {
     if (e.target === collapseBtn || collapseBtn.contains(e.target)) return;
+    if (btnWakeMini && (e.target === btnWakeMini || btnWakeMini.contains(e.target))) return;
     toggleCollapse();
+  });
+  btnWakeMini?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onToggleWake?.();
   });
 
   function bindSlider(inputEl, outputEl, key) {
@@ -158,8 +165,8 @@ export function createHud({
   }
 
   function syncDynamicReadouts(snap) {
-    // 随昼夜平滑切换 UI 明暗对比度（t > 62 自动转夜间象牙白字）
-    const tone = snap.dayNight >= 62 ? 'night' : 'day';
+    // 随昼夜平滑切换 UI 明暗对比度（左暗右亮：<= 38 自动转夜间象牙白字）
+    const tone = snap.dayNight <= 38 ? 'night' : 'day';
     if (document.documentElement.dataset.tone !== tone) {
       document.documentElement.dataset.tone = tone;
     }
@@ -167,7 +174,11 @@ export function createHud({
       document.documentElement.dataset.theme = snap.themeId;
     }
     if (lightingState.settings.autoTide) {
-      valTide.textContent = String(Math.round(snap.effectiveTideSlider));
+      const rounded = Math.round(snap.effectiveTideSlider);
+      if (rounded !== lastAutoTideDisplay) {
+        lastAutoTideDisplay = rounded;
+        valTide.textContent = String(rounded);
+      }
     }
   }
 
@@ -185,12 +196,17 @@ export function createHud({
     btnWake.classList.toggle('is-awake', isAwake);
     wakeCn.textContent = isAwake ? '让岛蟹沉睡' : '唤醒岛蟹';
     wakeEn.textContent = isAwake ? 'LET IT SLEEP' : 'WAKE THE ISLAND';
+    if (btnWakeMini) {
+      btnWakeMini.classList.toggle('is-awake', isAwake);
+      btnWakeMini.textContent = isAwake ? '让岛蟹沉睡' : '唤醒岛蟹';
+    }
   }
 
   function showSpeciesCard(meta) {
     if (!meta) return;
-    spDot.style.background = meta.color || '#d98c8a';
-    spKicker.textContent = `SPECIMEN · No.${String(meta.index || 1).padStart(2, '0')}`;
+    spDot.style.background = meta.color || '#f49a7a';
+    const tag = meta.id === 'giant_crab' ? 'island guardian' : 'jelly species';
+    spKicker.textContent = `No. ${String(meta.index || 1).padStart(2, '0')} · ${tag}`;
     spName.textContent = meta.cnName || meta.label;
     spLatin.textContent = meta.enName || '';
     spHabitat.textContent = meta.habitat || '潮间带微环境';

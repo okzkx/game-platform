@@ -1,4 +1,4 @@
-// L4 应用编排根：组装正交微距舞台、3-Pass 后期、五层噪声地层、无罩透明水体、分区交互、编辑风 HUD、声景与 GP_GAME_SDK v1
+// L4 应用编排根：组装正交微距舞台、4 级金字塔后期、七层尖灭地层、无罩透明水体、分区交互、编辑风 HUD、声景与 GP_GAME_SDK v1
 
 import { createAudioEngine } from './src/audio.js';
 import { createEcosystem } from './src/ecosystem.js';
@@ -8,28 +8,41 @@ import { createInteraction } from './src/interaction.js';
 import { createIslandProps } from './src/islandProps.js';
 import { createJellySpring } from './src/jellySpring.js';
 import { createLightingState } from './src/lightingState.js';
+import { createProceduralAssets } from './src/proceduralAssets.js';
 import { createStageAndPost } from './src/stageAndPost.js';
 import { createTerrainAndStrata } from './src/terrainStrata.js';
 import { createWaterSystem } from './src/waterSystem.js';
 
-const STORAGE_KEY = 'gp_tidepool_jelly_v2';
+const STORAGE_KEY = 'gp_tidepool_jelly_v3';
+const LEGACY_STORAGE_KEY = 'gp_tidepool_jelly_v2';
 const sdk = window.GamePlatform;
 
 const lightingState = createLightingState();
 const jellySpring = createJellySpring();
+const proceduralAssets = createProceduralAssets();
 const audio = createAudioEngine();
 
 const canvasWrap = document.getElementById('canvas-wrap');
 const stage = createStageAndPost(canvasWrap);
-const terrain = createTerrainAndStrata(jellySpring);
-const water = createWaterSystem(jellySpring);
-const islandProps = createIslandProps({ jellySpring, terrain, stage });
-const ecosystem = createEcosystem({ jellySpring, islandProps });
+const terrain = createTerrainAndStrata(jellySpring, proceduralAssets);
+const water = createWaterSystem(jellySpring, terrain, proceduralAssets);
+const islandProps = createIslandProps({
+  jellySpring,
+  terrain,
+  stage,
+  proceduralAssets,
+  onWoodSplash: (mass, speed) => {
+    audio.playWoodSplash?.(mass, speed);
+  },
+});
+const ecosystem = createEcosystem({ jellySpring, islandProps, proceduralAssets });
 const giantCrab = createGiantCrab({
   jellySpring,
   terrain,
   islandProps,
   lightingState,
+  stage,
+  proceduralAssets,
   onStateChange: (awake) => {
     hud.setWakeStateUI(awake);
   },
@@ -86,7 +99,7 @@ function flushSaveState() {
   }
   const s = lightingState.settings;
   const payload = {
-    v: 2,
+    v: 3,
     themeId: lightingState.snapshot.themeId,
     tideHeight: s.tideHeight,
     autoTide: s.autoTide,
@@ -202,10 +215,14 @@ const interaction = createInteraction({
   waterSystem: water,
   lightingState,
   onPickSpecies: (ray) => {
-    const hit = ecosystem.pickSpecies(ray);
+    const hit = ecosystem.pickSpecies(ray) || giantCrab.pickCrab?.(ray);
     if (hit) {
       hud.showSpeciesCard(hit);
-      stage.focusOnWorldPoint(hit.worldPos);
+      if (typeof hit.getWorldPos === 'function') {
+        stage.focusOnTarget(hit);
+      } else {
+        stage.focusOnWorldPoint(hit.worldPos, hit.zoom || 2.1);
+      }
       audio.playChime?.(true);
     }
     return hit;
@@ -233,10 +250,14 @@ const interaction = createInteraction({
   onFirstUserGesture: () => {
     audio.unlock();
     if (!hintFadeTimer) {
-      hintFadeTimer = window.setTimeout(() => hud.fadeBottomHint(), 8000);
+      hintFadeTimer = window.setTimeout(() => hud.fadeBottomHint(), 3000);
     }
   },
 });
+
+stage.orbit.onAutoClearFocus = () => {
+  hud.hideSpeciesCard();
+};
 
 /** 将本地或平台异步读取的存档回填至状态（深色主题启动时不因旧浅色存档闪回白昼） */
 function applySavedData(data) {
@@ -252,11 +273,16 @@ function applySavedData(data) {
   if (typeof data.waterClarity === 'number') s.waterClarity = data.waterClarity;
   if (typeof data.jellySoftness === 'number') s.jellySoftness = data.jellySoftness;
   if (typeof data.dayNight === 'number') {
+    const rawDn = data.dayNight;
+    // 兼容早期存储的反向昼夜刻度（0-100 左亮右暗）自动平滑映射为左暗右亮刻度
+    const migratedDn = !data.v || data.v < 3
+      ? (rawDn >= 26 && rawDn <= 34 ? 88 : Math.max(0, Math.min(100, 100 - rawDn)))
+      : Math.max(0, Math.min(100, rawDn));
     const curTheme = lightingState.snapshot.themeId;
-    const darkConflict = curTheme === 'dark' && data.dayNight <= 72;
+    const darkConflict = curTheme === 'dark' && migratedDn >= 38;
     const themeMismatch = typeof data.themeId === 'string' && data.themeId !== curTheme;
     if (!darkConflict && !themeMismatch) {
-      lightingState.setDayNightSlider(data.dayNight, true);
+      lightingState.setDayNightSlider(migratedDn, true);
     }
   }
   if (data.species && typeof data.species === 'object') {
@@ -272,7 +298,7 @@ function applySavedData(data) {
 /** 优先同步恢复 localStorage 缓存，再异步与平台持久化存档对齐 */
 function hydrateState() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) applySavedData(JSON.parse(raw));
   } catch {}
   sdk?.loadState?.()?.then?.((res) => {
@@ -374,6 +400,7 @@ function disposeAll() {
   water.dispose();
   terrain.dispose();
   jellySpring.dispose();
+  proceduralAssets.dispose();
   audio.dispose();
   stage.dispose();
 }
@@ -382,14 +409,18 @@ window.addEventListener('resize', onWindowResize);
 window.addEventListener('keydown', onWindowKeyDown);
 window.addEventListener('pagehide', disposeAll);
 
-// 首帧前完成全管线着色器与阴影 PSO 预热（含隐藏巨蟹、泥沙碎土与 3-Pass 后期）
+// 首帧前完成全管线着色器与阴影 PSO 预热（含隐藏巨蟹、泥沙碎土、水体粒子与 4 级金字塔后期）
 const initSnap = lightingState.update(0.016);
 terrain.update(0.016, initSnap, 0);
-water.step(0.016, initSnap, 0);
+water.step(0.016, initSnap, 0, stage.orbit.zoom, stage.getCurrentDpr());
 giantCrab.update(0.016, initSnap, water, 0);
 islandProps.update(0.016, initSnap, water, 0);
 ecosystem.update(0.016, initSnap, water, 0);
-stage.warmupPipeline([...giantCrab.warmupObjects, ...islandProps.warmupObjects]);
+stage.warmupPipeline([
+  ...giantCrab.warmupObjects,
+  ...islandProps.warmupObjects,
+  ...(water.warmupObjects || []),
+]);
 
 /** 主渲染与物理步进循环（钳位 dt<=33ms，后台暂停立即停跑 rAF） */
 function tick(now) {
@@ -405,16 +436,22 @@ function tick(now) {
   const simDt = userPaused ? 0 : dt;
   elapsedSec += simDt;
 
-  const snap = lightingState.update(simDt);
+  const snap = lightingState.update(dt, simDt);
   jellySpring.setSoftness(snap.softness);
   if (simDt > 0) {
-    jellySpring.step(simDt);
+    jellySpring.step(simDt, elapsedSec);
     terrain.update(simDt, snap, elapsedSec);
-    water.step(simDt, snap, elapsedSec);
+    water.step(simDt, snap, elapsedSec, stage.orbit.zoom, stage.getCurrentDpr());
     giantCrab.update(simDt, snap, water, elapsedSec);
     islandProps.update(simDt, snap, water, elapsedSec);
     ecosystem.update(simDt, snap, water, elapsedSec);
     audio.update?.(simDt, snap);
+  } else {
+    // 暂停定格期间仍实时响应昼夜、主题、水体清澈度与物种显隐切换
+    terrain.update(0, snap, elapsedSec);
+    water.syncPausedVisuals?.(snap, elapsedSec);
+    islandProps.syncVisibility?.(snap);
+    ecosystem.syncVisibility?.(snap);
   }
   hud.syncDynamicReadouts(snap);
 
@@ -422,7 +459,7 @@ function tick(now) {
     dt,
     snap,
     elapsedSec,
-    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'RISING' || giantCrab.getState() === 'SETTLING',
+    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'WAKING' || giantCrab.getState() === 'SETTLING',
   );
 
   if (warmupFramesLeft > 0) {

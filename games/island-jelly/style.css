@@ -8,15 +8,17 @@
   --ink-primary: #23201b;
   --ink-secondary: #7c7467;
   --ink-muted: #9b9384;
-  --panel-bg: rgba(252, 250, 243, 0.64);
+  --panel-bg: rgba(252, 250, 243, 0.68);
+  --card-bg: rgba(247, 241, 225, 0.84);
   --panel-border: rgba(35, 32, 27, 0.11);
   --panel-shadow: 0 8px 30px rgba(60, 50, 35, 0.08);
   --track-bg: #d9d2c3;
   --track-fill: #3b3129;
-  --pill-active-bg: #3b3129;
-  --pill-active-fg: #fcfaf3;
-  --pill-off-border: rgba(59, 49, 41, 0.14);
-  --pill-off-fg: #9c9486;
+  --pill-active-bg: rgba(59, 49, 41, 0.10);
+  --pill-active-border: rgba(59, 49, 41, 0.24);
+  --pill-active-fg: #2c241d;
+  --pill-off-border: rgba(59, 49, 41, 0.13);
+  --pill-off-fg: #a29a8c;
 
   --wake-bg: #fbeee6;
   --wake-bg-hover: #f7e2d6;
@@ -31,26 +33,30 @@ html[data-theme="warm_beige"][data-tone="day"] {
   --ink-primary: #3a2f22;
   --ink-secondary: #837156;
   --ink-muted: #9e8d71;
-  --panel-bg: rgba(246, 236, 212, 0.68);
+  --panel-bg: rgba(246, 236, 212, 0.72);
+  --card-bg: rgba(244, 232, 204, 0.86);
   --panel-border: rgba(74, 56, 32, 0.14);
   --panel-shadow: 0 8px 30px rgba(74, 56, 32, 0.10);
   --track-bg: #dccba6;
   --track-fill: #3a2f22;
-  --pill-active-bg: #3a2f22;
-  --pill-active-fg: #faf4e6;
+  --pill-active-bg: rgba(58, 47, 34, 0.11);
+  --pill-active-border: rgba(58, 47, 34, 0.26);
+  --pill-active-fg: #2f251a;
 }
 
 html[data-tone="night"] {
   --ink-primary: #f1ece0;
   --ink-secondary: #9aa6bc;
   --ink-muted: #7f8ca4;
-  --panel-bg: rgba(16, 24, 40, 0.56);
+  --panel-bg: rgba(16, 24, 40, 0.58);
+  --card-bg: rgba(18, 28, 46, 0.78);
   --panel-border: rgba(220, 230, 255, 0.12);
   --panel-shadow: 0 10px 34px rgba(0, 0, 0, 0.36);
   --track-bg: #2e3a52;
   --track-fill: #ece7dc;
-  --pill-active-bg: #ece7dc;
-  --pill-active-fg: #101828;
+  --pill-active-bg: rgba(236, 231, 220, 0.15);
+  --pill-active-border: rgba(236, 231, 220, 0.30);
+  --pill-active-fg: #f3eee2;
   --pill-off-border: rgba(220, 230, 255, 0.14);
   --pill-off-fg: #8794ac;
 
@@ -132,43 +138,49 @@ body {
   opacity: 0.35;
 }
 
-/* ===== 底部极低存在感操作提示 ===== */
+/* ===== 底部极低存在感操作提示（带轻微磨砂底衬防与方块底边互遮，首次互动 3 秒后自动淡隐） ===== */
 .bottom-hint {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  bottom: 14px;
   transform: translateX(-50%);
   z-index: 9;
   margin: 0;
+  padding: 4px 13px;
+  border-radius: 99px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--ink-secondary);
-  opacity: 0.72;
+  opacity: 0.82;
   white-space: nowrap;
   pointer-events: none;
-  transition: opacity 0.6s ease, color 0.35s ease;
+  transition: opacity 0.7s ease, color 0.35s ease;
 }
 
 .bottom-hint.is-faded {
-  opacity: 0.36;
+  opacity: 0;
 }
 
 /* ===== 左下角博物物种小卡 ===== */
 .species-card {
   position: fixed;
-  left: 28px;
-  bottom: 28px;
-  width: 262px;
+  left: 26px;
+  bottom: 26px;
+  width: 288px;
   z-index: 15;
-  padding: 14px 16px 15px;
+  padding: 15px 17px 16px;
   border-radius: 12px;
-  background: var(--panel-bg);
+  background: var(--card-bg);
   border: 1px solid var(--panel-border);
   box-shadow: var(--panel-shadow);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
   color: var(--ink-primary);
-  animation: spCardIn 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: spCardIn 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @keyframes spCardIn {
@@ -260,25 +272,25 @@ body {
 
 .species-note {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.58;
+  font-size: 12.5px;
+  line-height: 1.68;
   color: var(--ink-primary);
-  opacity: 0.88;
+  opacity: 0.90;
 }
 
 /* ===== 右侧可折叠半透明磨砂控制面板 ===== */
 .control-panel {
   position: fixed;
   top: 22px;
-  right: 20px;
-  width: 248px;
+  right: 22px;
+  width: 252px;
   z-index: 16;
   border-radius: 14px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   box-shadow: var(--panel-shadow);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
   color: var(--ink-primary);
   transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
 }
@@ -299,6 +311,31 @@ body {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
+}
+
+.panel-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wake-mini-btn {
+  display: none;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 99px;
+  border: 1px solid var(--wake-border);
+  background: var(--wake-bg);
+  color: var(--wake-fg);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wake-mini-btn.is-awake {
+  background: var(--wake-awake-bg);
+  border-color: var(--wake-awake-bg);
+  color: var(--wake-awake-fg);
 }
 
 .panel-kicker {
@@ -389,6 +426,12 @@ body {
   height: 1.5px;
   background: var(--track-bg);
   border-radius: 99px;
+}
+
+/* 昼夜滑轨显式提示左暗（午夜星月）右亮（透亮晴日） */
+#sl-daynight::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, #1c2639 0%, #9b7a5e 45%, #ebe1cc 100%);
 }
 
 .slider-row input[type="range"]::-webkit-slider-thumb {
@@ -484,8 +527,9 @@ body {
 
 .sp-pill.is-on {
   background: var(--pill-active-bg);
-  border-color: var(--pill-active-bg);
+  border-color: var(--pill-active-border);
   color: var(--pill-active-fg);
+  font-weight: 500;
 }
 
 .sp-pill.is-on .sp-pill-dot {
@@ -648,6 +692,11 @@ body {
     background: var(--ink-muted);
     opacity: 0.35;
     margin: 7px auto 0;
+  }
+  .control-panel.is-collapsed .wake-mini-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .species-card {
     left: 12px;
