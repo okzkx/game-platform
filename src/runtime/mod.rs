@@ -10,7 +10,8 @@ pub use asset_server::{
     AssetResponse, mime_for_path, prepare_game_html_memory_stream, resolve_game_asset_request,
 };
 pub use builtin_sync::{
-    read_builtin_readme, read_builtin_readme_asset, sync_builtin_games_into_registry,
+    read_builtin_design_seed, read_builtin_readme, read_builtin_readme_asset,
+    sync_builtin_games_into_registry,
 };
 pub use loopback_server::LoopbackAssetServer;
 pub use template::scaffold_threejs_game_template;

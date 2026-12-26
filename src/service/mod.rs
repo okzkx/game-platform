@@ -12,16 +12,17 @@ use crate::detector::{detect_web_game_path, detect_web_game_url, scan_parent_dir
 use crate::logging;
 use crate::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
-    GameSaveEnvelope, GameSourceKind, ScreenshotEntry,
+    GameDesignDoc, GameDesignSource, GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto,
+    GameRegistryData, GameSaveEnvelope, GameSourceKind, ScreenshotEntry,
 };
 use crate::runtime::{
-    read_builtin_readme, read_builtin_readme_asset, scaffold_threejs_game_template,
-    sync_builtin_games_into_registry,
+    read_builtin_design_seed, read_builtin_readme, read_builtin_readme_asset,
+    scaffold_threejs_game_template, sync_builtin_games_into_registry,
 };
 use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
 };
+use crate::storage::design::read_local_game_design_seed;
 use crate::storage::readme::{read_game_image_asset, read_game_readme};
 use crate::storage::registry::RegistryStore;
 use crate::storage::screenshots::{
@@ -32,6 +33,7 @@ struct ServiceInner {
     store: RegistryStore,
     registry: Mutex<GameRegistryData>,
     preferences: Mutex<GamePreferences>,
+    design_lock: Mutex<()>,
     opts: CliOptions,
     recovered_from_backup: bool,
 }
@@ -58,6 +60,7 @@ impl GamePlatformService {
                 store,
                 registry: Mutex::new(reg_outcome.data),
                 preferences: Mutex::new(prefs),
+                design_lock: Mutex::new(()),
                 opts: opts.clone(),
                 recovered_from_backup: reg_outcome.recovered_from_backup,
             }),
@@ -305,7 +308,7 @@ impl GamePlatformService {
             GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
                 Ok(read_game_readme(Path::new(&game.root_path)))
             }
-            GameSourceKind::WebUrl => Ok(GameReadmeDto::default()),
+            GameSourceKind::WebUrl | GameSourceKind::DesignOnly => Ok(GameReadmeDto::default()),
         }
     }
 
@@ -320,8 +323,222 @@ impl GamePlatformService {
             GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
                 read_game_image_asset(Path::new(&game.root_path), relative_src)
             }
-            GameSourceKind::WebUrl => Ok(GameReadmeAssetDto::default()),
+            GameSourceKind::WebUrl | GameSourceKind::DesignOnly => Ok(GameReadmeAssetDto::default()),
         }
+    }
+
+    /// 读取单款游戏的设计提示词档案：优先返回私有目录 `designs/<id>.json` 已保存版本，
+    /// 否则按来源只读回退内置/本地 `design.json` 种子，仍无则返回空白结构。
+    pub fn get_game_design(&self, game_id: &str) -> Result<GameDesignDoc> {
+        let game = self.get_game(game_id)?;
+        let _guard = self
+            .inner
+            .design_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
+        if let Some(saved) = self.inner.store.load_saved_game_design(&game.id)? {
+            return Ok(saved);
+        }
+        let seed = match game.source_kind {
+            GameSourceKind::Builtin => read_builtin_design_seed(&game.root_path, &game.id),
+            GameSourceKind::LocalDir => {
+                read_local_game_design_seed(Path::new(&game.root_path), &game.id)
+            }
+            GameSourceKind::LocalHtml | GameSourceKind::WebUrl | GameSourceKind::DesignOnly => None,
+        };
+        Ok(seed.unwrap_or_else(|| GameDesignDoc {
+            game_id: game.id,
+            gameplay_prompt: String::new(),
+            art_asset_prompt: String::new(),
+            updated_at: 0,
+            source: GameDesignSource::Empty,
+        }))
+    }
+
+    /// 原子保存单款游戏的玩法提示词与美术资产提示词至私有目录（绝不写入用户游戏源码目录）。
+    pub fn save_game_design(
+        &self,
+        game_id: &str,
+        gameplay_prompt: String,
+        art_asset_prompt: String,
+    ) -> Result<GameDesignDoc> {
+        let game = self.get_game(game_id)?;
+        let _guard = self
+            .inner
+            .design_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
+        self.inner
+            .store
+            .save_game_design(&game.id, gameplay_prompt, art_asset_prompt)
+    }
+
+    /// 无需游戏本体直接新建一条「纯提示词灵感构想」条目，方便先记灵感后续再制作。
+    pub fn create_design_idea(
+        &self,
+        name: String,
+        subtitle: Option<String>,
+        category: Option<String>,
+        gameplay_prompt: Option<String>,
+        art_asset_prompt: Option<String>,
+    ) -> Result<AddGameResult> {
+        let trimmed_name = name.trim().to_string();
+        if trimmed_name.is_empty() {
+            bail!("游戏设计名称不能为空");
+        }
+        let final_subtitle = subtitle.map(|s| s.trim().to_string()).unwrap_or_default();
+        let final_category = category
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "3D 创意".to_string());
+        let gameplay = gameplay_prompt.unwrap_or_default();
+        let art = art_asset_prompt.unwrap_or_default();
+
+        let now = Utc::now().timestamp();
+        let nanos = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+
+        let (entry, registry) = {
+            let mut guard = self
+                .inner
+                .registry
+                .lock()
+                .map_err(|_| anyhow::anyhow!("清册状态锁异常"))?;
+
+            let mut seq = 0u64;
+            let id = loop {
+                let cand_id = make_stable_id("design", &format!("{trimmed_name}_{nanos}_{seq}"));
+                if !guard.games.iter().any(|g| g.id == cand_id) {
+                    break cand_id;
+                }
+                seq += 1;
+            };
+
+            let entry = GameEntry {
+                id,
+                name: trimmed_name,
+                subtitle: final_subtitle,
+                description: "纯提示词灵感构想，后续制作完成后可直接原位关联游戏本体。".to_string(),
+                source_kind: GameSourceKind::DesignOnly,
+                category: final_category.clone(),
+                tags: vec!["灵感构想".to_string()],
+                engine_tags: vec!["纯提示词".to_string()],
+                root_path: String::new(),
+                entry_file: String::new(),
+                cover_path: None,
+                cover_data_url: None,
+                author: "游戏创意中心".to_string(),
+                version: "draft".to_string(),
+                accent_color: "#9a6700".to_string(),
+                controls: Vec::new(),
+                pinned: false,
+                favorite: false,
+                added_at: now,
+                last_played_at: None,
+                play_count: 0,
+                total_play_seconds: 0,
+                best_score: None,
+            };
+
+            ensure_category_listed(&mut guard.categories, &final_category);
+            guard.games.push(entry.clone());
+            self.inner.store.save_registry(&guard)?;
+            (entry, guard.clone())
+        };
+
+        if !gameplay.trim().is_empty() || !art.trim().is_empty() {
+            let _guard = self
+                .inner
+                .design_lock
+                .lock()
+                .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
+            self.inner
+                .store
+                .save_game_design(&entry.id, gameplay, art)?;
+        }
+
+        Ok(AddGameResult {
+            game: entry,
+            registry,
+            deduplicated: false,
+        })
+    }
+
+    /// 将已制作完成的本地目录、单文件 HTML 或 Web URL 原位关联到既有「纯提示词构想」条目，
+    /// 保留原有 `game_id`、全部提示词、收藏/置顶与合集归属。
+    pub fn link_design_source(&self, game_id: &str, target: &str) -> Result<AddGameResult> {
+        let trimmed = target.trim();
+        if trimmed.is_empty() {
+            bail!("请填写游戏本地目录、单文件 HTML 路径或开发服 URL");
+        }
+        let existing = self.get_game(game_id)?;
+        if existing.source_kind != GameSourceKind::DesignOnly {
+            bail!("「{}」已关联可运行入口，无需重复关联", existing.name);
+        }
+
+        let lower = trimmed.to_ascii_lowercase();
+        let cand = if lower.starts_with("http://") || lower.starts_with("https://") {
+            detect_web_game_url(trimmed, Some(&existing.name))?
+        } else {
+            detect_web_game_path(Path::new(trimmed))?
+        };
+
+        let cand_key = candidate_identity_key(cand.source_kind, &cand.root_path, &cand.entry_file);
+        let cover_data_url = load_candidate_cover_data_url(&cand);
+
+        let mut guard = self
+            .inner
+            .registry
+            .lock()
+            .map_err(|_| anyhow::anyhow!("清册状态锁异常"))?;
+
+        if let Some(dup) = guard.games.iter().find(|g| {
+            g.id != game_id
+                && g.source_kind != GameSourceKind::DesignOnly
+                && candidate_identity_key(g.source_kind, &g.root_path, &g.entry_file) == cand_key
+        }) {
+            bail!("目标游戏已存在于清册中（{}），请勿重复关联", dup.name);
+        }
+
+        let target_entry = guard
+            .games
+            .iter_mut()
+            .find(|g| g.id == game_id)
+            .with_context(|| format!("未找到游戏：{game_id}"))?;
+        if target_entry.source_kind != GameSourceKind::DesignOnly {
+            bail!("「{}」已关联可运行入口，无需重复关联", target_entry.name);
+        }
+
+        target_entry.source_kind = cand.source_kind;
+        target_entry.root_path = cand.root_path;
+        target_entry.entry_file = cand.entry_file;
+        target_entry.cover_path = cand.cover_path;
+        target_entry.cover_data_url = cover_data_url;
+        target_entry.engine_tags = cand.engine_tags;
+        target_entry.controls = cand.controls;
+        if target_entry.subtitle.trim().is_empty() {
+            target_entry.subtitle = cand.subtitle;
+        }
+        if target_entry.description.trim().is_empty()
+            || target_entry.description.contains("纯提示词灵感构想")
+        {
+            target_entry.description = cand.description;
+        }
+        if target_entry.version == "draft" {
+            target_entry.version = cand.version;
+        }
+        for tag in cand.tags {
+            if !target_entry.tags.iter().any(|t| t == &tag) {
+                target_entry.tags.push(tag);
+            }
+        }
+
+        let updated = target_entry.clone();
+        self.inner.store.save_registry(&guard)?;
+        Ok(AddGameResult {
+            game: updated,
+            registry: guard.clone(),
+            deduplicated: false,
+        })
     }
 
     pub fn get_preferences(&self) -> Result<GamePreferences> {
@@ -475,27 +692,9 @@ impl GamePlatformService {
         custom_name: Option<String>,
         category_override: Option<String>,
     ) -> Result<AddGameResult> {
-        let key_seed = match cand.source_kind {
-            GameSourceKind::WebUrl => format!("url:{}", cand.root_path.to_ascii_lowercase()),
-            _ => format!(
-                "{}:{}::{}",
-                source_prefix(cand.source_kind),
-                path_compare_key(&cand.root_path),
-                cand.entry_file.to_ascii_lowercase()
-            ),
-        };
+        let key_seed = candidate_identity_key(cand.source_kind, &cand.root_path, &cand.entry_file);
         let stable_id = make_stable_id("game", &key_seed);
-
-        let cover_data_url = cand.cover_path.as_deref().and_then(|rel| {
-            if matches!(cand.source_kind, GameSourceKind::LocalDir | GameSourceKind::LocalHtml) {
-                read_game_image_asset(Path::new(&cand.root_path), rel)
-                    .ok()
-                    .filter(|a| a.found)
-                    .map(|a| a.data_url)
-            } else {
-                None
-            }
-        });
+        let cover_data_url = load_candidate_cover_data_url(&cand);
 
         let mut guard = self
             .inner
@@ -503,7 +702,17 @@ impl GamePlatformService {
             .lock()
             .map_err(|_| anyhow::anyhow!("清册状态锁异常"))?;
 
-        if let Some(existing) = guard.games.iter().find(|g| g.id == stable_id).cloned() {
+        if let Some(existing) = guard
+            .games
+            .iter()
+            .find(|g| {
+                g.id == stable_id
+                    || (g.source_kind != GameSourceKind::DesignOnly
+                        && candidate_identity_key(g.source_kind, &g.root_path, &g.entry_file)
+                            == key_seed)
+            })
+            .cloned()
+        {
             return Ok(AddGameResult {
                 game: existing,
                 registry: guard.clone(),
@@ -558,12 +767,41 @@ impl GamePlatformService {
     }
 }
 
+fn candidate_identity_key(kind: GameSourceKind, root_path: &str, entry_file: &str) -> String {
+    match kind {
+        GameSourceKind::WebUrl => format!("url:{}", root_path.to_ascii_lowercase()),
+        _ => format!(
+            "{}:{}::{}",
+            source_prefix(kind),
+            path_compare_key(root_path),
+            entry_file.to_ascii_lowercase()
+        ),
+    }
+}
+
+fn load_candidate_cover_data_url(cand: &DetectedGameCandidate) -> Option<String> {
+    cand.cover_path.as_deref().and_then(|rel| {
+        if matches!(
+            cand.source_kind,
+            GameSourceKind::LocalDir | GameSourceKind::LocalHtml
+        ) {
+            read_game_image_asset(Path::new(&cand.root_path), rel)
+                .ok()
+                .filter(|a| a.found)
+                .map(|a| a.data_url)
+        } else {
+            None
+        }
+    })
+}
+
 fn source_prefix(kind: GameSourceKind) -> &'static str {
     match kind {
         GameSourceKind::Builtin => "builtin",
         GameSourceKind::LocalDir => "dir",
         GameSourceKind::LocalHtml => "html",
         GameSourceKind::WebUrl => "url",
+        GameSourceKind::DesignOnly => "design",
     }
 }
 
@@ -640,5 +878,123 @@ mod tests {
         let after_rm = svc.remove_game(&added.game.id).unwrap();
         assert_eq!(after_rm.games.len(), builtin_count);
         assert!(sample.join("index.html").is_file());
+    }
+
+    #[test]
+    fn supports_builtin_local_design_seeds_private_save_and_design_only_lifecycle() {
+        let state_dir = TempDir::new().unwrap();
+        let game_dir = TempDir::new().unwrap();
+        let local_game = game_dir.path().join("solar-drift");
+        fs::create_dir_all(&local_game).unwrap();
+        fs::write(local_game.join("index.html"), "<html><title>星潮漂移</title></html>").unwrap();
+        let original_seed = r#"{"gameplayPrompt":"局部初始玩法","artAssetPrompt":"局部初始美术"}"#;
+        fs::write(local_game.join("design.json"), original_seed).unwrap();
+
+        let opts = CliOptions {
+            state_dir: Some(state_dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let svc = GamePlatformService::new(&opts).unwrap();
+
+        // 1. 内置 4 款游戏自带 BuiltinSeed 设计提示词
+        for slug in [
+            "neon-orbit-runner",
+            "sky-stacker-3d",
+            "prism-breaker-3d",
+            "tilt-labyrinth-3d",
+        ] {
+            let doc = svc.get_game_design(slug).unwrap();
+            assert_eq!(doc.source, GameDesignSource::BuiltinSeed);
+            assert!(!doc.gameplay_prompt.trim().is_empty());
+            assert!(!doc.art_asset_prompt.trim().is_empty());
+        }
+
+        // 2. 用户编辑保存后落盘至私有目录并覆盖内置种子，重启后保持 Saved
+        let saved_builtin = svc
+            .save_game_design(
+                "neon-orbit-runner",
+                "自定义跑酷玩法".to_string(),
+                "自定义赛博美术".to_string(),
+            )
+            .unwrap();
+        assert_eq!(saved_builtin.source, GameDesignSource::Saved);
+        let reloaded_svc = GamePlatformService::new(&opts).unwrap();
+        let reloaded_doc = reloaded_svc.get_game_design("neon-orbit-runner").unwrap();
+        assert_eq!(reloaded_doc.source, GameDesignSource::Saved);
+        assert_eq!(reloaded_doc.gameplay_prompt, "自定义跑酷玩法");
+
+        // 3. 本地目录游戏只读加载 design.json，用户保存绝不修改原本地游戏目录
+        let added_local = svc
+            .add_game_from_path(&local_game.to_string_lossy(), None, None)
+            .unwrap();
+        let local_seed = svc.get_game_design(&added_local.game.id).unwrap();
+        assert_eq!(local_seed.source, GameDesignSource::LocalSeed);
+        assert_eq!(local_seed.gameplay_prompt, "局部初始玩法");
+
+        svc.save_game_design(
+            &added_local.game.id,
+            "覆盖后的玩法".to_string(),
+            "覆盖后的美术".to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(local_game.join("design.json")).unwrap(),
+            original_seed
+        );
+
+        // 4. 未知 game_id 被拒绝
+        assert!(svc.get_game_design("nonexistent").is_err());
+        assert!(svc.save_game_design("nonexistent", "a".into(), "b".into()).is_err());
+
+        // 5. 纯提示词灵感构想（无游戏本体）→ 记录提示词 → 资源协议安全 404 → 后期原位关联游戏本体保留提示词
+        let idea = svc
+            .create_design_idea(
+                "暗影星门".to_string(),
+                Some("潜行解谜 3D 构想".to_string()),
+                Some("3D 创意".to_string()),
+                Some("潜行避开探照灯并触发星门机关".to_string()),
+                Some("高对比剪影 + 暖金色星门光束".to_string()),
+            )
+            .unwrap();
+        assert_eq!(idea.game.source_kind, GameSourceKind::DesignOnly);
+        assert!(idea.game.root_path.is_empty());
+
+        let asset_resp = crate::runtime::resolve_game_asset_request(
+            &svc,
+            &format!("/game/{}/index.html", idea.game.id),
+        );
+        assert_eq!(asset_resp.status, 404);
+
+        let idea_design = svc.get_game_design(&idea.game.id).unwrap();
+        assert_eq!(idea_design.source, GameDesignSource::Saved);
+        assert!(idea_design.gameplay_prompt.contains("探照灯"));
+
+        // 尝试关联已被占用的本地游戏应报错
+        assert!(
+            svc.link_design_source(&idea.game.id, &local_game.to_string_lossy())
+                .is_err()
+        );
+
+        // 制作好新目录后原位关联，原 game_id 与全部提示词完好保留，再按同一目录导入自动去重
+        let built_game = game_dir.path().join("shadow-gate");
+        fs::create_dir_all(&built_game).unwrap();
+        fs::write(built_game.join("index.html"), "<html><title>Shadow Gate</title></html>")
+            .unwrap();
+        let linked = svc
+            .link_design_source(&idea.game.id, &built_game.to_string_lossy())
+            .unwrap();
+        assert_eq!(linked.game.id, idea.game.id);
+        assert_eq!(linked.game.source_kind, GameSourceKind::LocalDir);
+        assert_eq!(linked.game.name, "暗影星门");
+
+        let preserved_design = svc.get_game_design(&linked.game.id).unwrap();
+        assert!(preserved_design.gameplay_prompt.contains("探照灯"));
+        assert!(preserved_design.art_asset_prompt.contains("剪影"));
+
+        let dedup_after_link = svc
+            .add_game_from_path(&built_game.to_string_lossy(), None, None)
+            .unwrap();
+        assert!(dedup_after_link.deduplicated);
+        assert_eq!(dedup_after_link.game.id, linked.game.id);
     }
 }

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use game_platform::cli::CliOptions;
 use game_platform::logging;
-use game_platform::model::{DisplayRect, clamp_ui_zoom, sanitize_window_bounds};
+use game_platform::model::{DisplayRect, GameSourceKind, clamp_ui_zoom, sanitize_window_bounds};
 use game_platform::service::GamePlatformService;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -132,6 +132,10 @@ pub fn run(opts: CliOptions) {
             commands::game_read_screenshot,
             commands::game_delete_screenshot,
             commands::game_create_template,
+            commands::game_get_design,
+            commands::game_save_design,
+            commands::game_create_design_idea,
+            commands::game_link_design_source,
         ])
         .run(tauri::generate_context!())
         .expect("运行 game-platform Tauri 应用失败");
@@ -232,10 +236,15 @@ fn setup_system_tray(
             builder = builder.item(&status_item);
         }
 
-        // 优先展示置顶游戏，否则取前 4 款精选游戏快捷开玩
-        let mut quick: Vec<_> = reg.games.iter().filter(|g| g.pinned).take(5).cloned().collect();
+        // 优先展示置顶的可玩游戏，否则取前 4 款精选可玩游戏快捷开玩（排除纯提示词设计构想）
+        let playable: Vec<_> = reg
+            .games
+            .into_iter()
+            .filter(|g| g.source_kind != GameSourceKind::DesignOnly)
+            .collect();
+        let mut quick: Vec<_> = playable.iter().filter(|g| g.pinned).take(5).cloned().collect();
         if quick.is_empty() {
-            quick = reg.games.into_iter().take(4).collect();
+            quick = playable.into_iter().take(4).collect();
         }
         if !quick.is_empty() {
             builder = builder.separator();

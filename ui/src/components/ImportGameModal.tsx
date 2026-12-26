@@ -5,17 +5,18 @@ import {
   sourceKindLabel,
   type DetectedGameCandidate,
   type GameRegistryData,
+  type MainView,
 } from '../types';
-import { IconFolder, IconPlus, IconSearch, IconX } from './Icons';
+import { IconDesign, IconFolder, IconPlus, IconSearch, IconX } from './Icons';
 
-export type ImportTab = 'local' | 'batch' | 'url' | 'template';
+export type ImportTab = 'local' | 'batch' | 'url' | 'template' | 'design';
 
 interface ImportGameModalProps {
   categories: string[];
   transport: GamePlatformTransport;
   hostBridge: HostBridge;
   initialTab?: ImportTab;
-  onImported: (registry: GameRegistryData, focusGameId?: string) => void;
+  onImported: (registry: GameRegistryData, focusGameId?: string, targetView?: MainView) => void;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
   onClose: () => void;
 }
@@ -50,6 +51,12 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
   const [tplParentDir, setTplParentDir] = useState('');
   const [tplName, setTplName] = useState('');
   const [tplSlug, setTplSlug] = useState('');
+
+  // 新建纯提示词灵感设计（无需游戏本体）
+  const [ideaName, setIdeaName] = useState('');
+  const [ideaSubtitle, setIdeaSubtitle] = useState('');
+  const [ideaGameplay, setIdeaGameplay] = useState('');
+  const [ideaArt, setIdeaArt] = useState('');
 
   const runDetectPath = async (raw: string) => {
     const trimmed = raw.trim();
@@ -188,6 +195,28 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
     }
   };
 
+  const handleCreateDesignIdea = async () => {
+    if (!ideaName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await transport.createDesignIdea(
+        ideaName.trim(),
+        ideaSubtitle.trim() || null,
+        category || null,
+        ideaGameplay || null,
+        ideaArt || null,
+      );
+      onImported(res.registry, res.game.id, 'design');
+      onNotify(`已创建游戏灵感「${res.game.name}」，可随时补充提示词或后期关联游戏本体`, 'ok');
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="gp-modal-backdrop" onClick={onClose}>
       <div
@@ -252,6 +281,18 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
             }}
           >
             新建 Three.js 模板
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'design'}
+            className={`gp-settings-tab ${tab === 'design' ? 'is-active' : ''}`}
+            onClick={() => {
+              setTab('design');
+              setError(null);
+            }}
+          >
+            记录灵感设计
           </button>
         </div>
 
@@ -525,6 +566,78 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
             </>
           )}
 
+          {tab === 'design' && (
+            <>
+              <div className="gp-form-grid-2">
+                <div className="gp-field">
+                  <label htmlFor="gp-idea-name">灵感 / 游戏名称</label>
+                  <input
+                    id="gp-idea-name"
+                    className="gp-input"
+                    value={ideaName}
+                    onChange={(e) => setIdeaName(e.target.value)}
+                    placeholder="例如 暗影星门、蒸汽浮岛拼图"
+                    autoFocus
+                  />
+                </div>
+                <div className="gp-field">
+                  <label htmlFor="gp-idea-cat">归属分类</label>
+                  <select
+                    id="gp-idea-cat"
+                    className="gp-select"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    {Array.from(new Set([...categories, '3D 创意', '自研本地'])).map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="gp-field">
+                <label htmlFor="gp-idea-sub">一句话构想（可选）</label>
+                <input
+                  id="gp-idea-sub"
+                  className="gp-input"
+                  value={ideaSubtitle}
+                  onChange={(e) => setIdeaSubtitle(e.target.value)}
+                  placeholder="例如 低多边形潜行解谜，利用光影折射开启传送门"
+                />
+              </div>
+
+              <div className="gp-field">
+                <label htmlFor="gp-idea-gameplay">1. 玩法提示词（可选，创建后可在专页详写）</label>
+                <textarea
+                  id="gp-idea-gameplay"
+                  className="gp-textarea"
+                  rows={3}
+                  value={ideaGameplay}
+                  onChange={(e) => setIdeaGameplay(e.target.value)}
+                  placeholder="先随手记几句核心玩法循环或操控点子……"
+                />
+              </div>
+
+              <div className="gp-field">
+                <label htmlFor="gp-idea-art">2. 美术资产提示词（可选）</label>
+                <textarea
+                  id="gp-idea-art"
+                  className="gp-textarea"
+                  rows={3}
+                  value={ideaArt}
+                  onChange={(e) => setIdeaArt(e.target.value)}
+                  placeholder="先随手记几句色调、材质、3D 场景风格……"
+                />
+              </div>
+
+              <span className="gp-settings-hint">
+                无需先有游戏文件夹即可入库记录提示词；日后做好游戏后，可在「游戏设计」页点击「关联游戏本体」直接升级为可玩游戏，提示词零丢失。
+              </span>
+            </>
+          )}
+
           {error && (
             <div
               style={{
@@ -585,6 +698,17 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
               >
                 <IconPlus size={12} />
                 <span>{busy ? '生成中...' : '生成模板并入库'}</span>
+              </button>
+            )}
+            {tab === 'design' && (
+              <button
+                type="button"
+                className="gp-btn gp-btn-primary"
+                disabled={busy || !ideaName.trim()}
+                onClick={() => void handleCreateDesignIdea()}
+              >
+                <IconDesign size={12} />
+                <span>{busy ? '创建中...' : '创建并进入设计页'}</span>
               </button>
             )}
           </div>

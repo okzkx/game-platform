@@ -3,6 +3,7 @@ import type { GamePlatformTransport } from '../transport';
 import {
   formatPlayDuration,
   formatScore,
+  isPlayableGame,
   sourceKindLabel,
   type ActiveGameInstance,
   type GameEntry,
@@ -12,6 +13,7 @@ import {
 import {
   IconBook,
   IconCube,
+  IconDesign,
   IconFolder,
   IconPin,
   IconPinFilled,
@@ -30,6 +32,7 @@ interface GameDetailViewProps {
   transport: GamePlatformTransport;
   saveVersion?: number;
   onPlay: (game: GameEntry) => void;
+  onOpenDesign: (game: GameEntry) => void;
   onCloseInstance?: (gameId: string) => void;
   onTogglePin: (gameId: string) => void;
   onToggleFavorite: (gameId: string) => void;
@@ -52,6 +55,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   transport,
   saveVersion = 0,
   onPlay,
+  onOpenDesign,
   onCloseInstance,
   onTogglePin,
   onToggleFavorite,
@@ -153,15 +157,39 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             <p className="gp-hero-sub">{game.subtitle || game.description}</p>
 
             <div className="gp-detail-actions">
-              <button
-                type="button"
-                className="gp-btn gp-btn-primary"
-                style={{ height: 32, padding: '0 14px', fontSize: 12.5 }}
-                onClick={() => onPlay(game)}
-              >
-                <IconPlay size={13} />
-                <span>{activeInstance ? '返回 3D 游戏舞台' : '立即开玩'}</span>
-              </button>
+              {isPlayableGame(game) ? (
+                <>
+                  <button
+                    type="button"
+                    className="gp-btn gp-btn-primary"
+                    style={{ height: 32, padding: '0 14px', fontSize: 12.5 }}
+                    onClick={() => onPlay(game)}
+                  >
+                    <IconPlay size={13} />
+                    <span>{activeInstance ? '返回 3D 游戏舞台' : '立即开玩'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="gp-btn"
+                    style={{ height: 32, padding: '0 12px', fontSize: 12.5 }}
+                    onClick={() => onOpenDesign(game)}
+                  >
+                    <IconDesign size={13} />
+                    <span>游戏设计</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="gp-btn gp-btn-primary"
+                  style={{ height: 32, padding: '0 14px', fontSize: 12.5 }}
+                  onClick={() => onOpenDesign(game)}
+                >
+                  <IconDesign size={13} />
+                  <span>进入游戏设计</span>
+                </button>
+              )}
 
               {activeInstance && onCloseInstance && (
                 <button
@@ -282,10 +310,17 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             />
           ) : (
             <div className="gp-md">
-              <p>{game.description || '纯 Web（Three.js）小游戏，点击上方「立即开玩」在右侧隔离 3D 舞台中畅玩。'}</p>
-              <p className="gp-settings-hint gp-mono">
-                入口：{game.sourceKind === 'builtin' ? `games/${game.rootPath}/${game.entryFile}` : `${game.rootPath} (${game.entryFile})`}
+              <p>
+                {game.description ||
+                  (isPlayableGame(game)
+                    ? '纯 Web（Three.js）小游戏，点击上方「立即开玩」在右侧隔离 3D 舞台中畅玩。'
+                    : '纯提示词游戏设计构想，点击上方「进入游戏设计」记录玩法提示词与美术资产提示词，制作完成后可原位关联游戏本体。')}
               </p>
+              {isPlayableGame(game) && (
+                <p className="gp-settings-hint gp-mono">
+                  入口：{game.sourceKind === 'builtin' ? `games/${game.rootPath}/${game.entryFile}` : `${game.rootPath} (${game.entryFile})`}
+                </p>
+              )}
             </div>
           )}
         </section>

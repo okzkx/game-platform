@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { scoreFuzzyMatch } from '../shortcuts';
 import {
+  isPlayableGame,
   sourceKindLabel,
   type ActiveGameInstance,
   type GameCollection,
@@ -11,6 +12,7 @@ import {
 import {
   IconActivity,
   IconCube,
+  IconDesign,
   IconGamepad,
   IconHall,
   IconManage,
@@ -41,10 +43,12 @@ interface PaletteModalProps {
   clickDirectPlay: boolean;
   onInspectGame: (game: GameEntry) => void;
   onPlayGame: (game: GameEntry) => void;
+  onOpenDesign: (game: GameEntry) => void;
   onSelectView: (view: MainView) => void;
   onOpenManage: () => void;
   onOpenImport: () => void;
   onOpenTemplate: () => void;
+  onOpenCreateDesign: () => void;
   onOpenCreateCollection: () => void;
   onOpenSettings: () => void;
   onOpenShortcuts: () => void;
@@ -60,10 +64,12 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
   clickDirectPlay,
   onInspectGame,
   onPlayGame,
+  onOpenDesign,
   onSelectView,
   onOpenManage,
   onOpenImport,
   onOpenTemplate,
+  onOpenCreateDesign,
   onOpenCreateCollection,
   onOpenSettings,
   onOpenShortcuts,
@@ -79,6 +85,7 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
 
     for (const g of games) {
       const inst = activeInstances[g.id];
+      const playable = isPlayableGame(g);
       list.push({
         id: `game:${g.id}`,
         kind: 'game',
@@ -86,11 +93,15 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
         subtitle: `${g.category} · ${sourceKindLabel(g.sourceKind)}${
           inst ? (inst.status === 'playing' ? ` · 运行中 ${inst.fps} FPS` : ' · 后台保活') : ''
         }`,
-        badge: g.sourceKind === 'builtin' ? '内置 3D' : g.category,
+        badge: g.sourceKind === 'builtin' ? '内置 3D' : g.sourceKind === 'design_only' ? '设计构想' : g.category,
         keywords: `${g.name} ${g.subtitle} ${g.category} ${g.tags.join(' ')} ${g.engineTags.join(' ')} ${g.rootPath}`,
         game: g,
         run: (directPlay) => {
           onClose();
+          if (!playable) {
+            onOpenDesign(g);
+            return;
+          }
           if (directPlay || clickDirectPlay) onPlayGame(g);
           else onInspectGame(g);
         },
@@ -125,10 +136,21 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
         },
       },
       {
+        id: 'act:design',
+        title: '切换到「游戏设计」提示词专页',
+        subtitle: '编写与复制当前游戏的玩法提示词与美术资产提示词',
+        kbd: 'Ctrl+2',
+        keywords: '游戏 设计 提示词 玩法 美术 资产 prompt design',
+        run: () => {
+          onClose();
+          onSelectView('design');
+        },
+      },
+      {
         id: 'act:hall',
         title: '切换到「游戏大厅」',
         subtitle: '浏览封面卡片网格、最近游玩与游单合集',
-        kbd: 'Ctrl+2',
+        kbd: 'Ctrl+3',
         keywords: '游戏 大厅 hall cards collections',
         run: () => {
           onClose();
@@ -139,11 +161,21 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
         id: 'act:monitor',
         title: '切换到「运行与战绩」与截图画廊',
         subtitle: '管控活跃 WebGL 实例、高分排行与截图画廊',
-        kbd: 'Ctrl+3',
+        kbd: 'Ctrl+4',
         keywords: '运行 战绩 监控 截图 画廊 monitor stats gallery',
         run: () => {
           onClose();
           onSelectView('monitor');
+        },
+      },
+      {
+        id: 'act:new-design-idea',
+        title: '新建纯提示词游戏灵感设计',
+        subtitle: '无需游戏本体，先记录玩法提示词与美术资产提示词后续再制作',
+        keywords: '新建 灵感 设计 纯提示词 构想 idea prompt design',
+        run: () => {
+          onClose();
+          onOpenCreateDesign();
         },
       },
       {
@@ -261,10 +293,12 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
     clickDirectPlay,
     onInspectGame,
     onPlayGame,
+    onOpenDesign,
     onSelectView,
     onOpenManage,
     onOpenImport,
     onOpenTemplate,
+    onOpenCreateDesign,
     onOpenCreateCollection,
     onOpenSettings,
     onOpenShortcuts,
@@ -313,9 +347,12 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
   };
 
   const renderIcon = (item: PaletteItem) => {
-    if (item.kind === 'game') return <IconCube size={14} />;
+    if (item.kind === 'game') {
+      return item.game && !isPlayableGame(item.game) ? <IconDesign size={14} /> : <IconCube size={14} />;
+    }
     if (item.kind === 'collection') return <IconHall size={14} />;
     if (item.id === 'act:workbench') return <IconGamepad size={14} />;
+    if (item.id === 'act:design' || item.id === 'act:new-design-idea') return <IconDesign size={14} />;
     if (item.id === 'act:hall') return <IconHall size={14} />;
     if (item.id === 'act:monitor') return <IconActivity size={14} />;
     if (item.id === 'act:manage') return <IconManage size={14} />;
@@ -372,7 +409,7 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
                     <div className="gp-palette-sub">{item.subtitle}</div>
                   </div>
                   <div className="gp-palette-right">
-                    {item.game && (
+                    {item.game && isPlayableGame(item.game) && (
                       <button
                         type="button"
                         className="gp-btn gp-btn-sm"
@@ -385,6 +422,9 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
                         <IconPlay size={10} />
                         <span>开玩</span>
                       </button>
+                    )}
+                    {item.game && !isPlayableGame(item.game) && (
+                      <span className="gp-pill">设计构想</span>
                     )}
                     {item.badge && !item.game && <span className="gp-pill">{item.badge}</span>}
                     {item.kbd && <span className="gp-kbd">{item.kbd}</span>}

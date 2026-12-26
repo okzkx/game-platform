@@ -1,5 +1,5 @@
 //! SEP-1865 MCP Tools 目录声明与分派器：
-//! 将 `GamePlatformService` 全部 28 项业务能力及 `open_game_platform` 入口 1:1 暴露给内嵌前端与宿主。
+//! 将 `GamePlatformService` 全部 32 项业务能力及 `open_game_platform` 入口 1:1 暴露给内嵌前端与宿主。
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -100,7 +100,7 @@ pub fn list_tools() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "initialView": { "type": "string", "description": "可选初始视图：workbench | hall | monitor | manage" },
+                    "initialView": { "type": "string", "description": "可选初始视图：workbench | design | hall | monitor | manage" },
                     "gameId": { "type": "string", "description": "可选直达游玩的游戏 ID" }
                 }
             },
@@ -141,6 +141,10 @@ pub fn list_tools() -> Vec<Value> {
         tool_def("game_read_screenshot", "读取指定截图文件的 DataURL", json!({ "fileName": { "type": "string" } }), &["fileName"]),
         tool_def("game_delete_screenshot", "安全删除截图（移入系统回收站）", json!({ "screenshotId": { "type": "string" } }), &["screenshotId"]),
         tool_def("game_create_template", "一键生成 Three.js 纯 Web 小游戏模板工程并导入清册", json!({ "parentDir": { "type": "string" }, "gameName": { "type": "string" }, "slug": { "type": "string" } }), &["parentDir", "gameName"]),
+        tool_def("game_get_design", "读取指定游戏的设计提示词档案（玩法提示词与美术资产提示词）", json!({ "gameId": { "type": "string" } }), &["gameId"]),
+        tool_def("game_save_design", "保存指定游戏的玩法提示词与美术资产提示词至私有目录", json!({ "gameId": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" } }), &["gameId", "gameplayPrompt", "artAssetPrompt"]),
+        tool_def("game_create_design_idea", "无需游戏本体直接新建纯提示词游戏灵感构想", json!({ "name": { "type": "string" }, "subtitle": { "type": "string" }, "category": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" } }), &["name"]),
+        tool_def("game_link_design_source", "将制作完成的本地目录、HTML 或 URL 原位关联到既有纯提示词构想条目", json!({ "gameId": { "type": "string" }, "target": { "type": "string" } }), &["gameId", "target"]),
     ]
 }
 
@@ -356,6 +360,39 @@ pub fn dispatch_tool_call(
             let slug = opt_str(args, "slug", None);
             let data = svc
                 .create_game_template(&parent_dir, &game_name, slug)
+                .map_err(|e| e.to_string())?;
+            ok_data(&data)
+        }
+        "game_get_design" => {
+            let game_id = req_str(args, "gameId", Some("game_id"))?;
+            let data = svc.get_game_design(&game_id).map_err(|e| e.to_string())?;
+            ok_data(&data)
+        }
+        "game_save_design" => {
+            let game_id = req_str(args, "gameId", Some("game_id"))?;
+            let gameplay_prompt = req_str(args, "gameplayPrompt", Some("gameplay_prompt"))?;
+            let art_asset_prompt = req_str(args, "artAssetPrompt", Some("art_asset_prompt"))?;
+            let data = svc
+                .save_game_design(&game_id, gameplay_prompt, art_asset_prompt)
+                .map_err(|e| e.to_string())?;
+            ok_data(&data)
+        }
+        "game_create_design_idea" => {
+            let name = req_str(args, "name", None)?;
+            let subtitle = opt_str(args, "subtitle", None);
+            let category = opt_str(args, "category", None);
+            let gameplay_prompt = opt_str(args, "gameplayPrompt", Some("gameplay_prompt"));
+            let art_asset_prompt = opt_str(args, "artAssetPrompt", Some("art_asset_prompt"));
+            let data = svc
+                .create_design_idea(name, subtitle, category, gameplay_prompt, art_asset_prompt)
+                .map_err(|e| e.to_string())?;
+            ok_data(&data)
+        }
+        "game_link_design_source" => {
+            let game_id = req_str(args, "gameId", Some("game_id"))?;
+            let target = req_str(args, "target", None)?;
+            let data = svc
+                .link_design_source(&game_id, &target)
                 .map_err(|e| e.to_string())?;
             ok_data(&data)
         }

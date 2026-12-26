@@ -4,8 +4,8 @@ kind: step
 id: 6
 title: 游戏设计档案页与提示词工坊
 milestone: M6
-status: planned
-status_label: 已立案待开工
+status: completed
+status_label: 全段收官
 summary: 为每款游戏提供独立的「游戏设计」专门页面，首期拆分为「1. 玩法提示词」与「2. 美术资产提示词」两大模块，支持私有目录原子持久化、内置/本地只读预设、双栏编辑预览、一键复制与 Tauri/MCP 双宿完整同步
 updated_at: "2026-12-26"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 6：游戏设计档案页与提示词工坊
 
-> 状态：**⬜ 已立案待开工（2026-12-26）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-26）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 为 `game-platform · 游戏创意中心` 补齐「游戏设计」专门页面，让每一款内置或导入的纯 Web 小游戏都有一块独立的设计沉淀工作区，首期清晰分为 **1. 玩法提示词** 与 **2. 美术资产提示词** 两块，方便随时记录思路、预览排版、一键复制给 AI 工具迭代玩法与资产，并在 Tauri 独立桌面端与 SEP-1865 MCP 内嵌端保持完全一致的体验与数据互通。
 
@@ -40,14 +40,17 @@ docs:
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+步骤 6 已于 2026-12-26 全段验收通过并收官合入主干：
+- 交付纯 Rust 游戏设计档案模型与私有目录原子持久化（`%LOCALAPPDATA%\game-platform\designs\<id>.json` + `.bak` 自愈 + 串行写锁），新增「纯提示词灵感构想（`GameSourceKind::DesignOnly`）」与后期原位关联本体能力，为 4 款内置 Three.js 游戏与新模板补齐只读 `design.json` 预设种子，并同步打通 Tauri 命令（含托盘过滤纯设计构想）与 SEP-1865 MCP 32 项业务工具（含 `game_get_design` / `game_save_design` / `game_create_design_idea` / `game_link_design_source`）。
+- 交付独立「游戏设计」主视图（顶栏 Tab + `Ctrl+2` + 档案页直达）与 `GameDesignView` 提示词工坊页，聚焦「01 玩法提示词」与「02 美术资产提示词」双块，支持双块同屏/单块专注、编辑与安全 Markdown 预览、单块/合并复制、框架填充、1.2 秒防抖自动保存 + `Ctrl+S` + 串行卸载补存、无游戏本体直接「新建灵感」以及后期「原位关联游戏本体」。
+- 通过 `Gemini Carbon (High)` 两轮独立五维深度审核（首轮 2×P1 / 2×P2 / 1×P3 全部修复，收口复审五维全通过、零残余问题）；全仓门禁（`check:arch`、`tsc --noEmit`、`vitest` 6 文件 14/14、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace` 23/23）、双宿 Release 构建（`game-platform.exe` 11.27 MB、`game-platform-mcp.exe` 2.84 MB、`dist-mcp/index.html` 637 KB，二次缓存 4/4 命中）、MCP stdio 实机管道冒烟及独立 `game-platform.exe` 暖纸/深色/`130%` 缩放三视角审图与 `WM_CLOSE` 优雅退出全通过。
 
 ## 施工顺序
 
 | 段 | 文件夹 | 计划做什么 | 实际结果 | 状态 |
 |---|---|---|---|---|
-| 6.1 | [6.1-纯Rust游戏设计持久化与双宿接口](6.1-纯Rust游戏设计持久化与双宿接口/README.md) | 落地 `GameDesignDoc`、`designs/<id>.json` 原子读写与 `.bak` 恢复、内置 4 款游戏与模板 `design.json` 种子、Tauri/MCP 双宿接口及 Rust 单测 | 尚未开工 | ⬜ 待开工 |
-| 6.2 | [6.2-游戏设计专用页面交互审核与实机验收](6.2-游戏设计专用页面交互审核与实机验收/README.md) | 落地前端双宿传输、顶栏/档案页入口与 `GameDesignView` 双块设计专页、Carbon 五维代码审核闭环、双宿构建与实机多视角审图 | 尚未开工 | ⬜ 待开工 |
+| 6.1 | [6.1-纯Rust游戏设计持久化与双宿接口](6.1-纯Rust游戏设计持久化与双宿接口/README.md) | 落地 `GameDesignDoc`、`designs/<id>.json` 原子读写与 `.bak` 恢复、纯提示词构想新建与原位关联、内置 4 款游戏与模板 `design.json` 种子、Tauri/MCP 双宿接口及 Rust 单测 | 已收官：纯 Rust 设计存储、纯提示词构想生命周期与 Tauri/MCP 4 项双宿接口全绿（23/23 单测） | ✅ 收官 |
+| 6.2 | [6.2-游戏设计专用页面交互审核与实机验收](6.2-游戏设计专用页面交互审核与实机验收/README.md) | 落地前端双宿传输、顶栏/档案页入口与 `GameDesignView` 双块设计专页、纯提示词灵感新建与原位关联、Carbon 五维代码审核闭环、双宿构建与实机多视角审图 | 已收官：专用双块设计页与纯灵感闭环上线，Carbon 复审五维全通过，双宿构建与三视角实机审图全绿 | ✅ 收官 |
 
 ## 详细材料
 

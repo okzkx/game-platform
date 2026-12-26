@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatPlayDuration,
   formatScore,
+  isPlayableGame,
   type ActiveGameInstance,
   type GameEntry,
   type SidebarFilter,
@@ -49,6 +50,7 @@ const FILTER_OPTIONS: { id: SidebarFilter; label: string; tone?: string }[] = [
   { id: 'favorite', label: '收藏', tone: 'has-fav' },
   { id: 'builtin', label: '内置 3D', tone: 'has-builtin' },
   { id: 'local', label: '本地导入' },
+  { id: 'design_only', label: '构想', tone: 'has-design' },
 ];
 
 const SORT_OPTIONS: { id: SidebarSort; label: string }[] = [
@@ -69,6 +71,8 @@ function shortSourceTag(kind: GameEntry['sourceKind']): string {
       return '单文件';
     case 'web_url':
       return 'URL';
+    case 'design_only':
+      return '设计构想';
   }
 }
 
@@ -117,6 +121,7 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
     let favorite = 0;
     let builtin = 0;
     let local = 0;
+    let design_only = 0;
     let totalPlaySeconds = 0;
 
     for (const g of games) {
@@ -129,6 +134,7 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
       if (g.favorite) favorite += 1;
       if (g.sourceKind === 'builtin') builtin += 1;
       if (g.sourceKind === 'local_dir' || g.sourceKind === 'local_html') local += 1;
+      if (g.sourceKind === 'design_only') design_only += 1;
       totalPlaySeconds += g.totalPlaySeconds;
     }
 
@@ -140,6 +146,7 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
       favorite,
       builtin,
       local,
+      design_only,
       totalPlaySeconds,
     };
   }, [games, activeInstances]);
@@ -155,6 +162,7 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
         return false;
       }
       if (filter === 'web_url' && g.sourceKind !== 'web_url') return false;
+      if (filter === 'design_only' && g.sourceKind !== 'design_only') return false;
       if (!q) return true;
       return (
         g.name.toLowerCase().includes(q) ||
@@ -396,7 +404,7 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
                       className="gp-card-actions"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {onQuickPlay && (
+                      {onQuickPlay && isPlayableGame(game) && (
                         <button
                           type="button"
                           className="gp-pc-act-btn"
@@ -448,8 +456,13 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
                       ) : (
                         <>
                           <span>{game.category}</span>
-                          {game.bestScore !== null && game.bestScore !== undefined && (
-                            <span className="gp-mono"> · 最高 {formatScore(game.bestScore)}</span>
+                          {!isPlayableGame(game) ? (
+                            <span> · 纯提示词</span>
+                          ) : (
+                            game.bestScore !== null &&
+                            game.bestScore !== undefined && (
+                              <span className="gp-mono"> · 最高 {formatScore(game.bestScore)}</span>
+                            )
                           )}
                         </>
                       )}
