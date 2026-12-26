@@ -147,26 +147,6 @@ export function createOrbitCamera(canvas, onDirty) {
     markDirty();
   }
 
-  function setExact(azDeg, elDeg, dist, target = null, snap = true) {
-    tgtAz = azDeg * DEG2RAD;
-    tgtEl = clamp(elDeg * DEG2RAD, MIN_EL_RAD, MAX_EL_RAD);
-    tgtDist = clamp(dist, MIN_DIST, MAX_DIST);
-    if (target) {
-      tgtTarget[0] = target[0];
-      tgtTarget[1] = target[1];
-      tgtTarget[2] = target[2];
-    }
-    if (snap) {
-      curAz = tgtAz;
-      curEl = tgtEl;
-      curDist = tgtDist;
-      curTarget[0] = tgtTarget[0];
-      curTarget[1] = tgtTarget[1];
-      curTarget[2] = tgtTarget[2];
-    }
-    markDirty();
-  }
-
   /** 按指数阻尼推进并返回是否仍在飞行过渡中（供暂停态精确按需续帧） */
   function step(dt, aspect, snap = false) {
     const a = snap || dt <= 0 ? 1 : 1 - Math.exp(-9.5 * dt);
@@ -177,21 +157,23 @@ export function createOrbitCamera(canvas, onDirty) {
     curTarget[1] += (tgtTarget[1] - curTarget[1]) * a;
     curTarget[2] += (tgtTarget[2] - curTarget[2]) * a;
 
-    // 窄屏竖屏（412×844）自动拉远保车鸟雕塑完整入画且零水平裁切
+    // 窄屏竖屏（412×844）收紧视距约 25% 并略降瞄点，令车鸟雕塑占宽 60%+ 且上下留白均衡
     const safeAspect = Math.max(0.35, aspect || 1.6);
-    const portraitBoost = safeAspect < 1.28 ? 1.28 / safeAspect : 1.0;
+    const isPortrait = safeAspect < 1.0;
+    const portraitBoost = isPortrait ? 0.94 / Math.max(0.46, safeAspect) : safeAspect < 1.28 ? 1.28 / safeAspect : 1.0;
     const effDist = curDist * portraitBoost;
+    const targetY = curTarget[1] - (isPortrait ? 0.09 : 0.0);
     const cosEl = Math.cos(curEl);
     const sinEl = Math.sin(curEl);
 
     // 方位角 0° 对应单车正右侧 (+Z)，+32° 向车头前侧 (+X) 偏转进入 3/4 黄金摄影角
     camPos[0] = curTarget[0] + effDist * cosEl * Math.sin(curAz);
-    camPos[1] = Math.max(0.12, curTarget[1] + effDist * sinEl);
+    camPos[1] = Math.max(0.12, targetY + effDist * sinEl);
     camPos[2] = curTarget[2] + effDist * cosEl * Math.cos(curAz);
 
     // 构建右手针孔相机正交基（fwd 朝向目标，right 朝屏幕右，up 朝屏幕上）
     let fx = curTarget[0] - camPos[0];
-    let fy = curTarget[1] - camPos[1];
+    let fy = targetY - camPos[1];
     let fz = curTarget[2] - camPos[2];
     const fl = Math.hypot(fx, fy, fz) || 1;
     fx /= fl;
@@ -248,7 +230,6 @@ export function createOrbitCamera(canvas, onDirty) {
   return {
     selectPreset,
     nudge,
-    setExact,
     step,
     getActivePreset: () => activePresetIdx,
     getAnglesDeg: () => ({

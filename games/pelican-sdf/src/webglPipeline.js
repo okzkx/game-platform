@@ -93,6 +93,7 @@ export function createWebglPipeline(canvas, fragmentSource) {
   let smoothedFrameMs = 16.0;
   let lastScaleAdjustAt = 0;
   let lockScale = false;
+  let sizeDirty = true;
   let disposed = false;
 
   function applyCanvasSize() {
@@ -106,15 +107,16 @@ export function createWebglPipeline(canvas, fragmentSource) {
       canvas.height = h;
     }
     gl.viewport(0, 0, canvas.width, canvas.height);
+    sizeDirty = false;
   }
 
   function resize(w, h) {
     cssWidth = Math.max(1, Math.round(w));
     cssHeight = Math.max(1, Math.round(h));
-    applyCanvasSize();
+    sizeDirty = true;
   }
 
-  /** 自适应 DPR 稳帧（0.75–1.50，400ms 迟滞防抖保 WebView2 稳定 60 FPS） */
+  /** 自适应 DPR 稳帧（仅标记 sizeDirty，统一在下次绘制前改画布尺寸，杜绝绘后清屏黑闪） */
   function reportFrameTiming(frameMs, nowMs) {
     if (lockScale || disposed) return;
     smoothedFrameMs = smoothedFrameMs * 0.88 + clamp(frameMs, 2, 100) * 0.12;
@@ -123,11 +125,11 @@ export function createWebglPipeline(canvas, fragmentSource) {
     if (smoothedFrameMs > 18.5 && renderScale > 0.751) {
       renderScale = Math.max(0.75, +(renderScale - 0.1).toFixed(2));
       lastScaleAdjustAt = nowMs;
-      applyCanvasSize();
+      sizeDirty = true;
     } else if (smoothedFrameMs < 13.5 && renderScale < maxScale - 0.02) {
       renderScale = Math.min(maxScale, +(renderScale + 0.05).toFixed(2));
       lastScaleAdjustAt = nowMs;
-      applyCanvasSize();
+      sizeDirty = true;
     }
   }
 
@@ -135,12 +137,13 @@ export function createWebglPipeline(canvas, fragmentSource) {
     lockScale = scale !== null;
     if (typeof scale === 'number') {
       renderScale = clamp(scale, 0.75, 1.5);
-      applyCanvasSize();
+      sizeDirty = true;
     }
   }
 
   function render(state) {
     if (disposed) return;
+    if (sizeDirty) applyCanvasSize();
     gl.useProgram(program);
     gl.bindVertexArray(vao);
     gl.uniform2f(uniforms.uResolution, canvas.width, canvas.height);

@@ -12,6 +12,7 @@ export function createSoundscape() {
   let userEnabled = false;
   let hostMuted = false;
   let hostVolume = 0.7;
+  let hostSuspended = false;
   let tickAccum = 0;
   let disposed = false;
 
@@ -64,7 +65,7 @@ export function createSoundscape() {
   }
 
   function isActive() {
-    return userEnabled && !hostMuted && hostVolume > 0.001;
+    return userEnabled && !hostMuted && !hostSuspended && hostVolume > 0.001;
   }
 
   function applyGain() {
@@ -74,15 +75,16 @@ export function createSoundscape() {
   }
 
   function unlock() {
+    if (disposed || hostSuspended) return;
     if (!ensureContext()) return;
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
   }
 
-  function setUserEnabled(enabled) {
+  function setUserEnabled(enabled, unlockNow = true) {
     userEnabled = Boolean(enabled);
-    if (userEnabled) unlock();
+    if (userEnabled && unlockNow && !hostSuspended) unlock();
     applyGain();
   }
 
@@ -144,12 +146,16 @@ export function createSoundscape() {
   }
 
   function suspend() {
+    hostSuspended = true;
+    applyGain();
     if (ctx && ctx.state === 'running') {
       ctx.suspend().catch(() => {});
     }
   }
 
   function resume() {
+    hostSuspended = false;
+    applyGain();
     if (ctx && ctx.state === 'suspended' && isActive()) {
       ctx.resume().catch(() => {});
     }

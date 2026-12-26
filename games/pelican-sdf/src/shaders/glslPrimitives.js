@@ -8,16 +8,17 @@ export const GLSL_PRIMITIVES = /* glsl */ `
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
 
+/** 标准列主序 2D 逆时针点旋转矩阵（对 SDF 采样点乘 opRot2D(-a) 即逆时针旋转实体 +a） */
 mat2 opRot2D(float a) {
   float c = cos(a);
   float s = sin(a);
-  return mat2(c, -s, s, c);
+  return mat2(c, s, -s, c);
 }
 
-/** 极坐标 C_n 对称折叠（用于车轮 12 根转动金属辐条，保持精确 L2 距离场零步进伪影） */
+/** 极坐标 C_n 对称折叠（原点零向量安全，避免 atan(0,0) 未定义 NaN） */
 vec2 opPolarRepeat(vec2 p, float sectors) {
   float an = TAU / sectors;
-  float a = atan(p.y, p.x) + an * 0.5;
+  float a = ((dot(p, p) > 1e-12) ? atan(p.y, p.x) : 0.0) + an * 0.5;
   float id = floor(a / an);
   float c = id * an;
   float cs = cos(c);
@@ -58,6 +59,7 @@ float sdEllipsoid(vec3 p, vec3 r) {
   return k0 * (k0 - 1.0) / max(k1, 1e-5);
 }
 
+/** 精确锥台圆角胶囊（单一返回口，减少 HLSL FXC 多分支谓词展开开销） */
 float sdRoundedCone(vec3 p, vec3 a, vec3 b, float r1, float r2) {
   vec3 ba = b - a;
   float l2 = max(dot(ba, ba), 1e-6);
@@ -74,9 +76,13 @@ float sdRoundedCone(vec3 p, vec3 a, vec3 b, float r1, float r2) {
   float z2 = z * z * l2;
 
   float k = sign(rr) * rr * rr * x2;
-  if (sign(z) * a2 * z2 > k) return sqrt(max(0.0, x2 + z2)) * il2 - r2;
-  if (sign(y) * a2 * y2 < k) return sqrt(max(0.0, x2 + y2)) * il2 - r1;
-  return (sqrt(max(0.0, x2 * a2 * il2)) + y * rr) * il2 - r1;
+  float d = (sqrt(max(0.0, x2 * a2 * il2)) + y * rr) * il2 - r1;
+  if (sign(z) * a2 * z2 > k) {
+    d = sqrt(max(0.0, x2 + z2)) * il2 - r2;
+  } else if (sign(y) * a2 * y2 < k) {
+    d = sqrt(max(0.0, x2 + y2)) * il2 - r1;
+  }
+  return d;
 }
 
 float sdBox(vec3 p, vec3 b) {

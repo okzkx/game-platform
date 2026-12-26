@@ -4,10 +4,12 @@
  * 全周期 360° 踩踏脚蹼底面严格相切水平踏板顶面（0.000 穿模/悬空），零外部几何与网格。
  */
 
+import { KINEMATICS } from '../kinematicsConfig.js';
+
 export const GLSL_SCENE_PELICAN_BIKE = /* glsl */ `
-const float WHEEL_R = 0.440;
-const float CRANK_R = 0.160;
-const float GEAR_RATIO = 1.500;
+const float WHEEL_R = ${KINEMATICS.WHEEL_RADIUS.toFixed(3)};
+const float CRANK_R = ${KINEMATICS.CRANK_RADIUS.toFixed(3)};
+const float GEAR_RATIO = ${KINEMATICS.GEAR_RATIO.toFixed(3)};
 
 const vec3 BOUND_CENTER = vec3(0.000, 0.880, 0.000);
 const float BOUND_RADIUS = 1.350;
@@ -33,6 +35,8 @@ const float MAT_BEAK = 6.0;
 const float MAT_POUCH_SSS = 7.0;
 const float MAT_EYE = 8.0;
 const float MAT_BRASS = 9.0;
+const float MAT_LEG = 10.0;
+const float MAT_WING_TIP = 11.0;
 
 struct PelicanPose {
   float wheelCos;
@@ -92,11 +96,11 @@ vec2 mapWheel(vec3 p, vec3 center, PelicanPose pose) {
     q.x * pose.wheelSin + q.y * pose.wheelCos
   );
 
-  // 哑光黑橡胶外胎（0.388 + 0.052 = 0.440 精确切地，胎面微刻旋转花纹）
+  // 哑光黑橡胶外胎（0.388 + 0.052 = 0.440 精确切地，克制微胎纹杜绝受光侧碎片感）
   float dTire = sdTorusXY(q, vec2(0.388, 0.052));
-  if (dTire < 0.03) {
-    float ang = atan(qRot.y, qRot.x);
-    dTire += sin(ang * 36.0) * 0.0009;
+  if (dTire < 0.025) {
+    float ang = (dot(qRot, qRot) > 1e-12) ? atan(qRot.y, qRot.x) : 0.0;
+    dTire += sin(ang * 32.0) * 0.00032;
   }
   vec2 res = vec2(dTire, MAT_RUBBER);
 
@@ -121,16 +125,50 @@ vec2 mapWheel(vec3 p, vec3 center, PelicanPose pose) {
   return res;
 }
 
-/** 构造贴合水平踏板顶面的三趾橘色脚蹼（底面恒在 P_ped.y + 0.019，与踏板 0.000 贴合） */
+/** 构造清晰三趾橘色脚蹼（加深趾间凹口使微距清晰可读，底面恒与水平踏板顶面 P_ped.y + 0.019 精确相切） */
 float mapWebbedFoot(vec3 p, vec3 pedalCenter) {
   vec3 f = p - (pedalCenter + vec3(0.012, 0.031, 0.0));
-  // 脚跟连踝垫 + 三根扇形展开趾骨（0° 与 ±20°），克制小半径 smin=0.012 形成柔韧蹼膜
-  float toeMid = sdTaperCap(f, vec3(-0.032, 0.0, 0.0), vec3(0.062, 0.0, 0.0), 0.012, 0.011);
-  float toeOut = sdTaperCap(f, vec3(-0.026, 0.0, 0.006), vec3(0.050, 0.0, 0.036), 0.011, 0.010);
-  float toeIn = sdTaperCap(f, vec3(-0.026, 0.0, -0.006), vec3(0.050, 0.0, -0.036), 0.011, 0.010);
-  float web = smin(toeMid, min(toeOut, toeIn), 0.012);
-  // 脚底精确削平至 f.y >= -0.012，确保底面严格相切踏板顶面 P_ped.y + 0.019
-  return max(web, -f.y - 0.012);
+  // 脚跟连踝垫 + 三根清晰张开的趾骨（加深趾间凹槽，smin=0.0045 保留分明三趾剪影）
+  float toeMid = sdTaperCap(f, vec3(-0.030, 0.0, 0.0), vec3(0.068, 0.0, 0.0), 0.0115, 0.0105);
+  float toeOut = sdTaperCap(f, vec3(-0.024, 0.0, 0.008), vec3(0.056, 0.0, 0.044), 0.0105, 0.0095);
+  float toeIn = sdTaperCap(f, vec3(-0.024, 0.0, -0.008), vec3(0.056, 0.0, -0.044), 0.0105, 0.0095);
+  float toes = smin(toeMid, min(toeOut, toeIn), 0.0045);
+  // 薄蹼膜略低于趾背，清晰显露三根趾骨立体棱线
+  float webPlate = sdBox(f - vec3(0.014, -0.005, 0.0), vec3(0.030, 0.004, 0.024)) - 0.002;
+  float foot = smin(toes, webPlate, 0.004);
+  return max(foot, -f.y - 0.012);
+}
+
+/** 精确欧氏弧形挡泥板 SDF（杜绝外围 max() 方形等高线折角伪影） */
+float sdFenderArc(vec3 q, float rMaj, float halfW, float thick, float yCut) {
+  float radial = abs(length(q.xy) - rMaj) - thick;
+  float side = abs(q.z) - halfW;
+  float clip = yCut - q.y;
+  vec3 v = vec3(radial, side, clip);
+  return length(max(v, 0.0)) + min(max(v.x, max(v.y, v.z)), 0.0);
+}
+
+/** 独立弹性大喉囊 SDF（供雕塑场与次表面透光 SSS 厚度采样共享，避免 SSS 内联整座雕塑） */
+float mapPouchOnly(vec3 p, PelicanPose pose) {
+  float bob = pose.bob;
+  vec3 qPouch = p - vec3(0.285, 1.635 + bob + pose.pouchSag, 0.0);
+  qPouch.xy = opRot2D(-0.14) * qPouch.xy;
+  float dPouchBelly = sdEllipsoid(qPouch, vec3(0.195, 0.106, 0.082));
+  float dPouchFront = sdTaperCap(
+    p,
+    vec3(0.275, 1.672 + bob + pose.pouchSag * 0.7, 0.0),
+    vec3(0.495, 1.716 + bob, 0.0),
+    0.068,
+    0.014
+  );
+  float dPouchBack = sdTaperCap(
+    p,
+    vec3(0.125, 1.720 + bob, 0.0),
+    vec3(0.245, 1.640 + bob + pose.pouchSag, 0.0),
+    0.064,
+    0.072
+  );
+  return smin(dPouchBelly, min(dPouchFront, dPouchBack), 0.038);
 }
 
 /** 完整车鸟雕塑距离场：返回 vec2(dist, matId) */
@@ -138,12 +176,10 @@ vec2 mapSculpture(vec3 p, PelicanPose pose) {
   vec2 res = vec2(1e5, -1.0);
   vec3 ps = vec3(p.x, p.y, abs(p.z));
 
-  // ==================== 1. 精密自行车（全硬并集 min，锐利机械棱边 + 子包围球保守剪枝） ====================
-  if (length(p - REAR_AXLE) - 0.50 < res.x) {
-    res = opU(res, mapWheel(p, REAR_AXLE, pose));
-  }
-  if (length(p - FRONT_AXLE) - 0.50 < res.x) {
-    res = opU(res, mapWheel(p, FRONT_AXLE, pose));
+  // ==================== 1. 精密自行车（全硬并集 min，锐利机械棱边 + 单次最近车轮对称求值） ====================
+  vec3 nearAxle = (p.x < 0.0) ? REAR_AXLE : FRONT_AXLE;
+  if (length(p - nearAxle) - 0.50 < res.x) {
+    res = opU(res, mapWheel(p, nearAxle, pose));
   }
 
   // 湖水绿烤漆 5 管钻石车架（所有管端严格共享轮轴、中轴与头管节点）
@@ -159,17 +195,9 @@ vec2 mapSculpture(vec3 p, PelicanPose pose) {
   float dForkShoulder = sdCapsule(ps, FORK_CROWN, vec3(0.477, 0.900, 0.068), 0.0165);
   float dForkBlade = sdCapsule(ps, vec3(0.477, 0.900, 0.068), vec3(0.680, 0.440, 0.068), 0.0155);
 
-  // 复古弧形挡泥板（环绕前后轮上部 110°，离外胎保持清晰缝隙）
-  vec3 qFendR = p - REAR_AXLE;
-  float dFendR = max(
-    max(abs(length(qFendR.xy) - 0.468) - 0.008, abs(qFendR.z) - 0.056),
-    -qFendR.y + 0.145
-  );
-  vec3 qFendF = p - FRONT_AXLE;
-  float dFendF = max(
-    max(abs(length(qFendF.xy) - 0.468) - 0.008, abs(qFendF.z) - 0.056),
-    -qFendF.y + 0.175
-  );
+  // 复古弧形挡泥板（精确欧氏距离，等高线视图下零方形锯齿折角）
+  float dFendR = sdFenderArc(p - REAR_AXLE, 0.468, 0.056, 0.008, 0.145);
+  float dFendF = sdFenderArc(p - FRONT_AXLE, 0.468, 0.056, 0.008, 0.175);
 
   float dFrame = min(
     min(min(dTop, dDown), min(dSeatTube, dHeadTube)),
@@ -249,7 +277,7 @@ vec2 mapSculpture(vec3 p, PelicanPose pose) {
     vec3 n2 = vec3(0.018, 1.748 + bob, 0.0);
     float dNeckA = sdTaperCap(p, n0, n1, 0.095, 0.068);
     float dNeckB = sdTaperCap(p, n1, n2, 0.068, 0.062);
-    float dHead = sdSphere(p - vec3(0.038, 1.792 + bob, 0.0), 0.112);
+    float dHead = sdSphere(p - vec3(0.038, 1.792 + bob, 0.0), 0.118);
     float dCrestA = sdTaperCap(p, vec3(-0.032, 1.862 + bob, 0.0), vec3(-0.148, 1.908 + bob, 0.0), 0.034, 0.010);
     float dCrestB = sdTaperCap(p, vec3(-0.048, 1.828 + bob, 0.0), vec3(-0.138, 1.856 + bob, 0.0), 0.026, 0.008);
 
@@ -257,79 +285,69 @@ vec2 mapSculpture(vec3 p, PelicanPose pose) {
     dPelican = smin(dPelican, dHead, 0.048);
     dPelican = smin(dPelican, min(dCrestA, dCrestB), 0.022);
 
-    // 扶把双翼（柔和羽翼剖面，翼掌严丝合缝紧搭车把橡胶握把 GRIP_MID）
+    // 扶把双翼（加大肩部融合 k=0.062 消除硬折痕，翼掌严丝合缝紧搭橡胶把套，腕端缀炭灰初级飞羽）
     vec3 sh = vec3(-0.212, 1.338, 0.155);
     vec3 el = vec3(0.028, 1.225 + 0.3 * bob, 0.295);
-    float dWingUp = sdTaperCap(ps, sh, el, 0.074, 0.046);
+    float dWingUp = sdTaperCap(ps, sh, el, 0.076, 0.046);
     float dWingLo = sdTaperCap(ps, el, GRIP_MID, 0.046, 0.028);
-    float dWing = smin(dWingUp, dWingLo, 0.032);
-    dPelican = smin(dPelican, dWing, 0.038);
+    float dWing = smin(dWingUp, dWingLo, 0.034);
+    dPelican = smin(dPelican, dWing, 0.062);
 
-    // 髋部羽绒球窝（平滑衔接白羽躯干与橘色双腿）
-    float dHipCap = sdSphere(ps - vec3(-0.245, 1.125, 0.135), 0.068);
-    dPelican = smin(dPelican, dHipCap, 0.030);
+    // 髋部羽绒球窝 + 大腿根部白色羽毛包裹袖口，令橘腿自然从白羽中伸出不显机械
+    vec3 hipR = vec3(-0.245, 1.115, 0.135);
+    vec3 hipL = vec3(-0.245, 1.115, -0.135);
+    float dHipCuffR = sdTaperCap(p, hipR + vec3(0.0, 0.03, 0.0), mix(hipR, pose.kneeR, 0.22), 0.068, 0.042);
+    float dHipCuffL = sdTaperCap(p, hipL + vec3(0.0, 0.03, 0.0), mix(hipL, pose.kneeL, 0.22), 0.068, 0.042);
+    dPelican = smin(dPelican, min(dHipCuffR, dHipCuffL), 0.035);
 
-    // 立体白色眼眶眼白（微微鼓出头侧，衬托高光黑眸）
-    float dSclera = sdSphere(ps - vec3(0.086, 1.825 + bob, 0.082), 0.034);
+    // 立体白色眼眶眼白（微微鼓出头侧，位置略后移确保 3/4 视角远侧眼不从喙根透出）
+    float dSclera = sdSphere(ps - vec3(0.078, 1.824 + bob, 0.088), 0.033);
     dPelican = smin(dPelican, dSclera, 0.008);
 
     res = opU(res, vec2(dPelican, MAT_FEATHER));
 
-    // 立体高光漆黑双眸（硬并集分离，清晰捕捉夕阳高光点）
-    float dEye = sdSphere(ps - vec3(0.105, 1.828 + bob, 0.097), 0.022);
+    // 初级飞羽典雅炭灰羽尖（呼应黑色橡胶车把，丰富纯白躯体层次）
+    float dWingTip = sdTaperCap(ps, mix(el, GRIP_MID, 0.56), GRIP_MID + vec3(-0.018, 0.0, 0.006), 0.038, 0.027);
+    res = opU(res, vec2(dWingTip, MAT_WING_TIP));
+
+    // 立体高光漆黑双眸（紧嵌头侧，3/4 视角下被额头完美遮挡不透远侧黑点）
+    float dEye = sdSphere(ps - vec3(0.095, 1.827 + bob, 0.101), 0.021);
     res = opU(res, vec2(dEye, MAT_EYE));
 
-    // 标志性暖橘长上喙 + 喙尖小钩 + 清晰下颌骨缘
+    // 标志性暖橘长上喙 + 喙尖小钩 + 顺滑衔接下颌缘（抬高下颌根部消除暗褐楔形空洞）
     vec3 beakRoot = vec3(0.116, 1.802 + bob, 0.0);
     vec3 beakTip = vec3(0.548, 1.744 + bob, 0.0);
     float dUpperBeak = sdRoundedCone(p, beakRoot, beakTip, 0.052, 0.017);
     float dBeakHook = sdTaperCap(p, beakTip, vec3(0.564, 1.712 + bob, 0.0), 0.016, 0.007);
-    float dLowerRim = sdTaperCap(p, vec3(0.114, 1.762 + bob, 0.0), vec3(0.522, 1.724 + bob, 0.0), 0.040, 0.012);
-    float dBeak = min(smin(dUpperBeak, dBeakHook, 0.010), dLowerRim);
+    float dLowerRim = sdTaperCap(p, vec3(0.112, 1.778 + bob, 0.0), vec3(0.522, 1.728 + bob, 0.0), 0.044, 0.013);
+    float dBeak = smin(smin(dUpperBeak, dBeakHook, 0.010), dLowerRim, 0.012);
     res = opU(res, vec2(dBeak, MAT_BEAK));
 
     // 垂坠饱满弹性大喉囊（次表面透光 SSS 专属材质 ID，随踩踏弹性微颤）
-    vec3 qPouch = p - vec3(0.285, 1.635 + bob + pose.pouchSag, 0.0);
-    qPouch.xy = opRot2D(-0.14) * qPouch.xy;
-    float dPouchBelly = sdEllipsoid(qPouch, vec3(0.195, 0.106, 0.082));
-    float dPouchFront = sdTaperCap(
-      p,
-      vec3(0.275, 1.672 + bob + pose.pouchSag * 0.7, 0.0),
-      vec3(0.495, 1.716 + bob, 0.0),
-      0.068,
-      0.014
-    );
-    float dPouchBack = sdTaperCap(
-      p,
-      vec3(0.125, 1.720 + bob, 0.0),
-      vec3(0.245, 1.640 + bob + pose.pouchSag, 0.0),
-      0.064,
-      0.072
-    );
-    float dPouch = smin(dPouchBelly, min(dPouchFront, dPouchBack), 0.038);
+    float dPouch = mapPouchOnly(p, pose);
     res = opU(res, vec2(dPouch, MAT_POUCH_SSS));
   }
 
-  // GLSL 解析 2-Bone IK 左右双腿（丝滑圆润膝盖衔接 + 渐细小腿 + 零穿模三趾脚蹼）
+  // GLSL 解析 2-Bone IK 左右双腿（独立哑光暖橘材质消除杂散蓝白反光，膝盖平滑圆润）
   if (length(p - vec3(-0.14, 0.68, 0.0)) - 0.68 < res.x) {
     vec3 hipR = vec3(-0.245, 1.115, 0.135);
     vec3 hipL = vec3(-0.245, 1.115, -0.135);
 
     float dLegR = smin(
-      sdTaperCap(p, hipR, pose.kneeR, 0.034, 0.025),
+      sdTaperCap(p, hipR, pose.kneeR, 0.033, 0.024),
       sdTaperCap(p, pose.kneeR, pose.ankleR, 0.024, 0.0185),
-      0.010
+      0.018
     );
-    dLegR = smin(dLegR, mapWebbedFoot(p, pose.pedalR), 0.012);
+    dLegR = smin(dLegR, mapWebbedFoot(p, pose.pedalR), 0.009);
 
     float dLegL = smin(
-      sdTaperCap(p, hipL, pose.kneeL, 0.034, 0.025),
+      sdTaperCap(p, hipL, pose.kneeL, 0.033, 0.024),
       sdTaperCap(p, pose.kneeL, pose.ankleL, 0.024, 0.0185),
-      0.010
+      0.018
     );
-    dLegL = smin(dLegL, mapWebbedFoot(p, pose.pedalL), 0.012);
+    dLegL = smin(dLegL, mapWebbedFoot(p, pose.pedalL), 0.009);
 
-    res = opU(res, vec2(min(dLegR, dLegL), MAT_BEAK));
+    res = opU(res, vec2(min(dLegR, dLegL), MAT_LEG));
   }
 
   return res;

@@ -15,7 +15,7 @@ export const KINEMATICS = {
   MIN_SPEED: 0.0,
   MAX_SPEED: 2.5,
   FOV_DEG: 38.0,
-  PRINCIPAL_SHIFT_X: 0.055, // 宽屏下略向左移雕塑重心避让右下调试胶囊，窄屏归 0
+  PRINCIPAL_SHIFT_X: 0.072, // 宽屏下略向左移雕塑重心避让右下调试胶囊，窄屏归 0
 };
 
 /** 4 个基准摄影检视机位（单位：度 / 世界米） */
@@ -24,9 +24,9 @@ export const CAMERA_PRESETS = [
     id: 'classic_34',
     label: '3/4 经典',
     azDeg: 32.0,
-    elDeg: 16.0,
-    dist: 3.35,
-    target: [-0.02, 0.92, 0.0],
+    elDeg: 15.0,
+    dist: 3.62,
+    target: [-0.04, 0.96, 0.0],
   },
   {
     id: 'side_right',
@@ -52,13 +52,6 @@ export const CAMERA_PRESETS = [
     dist: 2.0,
     target: [0.21, 1.66, 0.0],
   },
-];
-
-export const DEBUG_VIEWS = [
-  { id: 0, key: 'final', label: '最终成片' },
-  { id: 1, key: 'normals', label: '法线视图' },
-  { id: 2, key: 'isolines', label: '等高线' },
-  { id: 3, key: 'heatmap', label: '步进热力' },
 ];
 
 export function clamp(v, lo, hi) {

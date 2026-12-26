@@ -91,7 +91,7 @@ function hydrateSavedState(raw) {
     orbit.selectPreset(raw.presetIdx, true);
   }
   if (typeof raw.soundEnabled === 'boolean') {
-    sound.setUserEnabled(raw.soundEnabled);
+    sound.setUserEnabled(raw.soundEnabled, false);
   }
 }
 
@@ -153,7 +153,7 @@ function tick(now) {
 
   const animating = !userPaused && speedMult > 0.001;
   if (animating) {
-    wheelPhase = (wheelPhase + speedMult * KINEMATICS.BASE_WHEEL_OMEGA * dt) % (Math.PI * 240);
+    wheelPhase += speedMult * KINEMATICS.BASE_WHEEL_OMEGA * dt;
     needsRedraw = true;
   }
 
@@ -301,6 +301,7 @@ try {
         orbit.selectPreset(0, true);
         syncAllHud();
         needsRedraw = true;
+        scheduleSaveState();
         renderOnce(0, true);
       }),
     );
@@ -328,8 +329,17 @@ try {
   };
   window.addEventListener('resize', onResize);
 
+  const onUserGesture = () => {
+    if (!hostPaused && sound.isUserEnabled()) {
+      sound.unlock();
+    }
+  };
+  window.addEventListener('pointerdown', onUserGesture, { passive: true });
+
   const onKeyDown = (e) => {
     if (e.key === 'F11') return;
+    if (hostPaused) return;
+    if (sound.isUserEnabled()) sound.unlock();
     if (e.code === 'Space') {
       e.preventDefault();
       userPaused = !userPaused;
@@ -371,7 +381,7 @@ try {
     installAutotestHook({
       setRuntime(opts) {
         if (typeof opts.presetIdx === 'number') orbit.selectPreset(opts.presetIdx, true);
-        if (typeof opts.debugMode === 'number') debugMode = opts.debugMode;
+        if (typeof opts.debugMode === 'number') debugMode = clamp(Math.round(opts.debugMode), 0, 3);
         if (typeof opts.speedMult === 'number') speedMult = opts.speedMult;
         if (typeof opts.paused === 'boolean') userPaused = opts.paused;
         if (typeof opts.wheelPhase === 'number') wheelPhase = opts.wheelPhase;
@@ -418,6 +428,7 @@ try {
       rafId = 0;
     }
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('pointerdown', onUserGesture);
     window.removeEventListener('keydown', onKeyDown);
     for (const unsub of sdkUnsubs) {
       try {
