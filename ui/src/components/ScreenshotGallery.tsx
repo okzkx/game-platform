@@ -7,6 +7,8 @@ interface ScreenshotGalleryProps {
   transport: GamePlatformTransport;
   dataDir: string;
   refreshToken: number;
+  fixedGameId?: string;
+  title?: string;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
 }
 
@@ -32,6 +34,8 @@ export const ScreenshotGallery: React.FC<ScreenshotGalleryProps> = ({
   transport,
   dataDir,
   refreshToken,
+  fixedGameId,
+  title,
   onNotify,
 }) => {
   const [items, setItems] = useState<ScreenshotEntry[]>([]);
@@ -102,9 +106,12 @@ export const ScreenshotGallery: React.FC<ScreenshotGalleryProps> = ({
   }, [items]);
 
   const visibleItems = useMemo(() => {
+    if (fixedGameId) {
+      return items.filter((s) => s.gameId === fixedGameId);
+    }
     if (gameFilter === 'all') return items;
     return items.filter((s) => s.gameId === gameFilter);
-  }, [items, gameFilter]);
+  }, [items, gameFilter, fixedGameId]);
 
   const handleOpenFolder = () => {
     const dir = dataDir ? `${dataDir.replace(/[\\/]+$/, '')}\\screenshots` : '';
@@ -127,15 +134,18 @@ export const ScreenshotGallery: React.FC<ScreenshotGalleryProps> = ({
   };
 
   return (
-    <section className="gp-card" aria-label="游戏截图画廊">
+    <section className="gp-card" aria-label={title ?? (fixedGameId ? '本项目截图画廊' : '游戏截图画廊')}>
       <div className="gp-card-head">
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <IconCamera size={14} />
-          <h3>游戏截图画廊（{items.length}）</h3>
+          <h3>
+            {title ?? (fixedGameId ? '本项目截图画廊' : '游戏截图画廊')}（
+            {fixedGameId ? visibleItems.length : items.length}）
+          </h3>
         </div>
 
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {gameOptions.length > 1 && (
+          {!fixedGameId && gameOptions.length > 1 && (
             <select
               className="gp-select"
               style={{ width: 'auto', minWidth: 130, padding: '4px 8px' }}
@@ -172,7 +182,9 @@ export const ScreenshotGallery: React.FC<ScreenshotGalleryProps> = ({
 
       {visibleItems.length === 0 ? (
         <div className="gp-empty-inline" style={{ padding: '22px 14px' }}>
-          暂无游戏截图。游玩任意 Three.js 小游戏时，点击舞台控制条右上角相机按钮即可将高光 3D 瞬间自动珍藏于此。
+          {fixedGameId
+            ? '本项目暂无截图。在「04 运行游玩」舞台点击右上角相机按钮即可将高光 3D 瞬间自动珍藏于此。'
+            : '暂无游戏截图。游玩任意 Three.js 小游戏时，点击舞台控制条右上角相机按钮即可将高光 3D 瞬间自动珍藏于此。'}
         </div>
       ) : (
         <div className="gp-gallery-grid">

@@ -34,13 +34,13 @@ export const PLATFORM_SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'view-workbench',
     combo: 'Ctrl + 1',
     group: '视图与布局',
-    description: '切换到「游玩工作台」主视图',
+    description: '切换到「项目工作台」（单项目 5 页全生命周期流程）',
   },
   {
     id: 'view-design',
     combo: 'Ctrl + 2',
     group: '视图与布局',
-    description: '切换到「游戏设计」提示词专页（5 块核心提示词：玩法 / 美术 / UI / 音频 / 技术工程）',
+    description: '直达当前项目的「02 提示词工坊」（5 块核心提示词，默认预览优先）',
   },
   {
     id: 'view-hall',
@@ -58,7 +58,7 @@ export const PLATFORM_SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'design-save',
     combo: 'Ctrl + S',
     group: '视图与布局',
-    description: '在「游戏设计」专页立即保存当前游戏的提示词修改',
+    description: '在「创意先行」或「提示词工坊」立即保存当前项目修改',
   },
   {
     id: 'toggle-sidebar',

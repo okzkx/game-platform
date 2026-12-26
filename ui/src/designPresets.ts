@@ -1,6 +1,73 @@
 import type { GameDesignPrompts } from './types';
 
-export type PromptFieldKey = keyof GameDesignPrompts;
+export type PromptFieldKey =
+  | 'gameplayPrompt'
+  | 'artAssetPrompt'
+  | 'uiHudPrompt'
+  | 'audioSoundscapePrompt'
+  | 'techPlatformPrompt';
+
+export interface ReverseTechniqueTip {
+  step: string;
+  title: string;
+  detail: string;
+}
+
+/** 可复用于全部新创意的「6 步高质量反推与编排提示词」技巧指南 */
+export const PROMPT_REVERSE_TECHNIQUES: readonly ReverseTechniqueTip[] = [
+  {
+    step: '01',
+    title: '先锁相机与舞台底色，再谈模型',
+    detail:
+      '正交 vs 透视、焦距、机位仰角、背景是否绕过 ToneMapping（显示空间合成），直接决定 50% 的第一眼高级感。',
+  },
+  {
+    step: '02',
+    title: '先写「明确禁止项（反模式）」，堵死塑料味',
+    detail:
+      '把大模型最容易偷懒的画法写进红线（例如严禁厚外罩塑料壳、严禁硬板棕榈叶、严禁平直机械色带或方块充当载具）。',
+  },
+  {
+    step: '03',
+    title: '给低饱和区间与材质明暗关系，不写空洞形容词',
+    detail:
+      '少写“精美、高级”，直接给出色板区间、水深透射衰减、湿沙反光差、边缘高光厚度与后期 Pass 组合。',
+  },
+  {
+    step: '04',
+    title: '把「核心记忆点」拆成可验证的分阶段状态机',
+    detail:
+      '把戏剧高潮拆清时间节拍、联动破坏项与逆向恢复动作，避免 AI 只做成生硬的位移开关。',
+  },
+  {
+    step: '05',
+    title: '把视觉高级感翻译成离线可落地的工程模块',
+    detail:
+      '在零 CDN、零 three/addons/ 约束下，提前在 05 块列清自写后期、自写轨道相机及零重编译/隔帧阴影/自适应 DPR 性能护栏。',
+  },
+  {
+    step: '06',
+    title: '只沉淀规格与算法思路，严禁照抄外部源码',
+    detail:
+      '让技术总监与美术总监只消费纯提示词与平台工程红线独立实现，反复对照截图精修，跑通可复制的生产链路。',
+  },
+] as const;
+
+export function buildIdeaBriefTemplate(gameName: string): string {
+  return [
+    '## 一句话核心灵感',
+    `用一句最有画面感的话描述《${gameName}》最迷人的核心玩法与视觉记忆点。`,
+    '',
+    '## 标杆对照与风格定位',
+    '- **参考标杆**：列出 1～2 个气质或交互标杆（仅做设计对标，不抄源码）。',
+    '- **核心气质**：例如日本博物树脂微缩标本 / 宫崎骏手绘海岸 / 暖纸建筑模型。',
+    '- **灵魂记忆点**：列出玩家第一眼与前 30 秒一定会记住的 2～3 个瞬间。',
+    '',
+    '## 关键纠偏与待验证点',
+    '- 明确禁止的反模式（避免 AI 跑偏成塑料玩具感）；',
+    '- 需要实机验证的帧率、交互手感或着色器难点。',
+  ].join('\n');
+}
 
 export type TechTemplateId = 'threejs_offline' | 'webgl2_sdf';
 
@@ -141,7 +208,11 @@ export const DESIGN_SECTIONS: readonly PromptSectionMeta[] = [
 export const PROMPT_FIELD_KEYS: readonly PromptFieldKey[] = DESIGN_SECTIONS.map((s) => s.key);
 
 export function arePromptsEqual(a: GameDesignPrompts, b: GameDesignPrompts): boolean {
-  return PROMPT_FIELD_KEYS.every((k) => a[k] === b[k]);
+  return (
+    a.ideaBrief === b.ideaBrief &&
+    a.promptTechniqueNotes === b.promptTechniqueNotes &&
+    PROMPT_FIELD_KEYS.every((k) => a[k] === b[k])
+  );
 }
 
 export function countChars(text: string): number {
@@ -158,6 +229,9 @@ export function countTotalDesignChars(prompts: GameDesignPrompts): number {
 
 export function buildCombinedDesignMarkdown(gameName: string, prompts: GameDesignPrompts): string {
   const parts: string[] = [`# ${gameName} · 游戏设计`, ''];
+  if (prompts.ideaBrief.trim()) {
+    parts.push('## 00. 创意先行', '', prompts.ideaBrief.trim(), '');
+  }
   for (const sec of DESIGN_SECTIONS) {
     parts.push(`## ${sec.indexLabel}. ${sec.title}`, '', prompts[sec.key].trim() || '（尚未填写）', '');
   }

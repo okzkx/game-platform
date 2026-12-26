@@ -126,10 +126,10 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
     const actions: Omit<PaletteItem, 'kind'>[] = [
       {
         id: 'act:workbench',
-        title: '切换到「游玩工作台」',
-        subtitle: '查看游戏档案 README 与右侧 3D 游戏舞台',
+        title: '切换到「项目工作台」',
+        subtitle: '在单项目内流转创意先行、提示词工坊、AI 开发、运行游玩与数据记录',
         kbd: 'Ctrl+1',
-        keywords: '游玩 工作台 workbench stage detail',
+        keywords: '项目 游玩 工作台 workbench stage detail',
         run: () => {
           onClose();
           onSelectView('workbench');
@@ -137,8 +137,8 @@ export const PaletteModal: React.FC<PaletteModalProps> = ({
       },
       {
         id: 'act:design',
-        title: '切换到「游戏设计」提示词专页',
-        subtitle: '编写与复制当前游戏的 5 块核心设计提示词（玩法/美术/UI/音频/技术工程）',
+        title: '直达当前项目的「02 提示词工坊」',
+        subtitle: '预览、编辑与复制当前项目的 5 块核心设计提示词（默认预览优先）',
         kbd: 'Ctrl+2',
         keywords: '游戏 设计 提示词 玩法 美术 资产 ui hud 音频 声景 技术 工程 prompt design',
         run: () => {

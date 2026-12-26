@@ -56,9 +56,10 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
   const [tplName, setTplName] = useState('');
   const [tplSlug, setTplSlug] = useState('');
 
-  // 新建纯提示词灵感设计（无需游戏本体，支持全部 5 块核心提示词与一键套用平台工程模板）
+  // 新建纯提示词灵感设计（无需游戏本体，支持创意简报 + 全部 5 块核心提示词与一键套用平台工程模板）
   const [ideaName, setIdeaName] = useState('');
   const [ideaSubtitle, setIdeaSubtitle] = useState('');
+  const [ideaBrief, setIdeaBrief] = useState('');
   const [ideaGameplay, setIdeaGameplay] = useState('');
   const [ideaArt, setIdeaArt] = useState('');
   const [ideaUiHud, setIdeaUiHud] = useState('');
@@ -222,6 +223,7 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
         ideaSubtitle.trim() || null,
         category || null,
         {
+          ideaBrief,
           gameplayPrompt: ideaGameplay,
           artAssetPrompt: ideaArt,
           uiHudPrompt: ideaUiHud,
@@ -627,6 +629,18 @@ export const ImportGameModal: React.FC<ImportGameModalProps> = ({
                   value={ideaSubtitle}
                   onChange={(e) => setIdeaSubtitle(e.target.value)}
                   placeholder="例如 低多边形潜行解谜，利用光影折射开启传送门"
+                />
+              </div>
+
+              <div className="gp-field">
+                <label htmlFor="gp-idea-brief">00. 创意先行简报（可选，支持 Markdown）</label>
+                <textarea
+                  id="gp-idea-brief"
+                  className="gp-textarea"
+                  rows={2}
+                  value={ideaBrief}
+                  onChange={(e) => setIdeaBrief(e.target.value)}
+                  placeholder="记录核心气质、参考标杆与灵魂记忆点……"
                 />
               </div>
 

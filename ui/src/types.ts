@@ -2,6 +2,8 @@ export type ThemeId = 'light' | 'dark' | 'warm_beige';
 
 export type MainView = 'workbench' | 'design' | 'manage' | 'hall' | 'monitor';
 
+export type ProjectTab = 'idea' | 'prompts' | 'dev' | 'play' | 'records';
+
 export type GameSourceKind = 'builtin' | 'local_dir' | 'local_html' | 'web_url' | 'design_only';
 
 export type SidebarFilter =
@@ -44,6 +46,7 @@ export interface GameEntry {
   playCount: number;
   totalPlaySeconds: number;
   bestScore?: number | null;
+  designOriginId?: string | null;
 }
 
 export interface GameCollection {
@@ -79,6 +82,8 @@ export interface GameSaveEnvelope {
 export type GameDesignSource = 'empty' | 'saved' | 'builtin_seed' | 'local_seed';
 
 export interface GameDesignPrompts {
+  ideaBrief: string;
+  promptTechniqueNotes: string;
   gameplayPrompt: string;
   artAssetPrompt: string;
   uiHudPrompt: string;
@@ -93,12 +98,37 @@ export interface GameDesignDoc extends GameDesignPrompts {
 }
 
 export const EMPTY_DESIGN_PROMPTS: GameDesignPrompts = {
+  ideaBrief: '',
+  promptTechniqueNotes: '',
   gameplayPrompt: '',
   artAssetPrompt: '',
   uiHudPrompt: '',
   audioSoundscapePrompt: '',
   techPlatformPrompt: '',
 };
+
+export type GameFileCategory = 'code' | 'art' | 'doc' | 'other';
+
+export interface GameFileEntry {
+  relPath: string;
+  name: string;
+  category: GameFileCategory;
+  sizeBytes: number;
+  isEntry: boolean;
+  isImage: boolean;
+}
+
+export interface GameFilesListing {
+  gameId: string;
+  sourceKind: GameSourceKind;
+  rootPath: string;
+  entryFile: string;
+  readable: boolean;
+  totalFiles: number;
+  totalBytes: number;
+  truncated: boolean;
+  files: GameFileEntry[];
+}
 
 export interface ScreenshotEntry {
   id: string;
@@ -170,6 +200,7 @@ export interface GamePreferences {
   windowHeight: number;
   maximized: boolean;
   activeView: MainView;
+  activeProjectTab: ProjectTab;
   selectedGameId?: string | null;
   sidebarFilter: SidebarFilter;
   sidebarSort: SidebarSort;
@@ -225,6 +256,7 @@ export const DEFAULT_PREFERENCES: GamePreferences = {
   windowHeight: 840,
   maximized: false,
   activeView: 'workbench',
+  activeProjectTab: 'dev',
   selectedGameId: null,
   sidebarFilter: 'all',
   sidebarSort: 'default',
@@ -298,4 +330,27 @@ export function formatPlayDuration(seconds: number): string {
 export function formatScore(score?: number | null): string {
   if (score === null || score === undefined || !Number.isFinite(score)) return '—';
   return score.toLocaleString('zh-CN');
+}
+
+export function projectTabLabel(tab: ProjectTab): string {
+  switch (tab) {
+    case 'idea':
+      return '01 创意先行';
+    case 'prompts':
+      return '02 提示词工坊';
+    case 'dev':
+      return '03 AI 开发';
+    case 'play':
+      return '04 运行游玩';
+    case 'records':
+      return '05 数据记录';
+  }
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
 }
