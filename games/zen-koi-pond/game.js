@@ -2,6 +2,7 @@
  * L4 禅意锦鲤庭院主编排入口（11.1.2 接通 1/120s 波动求解器、双层焦散、Beer-Lambert 水面与分区交互）
  * 职责边界：组装 L1 舞台/轨道相机/浅池水体，固定子步 1/120s 推进，严格隔离池面划水与右键/池外轨道旋镜。
  */
+import { createKoiSchool } from './src/koiSchool.js';
 import { createOrbitCamera } from './src/orbitCamera.js';
 import { createPondGarden } from './src/pondGarden.js';
 import { FIXED_DT, pondRho } from './src/pondMath.js';
@@ -13,7 +14,12 @@ const orbit = createOrbitCamera(window.innerWidth / Math.max(1, window.innerHeig
 const stage = createStageLighting(wrap, orbit.camera);
 const ripples = createRippleField();
 const garden = createPondGarden(ripples.texture, stage.renderer.capabilities.getMaxAnisotropy());
+const koiSchool = createKoiSchool(
+  garden.sharedCausticUniforms,
+  stage.renderer.capabilities.getMaxAnisotropy(),
+);
 stage.scene.add(garden.group);
+stage.scene.add(koiSchool.group);
 
 function handleResize() {
   const w = window.innerWidth;
@@ -115,10 +121,14 @@ function frame(now) {
   let steps = 0;
   while (accum >= FIXED_DT && steps < 4) {
     ripples.stepFixed(FIXED_DT);
+    koiSchool.stepFixed(FIXED_DT, elapsed, null, null, (x, z, r, str, foam) => {
+      ripples.injectDrop(x, z, r, str, foam);
+    });
     accum -= FIXED_DT;
     steps += 1;
   }
   ripples.updateFoamAndUpload(dt);
+  koiSchool.syncVisuals();
   orbit.update(dt);
   stage.updateWeather(dt, elapsed);
   garden.sync(elapsed, stage.curWeather);
@@ -135,6 +145,7 @@ function disposeAll() {
   wrap.removeEventListener('pointercancel', onPointerUp);
   wrap.removeEventListener('wheel', onWheel);
   wrap.removeEventListener('contextmenu', onContextMenu);
+  koiSchool.dispose();
   garden.dispose();
   ripples.dispose();
   stage.dispose();
