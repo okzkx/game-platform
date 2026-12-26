@@ -13,7 +13,8 @@ import { createStageAndPost } from './src/stageAndPost.js';
 import { createTerrainAndStrata } from './src/terrainStrata.js';
 import { createWaterSystem } from './src/waterSystem.js';
 
-const STORAGE_KEY = 'gp_tidepool_jelly_v2';
+const STORAGE_KEY = 'gp_tidepool_jelly_v3';
+const LEGACY_STORAGE_KEY = 'gp_tidepool_jelly_v2';
 const sdk = window.GamePlatform;
 
 const lightingState = createLightingState();
@@ -31,7 +32,7 @@ const islandProps = createIslandProps({
   stage,
   proceduralAssets,
   onWoodSplash: (mass, speed) => {
-    audio.playPlop?.(Math.min(1.1, 0.35 + mass * speed * 0.18));
+    audio.playWoodSplash?.(mass, speed);
   },
 });
 const ecosystem = createEcosystem({ jellySpring, islandProps, proceduralAssets });
@@ -40,6 +41,8 @@ const giantCrab = createGiantCrab({
   terrain,
   islandProps,
   lightingState,
+  stage,
+  proceduralAssets,
   onStateChange: (awake) => {
     hud.setWakeStateUI(awake);
   },
@@ -96,7 +99,7 @@ function flushSaveState() {
   }
   const s = lightingState.settings;
   const payload = {
-    v: 2,
+    v: 3,
     themeId: lightingState.snapshot.themeId,
     tideHeight: s.tideHeight,
     autoTide: s.autoTide,
@@ -270,11 +273,16 @@ function applySavedData(data) {
   if (typeof data.waterClarity === 'number') s.waterClarity = data.waterClarity;
   if (typeof data.jellySoftness === 'number') s.jellySoftness = data.jellySoftness;
   if (typeof data.dayNight === 'number') {
+    const rawDn = data.dayNight;
+    // 兼容早期存储的反向昼夜刻度（0-100 左亮右暗）自动平滑映射为左暗右亮刻度
+    const migratedDn = !data.v || data.v < 3
+      ? (rawDn >= 26 && rawDn <= 34 ? 88 : Math.max(0, Math.min(100, 100 - rawDn)))
+      : Math.max(0, Math.min(100, rawDn));
     const curTheme = lightingState.snapshot.themeId;
-    const darkConflict = curTheme === 'dark' && data.dayNight <= 72;
+    const darkConflict = curTheme === 'dark' && migratedDn >= 38;
     const themeMismatch = typeof data.themeId === 'string' && data.themeId !== curTheme;
     if (!darkConflict && !themeMismatch) {
-      lightingState.setDayNightSlider(data.dayNight, true);
+      lightingState.setDayNightSlider(migratedDn, true);
     }
   }
   if (data.species && typeof data.species === 'object') {
@@ -290,7 +298,7 @@ function applySavedData(data) {
 /** 优先同步恢复 localStorage 缓存，再异步与平台持久化存档对齐 */
 function hydrateState() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) applySavedData(JSON.parse(raw));
   } catch {}
   sdk?.loadState?.()?.then?.((res) => {
@@ -445,7 +453,7 @@ function tick(now) {
     dt,
     snap,
     elapsedSec,
-    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'RISING' || giantCrab.getState() === 'SETTLING',
+    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'WAKING' || giantCrab.getState() === 'SETTLING',
   );
 
   if (warmupFramesLeft > 0) {

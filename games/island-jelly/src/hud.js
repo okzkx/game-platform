@@ -158,8 +158,8 @@ export function createHud({
   }
 
   function syncDynamicReadouts(snap) {
-    // 随昼夜平滑切换 UI 明暗对比度（t > 62 自动转夜间象牙白字）
-    const tone = snap.dayNight >= 62 ? 'night' : 'day';
+    // 随昼夜平滑切换 UI 明暗对比度（左暗右亮：<= 38 自动转夜间象牙白字）
+    const tone = snap.dayNight <= 38 ? 'night' : 'day';
     if (document.documentElement.dataset.tone !== tone) {
       document.documentElement.dataset.tone = tone;
     }
