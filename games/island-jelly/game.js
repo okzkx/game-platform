@@ -25,8 +25,16 @@ const canvasWrap = document.getElementById('canvas-wrap');
 const stage = createStageAndPost(canvasWrap);
 const terrain = createTerrainAndStrata(jellySpring, proceduralAssets);
 const water = createWaterSystem(jellySpring, terrain, proceduralAssets);
-const islandProps = createIslandProps({ jellySpring, terrain, stage });
-const ecosystem = createEcosystem({ jellySpring, islandProps });
+const islandProps = createIslandProps({
+  jellySpring,
+  terrain,
+  stage,
+  proceduralAssets,
+  onWoodSplash: (mass, speed) => {
+    audio.playPlop?.(Math.min(1.1, 0.35 + mass * speed * 0.18));
+  },
+});
+const ecosystem = createEcosystem({ jellySpring, islandProps, proceduralAssets });
 const giantCrab = createGiantCrab({
   jellySpring,
   terrain,
@@ -204,10 +212,14 @@ const interaction = createInteraction({
   waterSystem: water,
   lightingState,
   onPickSpecies: (ray) => {
-    const hit = ecosystem.pickSpecies(ray);
+    const hit = ecosystem.pickSpecies(ray) || giantCrab.pickCrab?.(ray);
     if (hit) {
       hud.showSpeciesCard(hit);
-      stage.focusOnWorldPoint(hit.worldPos);
+      if (typeof hit.getWorldPos === 'function') {
+        stage.focusOnTarget(hit);
+      } else {
+        stage.focusOnWorldPoint(hit.worldPos, hit.zoom || 2.1);
+      }
       audio.playChime?.(true);
     }
     return hit;
@@ -239,6 +251,10 @@ const interaction = createInteraction({
     }
   },
 });
+
+stage.orbit.onAutoClearFocus = () => {
+  hud.hideSpeciesCard();
+};
 
 /** 将本地或平台异步读取的存档回填至状态（深色主题启动时不因旧浅色存档闪回白昼） */
 function applySavedData(data) {

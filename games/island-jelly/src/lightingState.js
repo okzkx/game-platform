@@ -8,7 +8,7 @@ export const TIDE_MIN_Y = 1.88;
 export const TIDE_MAX_Y = 2.30;
 export const DEFAULT_TIDE_SLIDER = 55;
 
-/** 八类潮间带博物物种统一元数据表（供生态、拾取小卡与 HUD 胶囊共用单一信源） */
+/** 八类潮间带博物物种统一元数据表（原创俏皮童话观察体中文文案，供生态、拾取小卡与 HUD 胶囊共用） */
 export const SPECIES_META = [
   {
     id: 'crab',
@@ -18,27 +18,27 @@ export const SPECIES_META = [
     cnName: '潮汐小蟹',
     enName: 'Littoral Shore Crab',
     habitat: '湿沙与礁石潮线',
-    note: '习惯沿湿润沙线横行巡游，水波涌来时会轻巧缩起螯足并向高处躲避。',
+    note: '坚信横着走才是大海里的礼貌步法。潮水退一寸，它就垫着橘红小脚跟上一寸，像在偷偷丈量整片海湾的脾气。',
   },
   {
     id: 'starfish',
     index: 2,
     label: '海星',
     color: '#f49a7a',
-    cnName: '潮池海星',
-    enName: 'Tidepool Sea Star',
+    cnName: '软糖潮池海星',
+    enName: 'Tidepool Jelly Star',
     habitat: '岩间潮池与浅水沙床',
-    note: '五条圆润腕足贴合浅水沙砾与潮池底部缓行，退潮时留在蓄水潮池中静静呼吸。',
+    note: '背着满身圆鼓鼓的珊瑚小珍珠粒，每天最认真的功课就是摊在浅沙上晒太阳、顺便帮退潮后的小岩池数焦散光斑。',
   },
   {
     id: 'anemone',
     index: 3,
     label: '海葵',
     color: '#c87ad9',
-    cnName: '紫丁香海葵',
-    enName: 'Lilac Beadlet Anemone',
+    cnName: '夜光紫绒海葵',
+    enName: 'Luminous Lilac Anemone',
     habitat: '潮池岩壁与水下礁石',
-    note: '细软触手随水流轻盈舒展，低潮离水时会收敛花冠以锁住体内水分。',
+    note: '白昼里是一朵安静随浪打盹的紫软糖绒球，天一黑就悄悄点亮二十五枚小花苞，只给路过的透明小虾放微型烟花。',
   },
   {
     id: 'snail',
@@ -46,19 +46,19 @@ export const SPECIES_META = [
     label: '蜗牛',
     color: '#e0a040',
     cnName: '琥珀卷螺',
-    enName: 'Amber Coastal Snail',
+    enName: 'Amber Spiral Snail',
     habitat: '湿润砂岸与潮池岩缘',
-    note: '背负多圈琥珀色螺旋软糖壳，沿着退潮后尚未风干的岩缘缓慢爬行。',
+    note: '把自己折进三圈蜜糖色的旋涡小屋里，沿着刚被浪花亲过的沙岸慢慢挪步，绝不为任何一阵急风赶时间。',
   },
   {
     id: 'mussel',
     index: 5,
     label: '贻贝',
     color: '#3a5688',
-    cnName: '虹彩蓝贻贝',
+    cnName: '虹彩珍珠贻贝',
     enName: 'Iridescent Blue Mussel',
     habitat: '潮间带礁石水线',
-    note: '成簇附着于水线礁岩：涨潮浸没时微张双壳显露虹彩珍珠层，退潮露出水面时紧闭贝壳。',
+    note: '凑在一起窃窃私语的深蓝贝壳邻居：涨潮时才肯羞怯地掀开一道小缝，露出彩虹般的内衬和一颗夜里发亮的小珍珠。',
   },
   {
     id: 'shrimp',
@@ -68,7 +68,7 @@ export const SPECIES_META = [
     cnName: '晶透玻璃虾',
     enName: 'Translucent Tide Shrimp',
     habitat: '主鱼池与浅水海草丛',
-    note: '半透明弧形身躯隐匿在摇曳海草间，感知波纹扰动时会以尾扇迅捷前冲或后弹。',
+    note: '浑身透亮得几乎藏进海水里，喜欢先装作一动不动的橘粉小问号，等你的指尖一划过水面，立刻弹尾蹿出半尺远。',
   },
   {
     id: 'fish',
@@ -78,19 +78,31 @@ export const SPECIES_META = [
     cnName: '礁湖彩羽鱼',
     enName: 'Lagoon Jewel Minnows',
     habitat: '主潮池与左前澄澈深水',
-    note: '彩羽小鱼成群穿梭于主鱼池与外海焦散光影之间，划水搅波时会惊散四游。',
+    note: '有的偏爱绕着主池睡莲捉迷藏，有的在外海光柱与摇曳海带间排成彩虹小队，只要水面一起涟漪便四散成漫天碎星。',
   },
   {
     id: 'boat',
     index: 8,
     label: '海盗船',
     color: '#7a5234',
-    cnName: '迷你海盗帆船',
+    cnName: '鼓风迷你海盗船',
     enName: 'Miniature Corsair Sloop',
     habitat: '切片左前开阔深水',
-    note: '鼓风白帆与手绘海盗旗随实时水面坡度摇曳前行，船首劈开细浪、船尾拖曳扩散泡沫。',
+    note: '扯满一帆暖白海风、挂着六门袖珍小炮，船头在果冻海面上劈出细碎白沫，天黑后会亮起暖灯去寻找那座会走路的小岛。',
   },
 ];
+
+/** 唤醒态巨型岛蟹专属博物观察小卡元数据（No.09） */
+export const GIANT_CRAB_META = {
+  id: 'giant_crab',
+  index: 9,
+  label: '岛蟹',
+  color: '#e2573a',
+  cnName: '沉睡巨型岛蟹',
+  enName: 'Titan Island Hermit Crab',
+  habitat: '主岛青苔山峰正下方深坑',
+  note: '原来整座长满棕榈、野花与红白灯塔的小山一直坐在这位温柔巨人背上！它偶尔睁开清漆圆眼左右打量这片海，打完哈欠便又乖乖缩回深坑盖好山帽。',
+};
 
 export const SPECIES_BY_ID = Object.fromEntries(SPECIES_META.map((item) => [item.id, item]));
 

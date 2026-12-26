@@ -189,8 +189,9 @@ export function createHud({
 
   function showSpeciesCard(meta) {
     if (!meta) return;
-    spDot.style.background = meta.color || '#d98c8a';
-    spKicker.textContent = `SPECIMEN · No.${String(meta.index || 1).padStart(2, '0')}`;
+    spDot.style.background = meta.color || '#f49a7a';
+    const tag = meta.id === 'giant_crab' ? 'island guardian' : 'jelly species';
+    spKicker.textContent = `No. ${String(meta.index || 1).padStart(2, '0')} · ${tag}`;
     spName.textContent = meta.cnName || meta.label;
     spLatin.textContent = meta.enName || '';
     spHabitat.textContent = meta.habitat || '潮间带微环境';
