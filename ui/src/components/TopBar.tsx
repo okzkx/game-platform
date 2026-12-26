@@ -3,6 +3,7 @@ import { sourceKindLabel, type GameEntry, type MainView } from '../types';
 import {
   IconActivity,
   IconCube,
+  IconDesign,
   IconGamepad,
   IconHall,
   IconPlus,
@@ -141,6 +142,18 @@ export const TopBar: React.FC<TopBarProps> = ({
             <IconGamepad size={13} />
             <span className="gp-topic-tab-label" data-label="游玩工作台">
               游玩工作台
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'design'}
+            className={`gp-topic-tab ${activeView === 'design' ? 'is-active' : ''}`}
+            onClick={() => onSelectView('design')}
+          >
+            <IconDesign size={13} />
+            <span className="gp-topic-tab-label" data-label="游戏设计">
+              游戏设计
             </span>
           </button>
           <button

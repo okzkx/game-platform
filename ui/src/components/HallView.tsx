@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   formatPlayDuration,
   formatScore,
+  isPlayableGame,
   sourceKindLabel,
   type ActiveGameInstance,
   type GameCollection,
@@ -10,6 +11,7 @@ import {
 import {
   IconBook,
   IconCube,
+  IconDesign,
   IconPlay,
   IconPlus,
   IconSearch,
@@ -18,7 +20,7 @@ import {
   IconTrophy,
 } from './Icons';
 
-type SourceFilter = 'all' | 'builtin' | 'local' | 'web_url' | 'favorite';
+type SourceFilter = 'all' | 'builtin' | 'local' | 'web_url' | 'design_only' | 'favorite';
 
 interface HallViewProps {
   games: GameEntry[];
@@ -27,8 +29,10 @@ interface HallViewProps {
   activeInstances: Record<string, ActiveGameInstance>;
   onPlayGame: (game: GameEntry) => void;
   onInspectGame: (game: GameEntry) => void;
+  onOpenDesign: (game: GameEntry) => void;
   onToggleFavorite: (gameId: string) => void;
   onOpenImport: () => void;
+  onOpenCreateDesign: () => void;
   onCreateCollection: () => void;
   onEditCollection: (collection: GameCollection) => void;
 }
@@ -40,8 +44,10 @@ export const HallView: React.FC<HallViewProps> = ({
   activeInstances,
   onPlayGame,
   onInspectGame,
+  onOpenDesign,
   onToggleFavorite,
   onOpenImport,
+  onOpenCreateDesign,
   onCreateCollection,
   onEditCollection,
 }) => {
@@ -83,14 +89,15 @@ export const HallView: React.FC<HallViewProps> = ({
   }, [games, activeInstances]);
 
   const recentGames = useMemo(() => {
-    const played = games
+    const playable = games.filter(isPlayableGame);
+    const played = playable
       .filter((g) => (g.lastPlayedAt ?? 0) > 0)
       .sort((a, b) => (b.lastPlayedAt ?? 0) - (a.lastPlayedAt ?? 0))
       .slice(0, 4);
     if (played.length > 0) return { isRecent: true, list: played };
     return {
       isRecent: false,
-      list: games.filter((g) => g.sourceKind === 'builtin').slice(0, 4),
+      list: playable.filter((g) => g.sourceKind === 'builtin').slice(0, 4),
     };
   }, [games]);
 
@@ -117,6 +124,7 @@ export const HallView: React.FC<HallViewProps> = ({
         return false;
       }
       if (sourceFilter === 'web_url' && g.sourceKind !== 'web_url') return false;
+      if (sourceFilter === 'design_only' && g.sourceKind !== 'design_only') return false;
       if (sourceFilter === 'favorite' && !g.favorite) return false;
 
       if (!q) return true;
@@ -157,6 +165,10 @@ export const HallView: React.FC<HallViewProps> = ({
             </p>
           </div>
           <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="gp-btn" onClick={onOpenCreateDesign}>
+              <IconDesign size={12} />
+              <span>记录灵感</span>
+            </button>
             <button type="button" className="gp-btn" onClick={onCreateCollection}>
               <IconPlus size={12} />
               <span>新建合集</span>
@@ -335,6 +347,7 @@ export const HallView: React.FC<HallViewProps> = ({
                   ['builtin', '内置 3D'],
                   ['local', '本地导入'],
                   ['web_url', '在线 URL'],
+                  ['design_only', '设计构想'],
                   ['favorite', '收藏'],
                 ] as [SourceFilter, string][]
               ).map(([id, label]) => (
@@ -382,6 +395,7 @@ export const HallView: React.FC<HallViewProps> = ({
           <div className="gp-hall-grid">
             {filteredGames.map((game) => {
               const inst = activeInstances[game.id];
+              const playable = isPlayableGame(game);
               return (
                 <article key={game.id} className="gp-hall-card">
                   <div
@@ -389,13 +403,13 @@ export const HallView: React.FC<HallViewProps> = ({
                     style={{
                       background: `linear-gradient(135deg, ${game.accentColor}26, ${game.accentColor}0e)`,
                     }}
-                    onClick={() => onPlayGame(game)}
+                    onClick={() => (playable ? onPlayGame(game) : onOpenDesign(game))}
                   >
                     {game.coverDataUrl ? (
                       <img src={game.coverDataUrl} alt={game.name} />
                     ) : (
                       <div className="gp-detail-cover-fallback">
-                        <IconCube size={28} />
+                        {playable ? <IconCube size={28} /> : <IconDesign size={28} />}
                         <span>{game.name}</span>
                       </div>
                     )}
@@ -432,8 +446,8 @@ export const HallView: React.FC<HallViewProps> = ({
 
                     <div className="gp-hall-cover-play">
                       <span className="gp-btn gp-btn-sm gp-btn-primary">
-                        <IconPlay size={11} />
-                        <span>{inst ? '切回续玩' : '立即开玩'}</span>
+                        {playable ? <IconPlay size={11} /> : <IconDesign size={11} />}
+                        <span>{playable ? (inst ? '切回续玩' : '立即开玩') : '编辑设计'}</span>
                       </span>
                     </div>
                   </div>
@@ -472,28 +486,55 @@ export const HallView: React.FC<HallViewProps> = ({
 
                     <div className="gp-hall-card-foot">
                       <div className="gp-hall-stats-mini gp-mono">
-                        <span title="个人最高分">
-                          <IconTrophy size={11} /> {formatScore(game.bestScore)}
-                        </span>
-                        <span title="累计游玩时长">{formatPlayDuration(game.totalPlaySeconds)}</span>
+                        {playable ? (
+                          <>
+                            <span title="个人最高分">
+                              <IconTrophy size={11} /> {formatScore(game.bestScore)}
+                            </span>
+                            <span title="累计游玩时长">{formatPlayDuration(game.totalPlaySeconds)}</span>
+                          </>
+                        ) : (
+                          <span>纯提示词 · 待制作</span>
+                        )}
                       </div>
                       <div className="gp-hall-card-btns">
-                        <button
-                          type="button"
-                          className="gp-btn gp-btn-sm gp-btn-subtle"
-                          onClick={() => onInspectGame(game)}
-                        >
-                          <IconBook size={11} />
-                          <span>档案</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="gp-btn gp-btn-sm"
-                          onClick={() => onPlayGame(game)}
-                        >
-                          <IconPlay size={10} />
-                          <span>开玩</span>
-                        </button>
+                        {playable ? (
+                          <>
+                            <button
+                              type="button"
+                              className="gp-btn gp-btn-sm gp-btn-subtle"
+                              onClick={() => onInspectGame(game)}
+                            >
+                              <IconBook size={11} />
+                              <span>档案</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="gp-btn gp-btn-sm gp-btn-subtle"
+                              onClick={() => onOpenDesign(game)}
+                            >
+                              <IconDesign size={11} />
+                              <span>设计</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="gp-btn gp-btn-sm"
+                              onClick={() => onPlayGame(game)}
+                            >
+                              <IconPlay size={10} />
+                              <span>开玩</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="gp-btn gp-btn-sm"
+                            onClick={() => onOpenDesign(game)}
+                          >
+                            <IconDesign size={11} />
+                            <span>进入设计</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
