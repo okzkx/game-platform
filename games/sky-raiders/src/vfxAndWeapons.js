@@ -1,23 +1,45 @@
 /**
- * L2 定长武器弹幕、翼尖拉烟条带与特效对象池（12.1 底座：机炮、热量槽、连续翼尖拉烟与金色加力弧）
+ * L2 定长武器弹幕、红外比例导引飞弹、Flak 爆团、4 层漫画爆炸与补给对象池
  * 职责边界：全部动态 InstancedMesh 关闭误视锥剔除并纳入 dispose() 统一释放；热循环零堆分配；
- * 全部加色发光层严守 Alpha 保护（blendSrcAlpha=Zero, blendDstAlpha=One）。
+ * 全部加色发光层严守 Alpha 保护（blendSrcAlpha=Zero, blendDstAlpha=One），兼容 60–240Hz。
  */
 import * as THREE from 'three';
-import { clamp, configureAdditiveAlphaSafe } from './skyMath.js';
-import { createStarFlashTexture, SKY_PALETTE } from './nprPipeline.js';
+import {
+  clamp,
+  computeProportionalNavAccel,
+  configureAdditiveAlphaSafe,
+  createRng,
+} from './skyMath.js';
+import {
+  attachOutlineNormals,
+  createCelSmokeTexture,
+  createInkOutlineMaterial,
+  createStarFlashTexture,
+  createToonMaterial,
+  mergeStaticParts,
+  SKY_PALETTE,
+  weldSmoothNormalsPreserveUv,
+} from './nprPipeline.js';
 
 const MAX_BULLETS = 160;
+const MAX_MISSILES = 32;
+const MAX_FLASHES = 24;
+const MAX_FIREBALLS = 36;
+const MAX_SMOKE = 260;
+const MAX_SPARKS = 140;
+const MAX_DEBRIS = 72;
+const MAX_FLAK = 28;
+const MAX_PICKUPS = 16;
 const RIBBON_TRACKS = 14;
 const RIBBON_SEGS = 34;
-const MAX_SPARKS = 120;
 
 export function createVfxAndWeapons(gradientTex) {
   const group = new THREE.Group();
   const disposables = [];
   const warmupObjects = [];
+  const rng = createRng(122199);
 
-  // 1. 双/四联曳光机炮弹丸对象池（拉伸八面体 + 保 Alpha 加色发光）
+  // 1. 曳光机炮弹丸对象池（保 Alpha 加色）
   const bulletGeo = new THREE.OctahedronGeometry(0.16, 0);
   bulletGeo.scale(0.85, 0.85, 9.5);
   const bulletMat = configureAdditiveAlphaSafe(
@@ -48,7 +70,50 @@ export function createVfxAndWeapons(gradientTex) {
   }
   if (bulletInst.instanceColor) bulletInst.instanceColor.needsUpdate = true;
 
-  // 2. 连续三角条带翼尖拉烟（玩家 2 轨 + 敌机 12 轨，按 dt 指数自然衰减兼容 240Hz）
+  // 2. 红外追踪飞弹 & 敌方追踪火箭弹体对象池（黄铜弹头 + 猩红尾翼合批 Toon）
+  const _m = new THREE.Matrix4();
+  const mBody = new THREE.CylinderGeometry(0.14, 0.14, 1.55, 8);
+  mBody.rotateX(Math.PI / 2);
+  const mNose = new THREE.ConeGeometry(0.15, 0.42, 8);
+  mNose.rotateX(-Math.PI / 2);
+  const mFin1 = new THREE.BoxGeometry(0.62, 0.05, 0.34);
+  const mFin2 = new THREE.BoxGeometry(0.05, 0.62, 0.34);
+  const missileGeo = mergeStaticParts([
+    { geo: mBody, color: '#f2ead8' },
+    { geo: mNose, matrix: _m.clone().makeTranslation(0, 0, -0.96), color: SKY_PALETTE.brassBright },
+    { geo: mFin1, matrix: _m.clone().makeTranslation(0, 0, 0.58), color: SKY_PALETTE.kestrelRed },
+    { geo: mFin2, matrix: _m.clone().makeTranslation(0, 0, 0.58), color: SKY_PALETTE.kestrelRed },
+  ]);
+  mBody.dispose();
+  mNose.dispose();
+  mFin1.dispose();
+  mFin2.dispose();
+  const missileMat = createToonMaterial('#ffffff', gradientTex, { vertexColors: true });
+  const missileInst = new THREE.InstancedMesh(missileGeo, missileMat, MAX_MISSILES);
+  missileInst.frustumCulled = false;
+  missileInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  disposables.push(missileGeo, missileMat, missileInst);
+  group.add(missileInst);
+  warmupObjects.push(missileInst);
+
+  const missiles = [];
+  for (let i = 0; i < MAX_MISSILES; i++) {
+    missiles.push({
+      active: false,
+      fromPlayer: true,
+      pos: new THREE.Vector3(0, -9999, 0),
+      vel: new THREE.Vector3(),
+      speed: 96,
+      maxTurnRate: 3.4,
+      damage: 85,
+      targetRef: null,
+      life: 0,
+      maxLife: 4.5,
+      smokeAccum: 0,
+    });
+  }
+
+  // 3. 连续三角条带翼尖拉烟（玩家 2 轨 + 敌机 12 轨，dt 均匀衰减）
   const ribbonTracks = [];
   const vertsPerTrack = RIBBON_SEGS * 2;
   const trisPerTrack = (RIBBON_SEGS - 1) * 2;
@@ -126,8 +191,104 @@ export function createVfxAndWeapons(gradientTex) {
   group.add(ribbonMesh);
   warmupObjects.push(ribbonMesh);
 
-  // 3. 枪口火光与命中火星对象池（保 Alpha 加色星芒贴图）
+  // 4. 爆炸第 1 层：白热漫画星芒爆闪（保 Alpha 加色）
   const starTex = createStarFlashTexture(128);
+  const flashGeo = new THREE.PlaneGeometry(1.0, 1.0);
+  const flashMat = configureAdditiveAlphaSafe(
+    new THREE.MeshBasicMaterial({ map: starTex, color: '#fffbe6', opacity: 0.95, side: THREE.DoubleSide }),
+  );
+  const flashInst = new THREE.InstancedMesh(flashGeo, flashMat, MAX_FLASHES);
+  flashInst.frustumCulled = false;
+  flashInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  flashInst.renderOrder = 10;
+  disposables.push(starTex, flashGeo, flashMat, flashInst);
+  group.add(flashInst);
+  warmupObjects.push(flashInst);
+
+  const flashes = [];
+  for (let i = 0; i < MAX_FLASHES; i++) {
+    flashes.push({ active: false, pos: new THREE.Vector3(0, -9999, 0), scale: 1, rot: 0, life: 0, maxLife: 0.12 });
+  }
+
+  // 5. 爆炸第 2 层：炽橙赛璐璐火球（焊缝有机多面体 + 保 Alpha 加色）
+  const fireballGeo = weldSmoothNormalsPreserveUv(new THREE.IcosahedronGeometry(1.0, 1));
+  const fbPos = fireballGeo.attributes.position;
+  for (let i = 0; i < fbPos.count; i++) {
+    const vx = fbPos.getX(i);
+    const vy = fbPos.getY(i);
+    const vz = fbPos.getZ(i);
+    const bump = 1.0 + 0.18 * Math.sin(vx * 5.2 + vy * 4.7) * Math.cos(vz * 5.5);
+    fbPos.setXYZ(i, vx * bump, vy * bump, vz * bump);
+  }
+  weldSmoothNormalsPreserveUv(fireballGeo);
+  const fireballMat = configureAdditiveAlphaSafe(
+    new THREE.MeshBasicMaterial({ color: '#ffffff', opacity: 0.88 }),
+  );
+  const fireballInst = new THREE.InstancedMesh(fireballGeo, fireballMat, MAX_FIREBALLS);
+  fireballInst.frustumCulled = false;
+  fireballInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  fireballInst.renderOrder = 9;
+  disposables.push(fireballGeo, fireballMat, fireballInst);
+  group.add(fireballInst);
+  warmupObjects.push(fireballInst);
+
+  const fireballs = [];
+  const fireColHot = new THREE.Color('#ffda58');
+  const fireColMid = new THREE.Color('#ff7b1c');
+  const fireColCool = new THREE.Color('#d9382e');
+  for (let i = 0; i < MAX_FIREBALLS; i++) {
+    fireballs.push({
+      active: false,
+      pos: new THREE.Vector3(0, -9999, 0),
+      vel: new THREE.Vector3(),
+      maxScale: 4,
+      rot: 0,
+      life: 0,
+      maxLife: 0.4,
+    });
+    fireballInst.setColorAt(i, fireColMid);
+  }
+  if (fireballInst.instanceColor) fireballInst.instanceColor.needsUpdate = true;
+
+  // 6. 爆炸第 3 层 / 飞弹浓白尾烟 / Boss 部位黑烟 / Flak 爆团共用卡通烟雾池（严禁描边）
+  const smokeTex = createCelSmokeTexture(128);
+  const smokeGeo = new THREE.PlaneGeometry(1.0, 1.0);
+  const smokeMat = new THREE.MeshBasicMaterial({
+    map: smokeTex,
+    color: '#ffffff',
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const smokeInst = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE);
+  smokeInst.frustumCulled = false;
+  smokeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  smokeInst.renderOrder = 7;
+  disposables.push(smokeTex, smokeGeo, smokeMat, smokeInst);
+  group.add(smokeInst);
+  warmupObjects.push(smokeInst);
+
+  const smokes = [];
+  const smokeColDefault = new THREE.Color('#f4f7fc');
+  for (let i = 0; i < MAX_SMOKE; i++) {
+    smokes.push({
+      active: false,
+      pos: new THREE.Vector3(0, -9999, 0),
+      vel: new THREE.Vector3(),
+      startScale: 1,
+      endScale: 3.5,
+      rot: 0,
+      spin: 0,
+      life: 0,
+      maxLife: 1.0,
+    });
+    smokeInst.setColorAt(i, smokeColDefault);
+  }
+  if (smokeInst.instanceColor) smokeInst.instanceColor.needsUpdate = true;
+  let smokeCursor = 0;
+
+  // 7. 枪口火光 / 命中火星 / Boss 电火花池（保 Alpha 加色）
   const sparkGeo = new THREE.PlaneGeometry(1.0, 1.0);
   const sparkMat = configureAdditiveAlphaSafe(
     new THREE.MeshBasicMaterial({ map: starTex, color: '#ffffff', opacity: 0.92, side: THREE.DoubleSide }),
@@ -136,7 +297,7 @@ export function createVfxAndWeapons(gradientTex) {
   sparkInst.frustumCulled = false;
   sparkInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   sparkInst.renderOrder = 8;
-  disposables.push(starTex, sparkGeo, sparkMat, sparkInst);
+  disposables.push(sparkGeo, sparkMat, sparkInst);
   group.add(sparkInst);
   warmupObjects.push(sparkInst);
 
@@ -155,7 +316,114 @@ export function createVfxAndWeapons(gradientTex) {
   }
   if (sparkInst.instanceColor) sparkInst.instanceColor.needsUpdate = true;
 
-  // 4. 核心记忆点：涡轮加力 3 段金色速度弧（贴随玩家机尾）
+  // 8. 爆炸第 4 层：带墨线翻滚铆钉金属残骸片（Toon）
+  const debrisGeo = new THREE.BoxGeometry(0.85, 0.14, 0.56);
+  attachOutlineNormals(debrisGeo);
+  const debrisMat = createToonMaterial('#ffffff', gradientTex);
+  const debrisInkMat = createInkOutlineMaterial('fighter');
+  const debrisInst = new THREE.InstancedMesh(debrisGeo, debrisMat, MAX_DEBRIS);
+  const debrisInkInst = new THREE.InstancedMesh(debrisGeo, debrisInkMat, MAX_DEBRIS);
+  debrisInst.frustumCulled = false;
+  debrisInkInst.frustumCulled = false;
+  debrisInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  debrisInkInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  disposables.push(debrisGeo, debrisMat, debrisInkMat, debrisInst, debrisInkInst);
+  group.add(debrisInst, debrisInkInst);
+  warmupObjects.push(debrisInst, debrisInkInst);
+
+  const debris = [];
+  const debrisPalette = [
+    new THREE.Color(SKY_PALETTE.kestrelRed),
+    new THREE.Color(SKY_PALETTE.brassBright),
+    new THREE.Color(SKY_PALETTE.bossSteelDark),
+    new THREE.Color('#3a302c'),
+  ];
+  for (let i = 0; i < MAX_DEBRIS; i++) {
+    debris.push({
+      active: false,
+      pos: new THREE.Vector3(0, -9999, 0),
+      vel: new THREE.Vector3(),
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      vrx: 0,
+      vry: 0,
+      vrz: 0,
+      scale: 1,
+      life: 0,
+      maxLife: 2.2,
+    });
+    debrisInst.setColorAt(i, debrisPalette[i % debrisPalette.length]);
+  }
+  if (debrisInst.instanceColor) debrisInst.instanceColor.needsUpdate = true;
+
+  // 9. 空中补给包（绿色修复扳手 + 蓝能弹药包 + 保 Alpha 辨识光环）
+  const wShaft = new THREE.BoxGeometry(0.36, 1.5, 0.24);
+  const wHead1 = new THREE.TorusGeometry(0.42, 0.14, 6, 12, Math.PI * 1.4);
+  const wrenchGeo = mergeStaticParts([
+    { geo: wShaft, color: '#38c864' },
+    { geo: wHead1, matrix: _m.clone().makeTranslation(0, 0.85, 0), color: '#78f094' },
+    { geo: wHead1, matrix: _m.clone().makeRotationZ(Math.PI).multiply(_m.clone().makeTranslation(0, 0.85, 0)), color: '#78f094' },
+  ]);
+  wShaft.dispose();
+  wHead1.dispose();
+  const ammoBox = new THREE.BoxGeometry(1.15, 0.82, 0.82);
+  const ammoBand = new THREE.BoxGeometry(1.22, 0.22, 0.88);
+  const ammoGeo = mergeStaticParts([
+    { geo: ammoBox, color: '#3296f0' },
+    { geo: ammoBand, color: SKY_PALETTE.brassBright },
+  ]);
+  ammoBox.dispose();
+  ammoBand.dispose();
+
+  const pickupToonMat = createToonMaterial('#ffffff', gradientTex, { vertexColors: true });
+  const wrenchInst = new THREE.InstancedMesh(wrenchGeo, pickupToonMat, MAX_PICKUPS);
+  const ammoInst = new THREE.InstancedMesh(ammoGeo, pickupToonMat, MAX_PICKUPS);
+  const haloGeo = new THREE.RingGeometry(1.1, 1.55, 18);
+  const haloMat = configureAdditiveAlphaSafe(
+    new THREE.MeshBasicMaterial({ color: '#ffffff', opacity: 0.72, side: THREE.DoubleSide }),
+  );
+  const haloInst = new THREE.InstancedMesh(haloGeo, haloMat, MAX_PICKUPS);
+  for (const inst of [wrenchInst, ammoInst, haloInst]) {
+    inst.frustumCulled = false;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  haloInst.renderOrder = 8;
+  disposables.push(wrenchGeo, ammoGeo, pickupToonMat, wrenchInst, ammoInst, haloGeo, haloMat, haloInst);
+  group.add(wrenchInst, ammoInst, haloInst);
+  warmupObjects.push(wrenchInst, ammoInst, haloInst);
+
+  const pickups = [];
+  const colRepair = new THREE.Color('#4cf078');
+  const colAmmo = new THREE.Color('#4cb4ff');
+  for (let i = 0; i < MAX_PICKUPS; i++) {
+    pickups.push({
+      active: false,
+      kind: 'repair',
+      pos: new THREE.Vector3(0, -9999, 0),
+      life: 0,
+      maxLife: 18.0,
+      bobPhase: i * 1.1,
+    });
+    haloInst.setColorAt(i, colRepair);
+  }
+  if (haloInst.instanceColor) haloInst.instanceColor.needsUpdate = true;
+
+  // 10. Boss 黑色 Flak 防空爆团逻辑池（视觉由 smoke + spark 合批承载）
+  const flaks = [];
+  for (let i = 0; i < MAX_FLAK; i++) {
+    flaks.push({
+      active: false,
+      pos: new THREE.Vector3(),
+      radius: 4.8,
+      life: 0,
+      detonated: false,
+      fuse: 0.55,
+      damagedPlayer: false,
+    });
+  }
+
+  // 11. 核心记忆点：涡轮加力 3 段金色速度弧
   const boostArcGroup = new THREE.Group();
   const boostArcs = [];
   for (let i = 0; i < 3; i++) {
@@ -168,19 +436,21 @@ export function createVfxAndWeapons(gradientTex) {
     mesh.rotation.z = i * 2.1;
     mesh.renderOrder = 7;
     boostArcGroup.add(mesh);
-    boostArcs.push({ mesh, mat: arcMat, baseZ: 1.6 + i * 1.35, phase: i * 0.33 });
+    boostArcs.push({ mesh, mat: arcMat, phase: i * 0.33 });
     disposables.push(arcGeo, arcMat);
   }
   boostArcGroup.visible = false;
   group.add(boostArcGroup);
   warmupObjects.push(boostArcGroup);
 
-  // 玩家机炮过热与冷却状态
   const gunState = {
     heat: 0,
     overheated: false,
     overheatLock: 0,
     fireTimer: 0,
+    missilesLeft: 6,
+    maxMissiles: 6,
+    missileRegenTimer: 0,
   };
 
   const _dummy = new THREE.Object3D();
@@ -188,6 +458,28 @@ export function createVfxAndWeapons(gradientTex) {
   const _worldBarrel = new THREE.Vector3();
   const _colorTmp = new THREE.Color();
   const _zAxis = new THREE.Vector3(0, 0, -1);
+  const _accel = new THREE.Vector3();
+  const _desiredDir = new THREE.Vector3();
+  const _tPos = new THREE.Vector3();
+  const _tVel = new THREE.Vector3();
+
+  function spawnSmoke(x, y, z, vx, vy, vz, startScale, endScale, maxLife, colorHex) {
+    const idx = smokeCursor;
+    smokeCursor = (smokeCursor + 1) % MAX_SMOKE;
+    const sm = smokes[idx];
+    sm.active = true;
+    sm.pos.set(x, y, z);
+    sm.vel.set(vx, vy, vz);
+    sm.startScale = startScale;
+    sm.endScale = endScale;
+    sm.rot = rng() * Math.PI * 2;
+    sm.spin = (rng() - 0.5) * 1.6;
+    sm.life = 0;
+    sm.maxLife = maxLife;
+    _colorTmp.set(colorHex);
+    smokeInst.setColorAt(idx, _colorTmp);
+    if (smokeInst.instanceColor) smokeInst.instanceColor.needsUpdate = true;
+  }
 
   function spawnSpark(x, y, z, vx, vy, vz, scale, maxLife, colorHex = '#ffe278') {
     for (let i = 0; i < MAX_SPARKS; i++) {
@@ -217,7 +509,7 @@ export function createVfxAndWeapons(gradientTex) {
         b.vel.copy(dir).normalize().multiplyScalar(speed);
         b.damage = damage;
         b.life = 0;
-        b.maxLife = fromPlayer ? 1.45 : 2.1;
+        b.maxLife = fromPlayer ? 1.45 : 2.15;
         bulletInst.setColorAt(i, fromPlayer ? playerBulletCol : enemyBulletCol);
         if (bulletInst.instanceColor) bulletInst.instanceColor.needsUpdate = true;
         return true;
@@ -226,9 +518,201 @@ export function createVfxAndWeapons(gradientTex) {
     return false;
   }
 
-  /** 尝试发射玩家机炮（自动按机型双联/四联炮管轮发或齐射，带指数过热护栏） */
+  /** 发射红外比例导引曲线追踪飞弹（或敌方红男爵追踪火箭） */
+  function spawnMissile(pos, initDir, targetRef, fromPlayer = true, sideOffset = 0) {
+    for (let i = 0; i < MAX_MISSILES; i++) {
+      const ms = missiles[i];
+      if (!ms.active) {
+        ms.active = true;
+        ms.fromPlayer = fromPlayer;
+        ms.pos.copy(pos);
+        const spd = fromPlayer ? 98 : 66;
+        ms.speed = spd;
+        ms.maxTurnRate = fromPlayer ? 3.5 : 1.95;
+        ms.damage = fromPlayer ? 95 : 22;
+        ms.targetRef = targetRef;
+        ms.life = 0;
+        ms.maxLife = fromPlayer ? 4.4 : 4.2;
+        ms.smokeAccum = 0;
+        // 离架初始微下沉与侧抛曲线（增强漫画飞弹甩弧美感）
+        ms.vel.copy(initDir).normalize().multiplyScalar(spd * 0.65);
+        ms.vel.y -= 5.5;
+        ms.vel.x += sideOffset * 9.0;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 玩家触发战术桶滚时立即切断全部来袭敌方追踪火箭的锁定目标 */
+  function breakEnemyMissileLocks() {
+    let broken = 0;
+    for (let i = 0; i < MAX_MISSILES; i++) {
+      const ms = missiles[i];
+      if (ms.active && !ms.fromPlayer && ms.targetRef) {
+        ms.targetRef = null;
+        broken += 1;
+      }
+    }
+    return broken;
+  }
+
+  function hasIncomingEnemyMissile() {
+    for (let i = 0; i < MAX_MISSILES; i++) {
+      const ms = missiles[i];
+      if (ms.active && !ms.fromPlayer && ms.targetRef) return true;
+    }
+    return false;
+  }
+
+  /** 引爆 4 层漫画爆炸（白热星核 → 炽橙赛璐璐火球 → 炭黑烟环 → 翻滚铆钉金属残骸） */
+  function spawnExplosion(pos, scale = 1.0, stageAtmosphere = null, emitEvent = null) {
+    // 第 1 层：白热星核爆闪
+    for (let i = 0; i < MAX_FLASHES; i++) {
+      if (!flashes[i].active) {
+        flashes[i].active = true;
+        flashes[i].pos.copy(pos);
+        flashes[i].scale = 5.4 * scale;
+        flashes[i].rot = rng() * Math.PI * 2;
+        flashes[i].life = 0;
+        flashes[i].maxLife = 0.11;
+        break;
+      }
+    }
+
+    // 第 2 层：炽橙火球（1 个主核 + 2 个偏移瓣球）
+    const fbCount = scale > 1.3 ? 3 : 2;
+    let placed = 0;
+    for (let i = 0; i < MAX_FIREBALLS && placed < fbCount; i++) {
+      const fb = fireballs[i];
+      if (!fb.active) {
+        fb.active = true;
+        fb.pos.set(
+          pos.x + (placed === 0 ? 0 : (rng() - 0.5) * 2.2 * scale),
+          pos.y + (placed === 0 ? 0 : (rng() - 0.5) * 1.8 * scale),
+          pos.z + (placed === 0 ? 0 : (rng() - 0.5) * 2.2 * scale),
+        );
+        fb.vel.set((rng() - 0.5) * 6, 2.5 + rng() * 4, (rng() - 0.5) * 6);
+        fb.maxScale = (placed === 0 ? 3.2 : 2.1) * scale;
+        fb.rot = rng() * Math.PI * 2;
+        fb.life = 0;
+        fb.maxLife = 0.34 + rng() * 0.14;
+        placed += 1;
+      }
+    }
+
+    // 第 3 层：径向滚滚炭黑卡通烟环
+    const ringCount = Math.round(clamp(7 * scale, 6, 14));
+    const smokeShades = ['#362d2a', '#4a3d38', '#5e4e48'];
+    for (let k = 0; k < ringCount; k++) {
+      const a = (k / ringCount) * Math.PI * 2 + rng() * 0.4;
+      const elev = (rng() - 0.45) * 0.9;
+      const spd = (5.5 + rng() * 7.5) * scale;
+      spawnSmoke(
+        pos.x + Math.cos(a) * 0.8 * scale,
+        pos.y + (rng() - 0.5) * 0.8 * scale,
+        pos.z + Math.sin(a) * 0.8 * scale,
+        Math.cos(a) * spd,
+        elev * spd + 2.2,
+        Math.sin(a) * spd,
+        1.4 * scale,
+        (4.2 + rng() * 1.8) * scale,
+        0.95 + rng() * 0.45,
+        smokeShades[k % smokeShades.length],
+      );
+    }
+
+    // 第 4 层：带墨线翻滚坠落金属残骸与火花
+    const debCount = Math.round(clamp(6 * scale, 5, 12));
+    let spawnedD = 0;
+    for (let i = 0; i < MAX_DEBRIS && spawnedD < debCount; i++) {
+      const d = debris[i];
+      if (!d.active) {
+        d.active = true;
+        d.pos.copy(pos);
+        const a = rng() * Math.PI * 2;
+        const spd = (10 + rng() * 16) * Math.sqrt(scale);
+        d.vel.set(Math.cos(a) * spd, 4 + rng() * 12, Math.sin(a) * spd);
+        d.rx = rng() * Math.PI;
+        d.ry = rng() * Math.PI;
+        d.rz = rng() * Math.PI;
+        d.vrx = (rng() - 0.5) * 12;
+        d.vry = (rng() - 0.5) * 12;
+        d.vrz = (rng() - 0.5) * 12;
+        d.scale = (0.75 + rng() * 0.65) * Math.sqrt(scale);
+        d.life = 0;
+        d.maxLife = 1.6 + rng() * 0.8;
+        spawnedD += 1;
+      }
+    }
+
+    for (let k = 0; k < 5; k++) {
+      spawnSpark(
+        pos.x,
+        pos.y,
+        pos.z,
+        (rng() - 0.5) * 26 * scale,
+        (rng() - 0.3) * 22 * scale,
+        (rng() - 0.5) * 26 * scale,
+        1.6 * scale,
+        0.26 + rng() * 0.14,
+        k % 2 === 0 ? '#fff2b0' : '#ff922e',
+      );
+    }
+
+    if (stageAtmosphere) stageAtmosphere.triggerExplosionFlash(pos.x, pos.y, pos.z, scale);
+    if (emitEvent) emitEvent('explosion', { pos, scale });
+  }
+
+  /** 在指定空域投射《利维坦号》高炮黑色 Flak Cloud 防空爆团 */
+  function spawnFlakCloud(pos, radius = 5.2) {
+    for (let i = 0; i < MAX_FLAK; i++) {
+      const f = flaks[i];
+      if (!f.active) {
+        f.active = true;
+        f.pos.copy(pos);
+        f.radius = radius;
+        f.life = 0;
+        f.fuse = 0.38;
+        f.detonated = false;
+        f.damagedPlayer = false;
+        // 预警小橙闪提示玩家规避
+        spawnSpark(pos.x, pos.y, pos.z, 0, 0, 0, 2.2, 0.35, '#ff8e24');
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 掉落绿色修复扳手或蓝能弹药包 */
+  function spawnPickup(pos, kind) {
+    for (let i = 0; i < MAX_PICKUPS; i++) {
+      const p = pickups[i];
+      if (!p.active) {
+        p.active = true;
+        p.kind = kind;
+        p.pos.copy(pos);
+        p.life = 0;
+        p.maxLife = 18.0;
+        haloInst.setColorAt(i, kind === 'repair' ? colRepair : colAmmo);
+        if (haloInst.instanceColor) haloInst.instanceColor.needsUpdate = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
   function tryFirePlayerGun(dt, firing, flightState, planeCfg, emitEvent) {
     if (gunState.fireTimer > 0) gunState.fireTimer = Math.max(0, gunState.fireTimer - dt);
+
+    // 飞弹随时间缓慢自动补弹（保持高节奏爽感）
+    if (gunState.missilesLeft < gunState.maxMissiles) {
+      gunState.missileRegenTimer += dt;
+      if (gunState.missileRegenTimer >= 5.5) {
+        gunState.missileRegenTimer = 0;
+        gunState.missilesLeft += 1;
+      }
+    }
 
     if (gunState.overheated) {
       gunState.overheatLock -= dt;
@@ -274,7 +758,24 @@ export function createVfxAndWeapons(gradientTex) {
     return true;
   }
 
-  /** 向指定编号拉烟轨追加一个最新翼尖采样点（按 0.025s 固定间隔推进，兼容 240Hz） */
+  /** 发射红外锁定飞弹（支持铁砧 3 发齐射 / 银燕双发 / 红隼单发） */
+  function firePlayerMissileVolley(flightState, planeCfg, primaryTarget, secondaryTargets, emitEvent) {
+    if (gunState.missilesLeft <= 0) return false;
+    const volley = Math.min(planeCfg.missileVolley, gunState.missilesLeft);
+    gunState.missilesLeft -= volley;
+    for (let v = 0; v < volley; v++) {
+      const side = volley === 1 ? 0 : (v / (volley - 1) - 0.5) * 2.0;
+      const target = v === 0 ? primaryTarget : secondaryTargets[v - 1] || primaryTarget;
+      _worldBarrel
+        .set(side * 1.15, -0.38, -0.4)
+        .applyQuaternion(flightState.quat)
+        .add(flightState.pos);
+      spawnMissile(_worldBarrel, flightState.forward, target, true, side);
+    }
+    if (emitEvent) emitEvent('missile_launch', { volley });
+    return true;
+  }
+
   function pushRibbonSample(trackIdx, dt, x, y, z, rx, ry, rz, colorRGB, width = 0.24, maxAge = 0.85) {
     if (trackIdx < 0 || trackIdx >= RIBBON_TRACKS) return;
     const tr = ribbonTracks[trackIdx];
@@ -318,8 +819,11 @@ export function createVfxAndWeapons(gradientTex) {
     }
   }
 
-  function stepFixed(dt, hitTestCallback) {
-    // 1. 弹丸飞行与碰撞检测
+  function stepFixed(dt, callbacks) {
+    const { onBulletHit, onMissileHit, onFlakPlayerHit, onPickupCollected, resolveTarget, stageAtmosphere, emitEvent, playerPos } =
+      callbacks || {};
+
+    // 1. 弹丸飞行与命中
     for (let i = 0; i < MAX_BULLETS; i++) {
       const b = bullets[i];
       if (!b.active) continue;
@@ -329,12 +833,160 @@ export function createVfxAndWeapons(gradientTex) {
         continue;
       }
       b.pos.addScaledVector(b.vel, dt);
-      if (hitTestCallback && hitTestCallback(b)) {
+      if (onBulletHit && onBulletHit(b)) {
         b.active = false;
       }
     }
 
-    // 2. 火星更新
+    // 2. 比例导引曲线飞弹更新 + 浓白尾烟
+    for (let i = 0; i < MAX_MISSILES; i++) {
+      const ms = missiles[i];
+      if (!ms.active) continue;
+      ms.life += dt;
+      if (ms.life >= ms.maxLife || ms.pos.y <= 0.4) {
+        if (ms.pos.y <= 0.4) spawnExplosion(ms.pos, 0.75, stageAtmosphere, emitEvent);
+        ms.active = false;
+        continue;
+      }
+
+      // 0.12s 离架后全面点火执行比例导引
+      if (ms.life > 0.12 && ms.targetRef && resolveTarget && resolveTarget(ms.targetRef, _tPos, _tVel)) {
+        computeProportionalNavAccel(ms.pos, ms.vel, _tPos, _tVel, 4.2, 18.0, _accel);
+        const curSpeed = Math.max(1, ms.vel.length());
+        const nextSpeed = Math.min(ms.speed, curSpeed + 140 * dt);
+        _desiredDir.copy(ms.vel).addScaledVector(_accel, dt).normalize();
+        _dir.copy(ms.vel).normalize();
+        const maxTurn = ms.maxTurnRate * dt;
+        const dot = clamp(_dir.dot(_desiredDir), -1, 1);
+        const ang = Math.acos(dot);
+        if (ang > maxTurn && ang > 1e-4) {
+          _dir.lerp(_desiredDir, maxTurn / ang).normalize();
+        } else {
+          _dir.copy(_desiredDir);
+        }
+        ms.vel.copy(_dir).multiplyScalar(nextSpeed);
+      } else {
+        const curSpeed = Math.max(1, ms.vel.length());
+        const nextSpeed = Math.min(ms.speed, curSpeed + 120 * dt);
+        ms.vel.normalize().multiplyScalar(nextSpeed);
+      }
+
+      ms.pos.addScaledVector(ms.vel, dt);
+
+      ms.smokeAccum += dt;
+      if (ms.smokeAccum >= 0.022) {
+        ms.smokeAccum -= 0.022;
+        spawnSmoke(
+          ms.pos.x,
+          ms.pos.y,
+          ms.pos.z,
+          (rng() - 0.5) * 1.6,
+          0.6,
+          (rng() - 0.5) * 1.6,
+          0.52,
+          2.1,
+          0.62,
+          ms.fromPlayer ? '#f6f9ff' : '#ffd2c2',
+        );
+      }
+
+      if (onMissileHit && onMissileHit(ms)) {
+        spawnExplosion(ms.pos, ms.fromPlayer ? 1.15 : 0.9, stageAtmosphere, emitEvent);
+        ms.active = false;
+      }
+    }
+
+    // 3. Flak 黑色高炮防空爆团引爆与伤害检测
+    for (let i = 0; i < MAX_FLAK; i++) {
+      const f = flaks[i];
+      if (!f.active) continue;
+      f.life += dt;
+      if (!f.detonated && f.life >= f.fuse) {
+        f.detonated = true;
+        spawnSpark(f.pos.x, f.pos.y, f.pos.z, 0, 0, 0, 4.8, 0.14, '#ff7c24');
+        for (let k = 0; k < 5; k++) {
+          spawnSmoke(
+            f.pos.x + (rng() - 0.5) * 2.8,
+            f.pos.y + (rng() - 0.5) * 2.4,
+            f.pos.z + (rng() - 0.5) * 2.8,
+            (rng() - 0.5) * 3.0,
+            0.8,
+            (rng() - 0.5) * 3.0,
+            2.4,
+            5.6,
+            1.45,
+            k === 0 ? '#1e1b22' : '#302b32',
+          );
+        }
+        if (emitEvent) emitEvent('flak_burst', { pos: f.pos });
+      }
+      if (f.detonated && !f.damagedPlayer && f.life <= f.fuse + 0.35 && playerPos) {
+        if (f.pos.distanceToSquared(playerPos) <= f.radius * f.radius) {
+          f.damagedPlayer = true;
+          if (onFlakPlayerHit) onFlakPlayerHit(14, f.pos);
+        }
+      }
+      if (f.life >= f.fuse + 0.5) {
+        f.active = false;
+      }
+    }
+
+    // 4. 补给包磁吸拾取
+    for (let i = 0; i < MAX_PICKUPS; i++) {
+      const p = pickups[i];
+      if (!p.active) continue;
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.active = false;
+        continue;
+      }
+      if (playerPos) {
+        const dSq = p.pos.distanceToSquared(playerPos);
+        if (dSq < 18 * 18) {
+          p.pos.lerp(playerPos, clamp(dt * 4.5, 0, 1));
+        }
+        if (dSq < 6.8 * 6.8) {
+          p.active = false;
+          if (p.kind === 'ammo') {
+            gunState.missilesLeft = Math.min(gunState.maxMissiles, gunState.missilesLeft + 3);
+            gunState.heat = 0;
+            gunState.overheated = false;
+          }
+          if (onPickupCollected) onPickupCollected(p.kind, p.pos);
+        }
+      }
+    }
+
+    // 5. 四层漫画爆炸粒子更新
+    for (let i = 0; i < MAX_FLASHES; i++) {
+      const fl = flashes[i];
+      if (!fl.active) continue;
+      fl.life += dt;
+      if (fl.life >= fl.maxLife) fl.active = false;
+    }
+    for (let i = 0; i < MAX_FIREBALLS; i++) {
+      const fb = fireballs[i];
+      if (!fb.active) continue;
+      fb.life += dt;
+      if (fb.life >= fb.maxLife) {
+        fb.active = false;
+        continue;
+      }
+      fb.pos.addScaledVector(fb.vel, dt);
+      fb.vel.multiplyScalar(Math.exp(-3.0 * dt));
+    }
+    for (let i = 0; i < MAX_SMOKE; i++) {
+      const sm = smokes[i];
+      if (!sm.active) continue;
+      sm.life += dt;
+      if (sm.life >= sm.maxLife) {
+        sm.active = false;
+        continue;
+      }
+      sm.pos.addScaledVector(sm.vel, dt);
+      sm.vel.multiplyScalar(Math.exp(-2.2 * dt));
+      sm.rot += sm.spin * dt;
+    }
     for (let i = 0; i < MAX_SPARKS; i++) {
       const s = sparks[i];
       if (!s.active) continue;
@@ -345,8 +997,22 @@ export function createVfxAndWeapons(gradientTex) {
       }
       s.pos.addScaledVector(s.vel, dt);
     }
+    for (let i = 0; i < MAX_DEBRIS; i++) {
+      const d = debris[i];
+      if (!d.active) continue;
+      d.life += dt;
+      if (d.life >= d.maxLife || d.pos.y <= 0.2) {
+        d.active = false;
+        continue;
+      }
+      d.vel.y -= 18.0 * dt;
+      d.pos.addScaledVector(d.vel, dt);
+      d.rx += d.vrx * dt;
+      d.ry += d.vry * dt;
+      d.rz += d.vrz * dt;
+    }
 
-    // 3. 翼尖拉烟按 dt 均匀老化
+    // 6. 翼尖拉烟按 dt 均匀老化
     for (let t = 0; t < RIBBON_TRACKS; t++) {
       const tr = ribbonTracks[t];
       for (let s = 0; s < RIBBON_SEGS; s++) {
@@ -356,7 +1022,7 @@ export function createVfxAndWeapons(gradientTex) {
   }
 
   function syncVisuals(elapsed, camera, flightState) {
-    // 同步机炮弹丸实例矩阵
+    // 弹丸
     for (let i = 0; i < MAX_BULLETS; i++) {
       const b = bullets[i];
       if (!b.active) {
@@ -373,7 +1039,87 @@ export function createVfxAndWeapons(gradientTex) {
     }
     bulletInst.instanceMatrix.needsUpdate = true;
 
-    // 同步枪口火光/火星广告牌矩阵
+    // 追踪飞弹
+    for (let i = 0; i < MAX_MISSILES; i++) {
+      const ms = missiles[i];
+      if (!ms.active) {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      } else {
+        _dummy.position.copy(ms.pos);
+        _dir.copy(ms.vel).normalize();
+        _dummy.quaternion.setFromUnitVectors(_zAxis, _dir);
+        _dummy.scale.setScalar(1.25);
+      }
+      _dummy.updateMatrix();
+      missileInst.setMatrixAt(i, _dummy.matrix);
+    }
+    missileInst.instanceMatrix.needsUpdate = true;
+
+    // 白热星芒爆闪
+    for (let i = 0; i < MAX_FLASHES; i++) {
+      const fl = flashes[i];
+      if (!fl.active) {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      } else {
+        const u = fl.life / fl.maxLife;
+        const sc = fl.scale * (0.45 + 0.85 * Math.sin(u * Math.PI));
+        _dummy.position.copy(fl.pos);
+        _dummy.quaternion.copy(camera.quaternion);
+        _dummy.rotateZ(fl.rot + u * 0.8);
+        _dummy.scale.setScalar(Math.max(0.001, sc));
+      }
+      _dummy.updateMatrix();
+      flashInst.setMatrixAt(i, _dummy.matrix);
+    }
+    flashInst.instanceMatrix.needsUpdate = true;
+
+    // 炽橙赛璐璐火球
+    let fbColDirty = false;
+    for (let i = 0; i < MAX_FIREBALLS; i++) {
+      const fb = fireballs[i];
+      if (!fb.active) {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      } else {
+        const u = fb.life / fb.maxLife;
+        const sc = fb.maxScale * (u < 0.28 ? 0.35 + (u / 0.28) * 0.65 : 1.0 - (u - 0.28) * 1.15);
+        _dummy.position.copy(fb.pos);
+        _dummy.rotation.set(fb.rot + u * 2.5, fb.rot * 1.3, 0);
+        _dummy.scale.setScalar(Math.max(0.001, sc));
+        _colorTmp.copy(u < 0.3 ? fireColHot : u < 0.65 ? fireColMid : fireColCool);
+        fireballInst.setColorAt(i, _colorTmp);
+        fbColDirty = true;
+      }
+      _dummy.updateMatrix();
+      fireballInst.setMatrixAt(i, _dummy.matrix);
+    }
+    fireballInst.instanceMatrix.needsUpdate = true;
+    if (fbColDirty && fireballInst.instanceColor) fireballInst.instanceColor.needsUpdate = true;
+
+    // 卡通烟雾 / 导弹白烟 / Flak 爆团
+    for (let i = 0; i < MAX_SMOKE; i++) {
+      const sm = smokes[i];
+      if (!sm.active) {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      } else {
+        const u = sm.life / sm.maxLife;
+        const grow = sm.startScale + (sm.endScale - sm.startScale) * Math.sqrt(u);
+        const fadeOut = u > 0.68 ? 1.0 - (u - 0.68) / 0.32 : 1.0;
+        const sc = grow * fadeOut;
+        _dummy.position.copy(sm.pos);
+        _dummy.quaternion.copy(camera.quaternion);
+        _dummy.rotateZ(sm.rot);
+        _dummy.scale.setScalar(Math.max(0.001, sc));
+      }
+      _dummy.updateMatrix();
+      smokeInst.setMatrixAt(i, _dummy.matrix);
+    }
+    smokeInst.instanceMatrix.needsUpdate = true;
+
+    // 火星与电火花
     for (let i = 0; i < MAX_SPARKS; i++) {
       const s = sparks[i];
       if (!s.active) {
@@ -391,7 +1137,68 @@ export function createVfxAndWeapons(gradientTex) {
     }
     sparkInst.instanceMatrix.needsUpdate = true;
 
-    // 重建连续翼尖拉烟条带顶点缓冲
+    // 翻滚金属残骸片（含墨线双同步）
+    for (let i = 0; i < MAX_DEBRIS; i++) {
+      const d = debris[i];
+      if (!d.active) {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      } else {
+        const u = d.life / d.maxLife;
+        const sc = d.scale * (u > 0.75 ? 1.0 - (u - 0.75) * 4.0 : 1.0);
+        _dummy.position.copy(d.pos);
+        _dummy.rotation.set(d.rx, d.ry, d.rz);
+        _dummy.scale.setScalar(Math.max(0.001, sc));
+      }
+      _dummy.updateMatrix();
+      debrisInst.setMatrixAt(i, _dummy.matrix);
+      debrisInkInst.setMatrixAt(i, _dummy.matrix);
+    }
+    debrisInst.instanceMatrix.needsUpdate = true;
+    debrisInkInst.instanceMatrix.needsUpdate = true;
+
+    // 补给包（绿色扳手 / 蓝能弹药）
+    for (let i = 0; i < MAX_PICKUPS; i++) {
+      const p = pickups[i];
+      const bob = Math.sin(elapsed * 3.4 + p.bobPhase) * 0.45;
+      if (p.active && p.kind === 'repair') {
+        _dummy.position.set(p.pos.x, p.pos.y + bob, p.pos.z);
+        _dummy.rotation.set(0.2, elapsed * 2.2 + i, 0.35);
+        _dummy.scale.setScalar(1.3);
+      } else {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      }
+      _dummy.updateMatrix();
+      wrenchInst.setMatrixAt(i, _dummy.matrix);
+
+      if (p.active && p.kind === 'ammo') {
+        _dummy.position.set(p.pos.x, p.pos.y + bob, p.pos.z);
+        _dummy.rotation.set(0.25, elapsed * 2.0 + i, 0);
+        _dummy.scale.setScalar(1.25);
+      } else {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      }
+      _dummy.updateMatrix();
+      ammoInst.setMatrixAt(i, _dummy.matrix);
+
+      if (p.active) {
+        _dummy.position.set(p.pos.x, p.pos.y + bob, p.pos.z);
+        _dummy.quaternion.copy(camera.quaternion);
+        _dummy.scale.setScalar(1.1 + 0.16 * Math.sin(elapsed * 6.0 + i));
+      } else {
+        _dummy.position.set(0, -9999, 0);
+        _dummy.scale.setScalar(0.001);
+      }
+      _dummy.updateMatrix();
+      haloInst.setMatrixAt(i, _dummy.matrix);
+    }
+    wrenchInst.instanceMatrix.needsUpdate = true;
+    ammoInst.instanceMatrix.needsUpdate = true;
+    haloInst.instanceMatrix.needsUpdate = true;
+
+    // 连续三角条带翼尖拉烟
     for (let t = 0; t < RIBBON_TRACKS; t++) {
       const tr = ribbonTracks[t];
       const baseV = t * vertsPerTrack;
@@ -426,7 +1233,7 @@ export function createVfxAndWeapons(gradientTex) {
     ribbonPosAttr.needsUpdate = true;
     ribbonColAttr.needsUpdate = true;
 
-    // 同步涡轮加力 3 段金色速度弧
+    // 涡轮加力 3 段金色速度弧
     if (flightState && flightState.boostBlend > 0.06) {
       boostArcGroup.visible = true;
       boostArcGroup.position.copy(flightState.pos);
@@ -444,14 +1251,29 @@ export function createVfxAndWeapons(gradientTex) {
     }
   }
 
-  function reset() {
+  function reset(maxMissiles = 6) {
     gunState.heat = 0;
     gunState.overheated = false;
     gunState.overheatLock = 0;
     gunState.fireTimer = 0;
+    gunState.maxMissiles = maxMissiles;
+    gunState.missilesLeft = maxMissiles;
+    gunState.missileRegenTimer = 0;
+
     for (let i = 0; i < MAX_BULLETS; i++) bullets[i].active = false;
+    for (let i = 0; i < MAX_MISSILES; i++) {
+      missiles[i].active = false;
+      missiles[i].targetRef = null;
+    }
+    for (let i = 0; i < MAX_FLASHES; i++) flashes[i].active = false;
+    for (let i = 0; i < MAX_FIREBALLS; i++) fireballs[i].active = false;
+    for (let i = 0; i < MAX_SMOKE; i++) smokes[i].active = false;
     for (let i = 0; i < MAX_SPARKS; i++) sparks[i].active = false;
+    for (let i = 0; i < MAX_DEBRIS; i++) debris[i].active = false;
+    for (let i = 0; i < MAX_FLAK; i++) flaks[i].active = false;
+    for (let i = 0; i < MAX_PICKUPS; i++) pickups[i].active = false;
     for (let t = 0; t < RIBBON_TRACKS; t++) clearRibbonTrack(t);
+    smokeCursor = 0;
     boostArcGroup.visible = false;
   }
 
@@ -463,10 +1285,19 @@ export function createVfxAndWeapons(gradientTex) {
     group,
     warmupObjects,
     bullets,
+    missiles,
     gunState,
     spawnBullet,
+    spawnMissile,
+    spawnSmoke,
     spawnSpark,
+    spawnExplosion,
+    spawnFlakCloud,
+    spawnPickup,
+    breakEnemyMissileLocks,
+    hasIncomingEnemyMissile,
     tryFirePlayerGun,
+    firePlayerMissileVolley,
     pushRibbonSample,
     clearRibbonTrack,
     stepFixed,
