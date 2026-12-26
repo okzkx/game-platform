@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <!-- 棕榈海湾显示空间三段晴空渐变 -->
+    <linearGradient id="tk-sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2d8ae8" />
+      <stop offset="56%" stop-color="#7ec8f2" />
+      <stop offset="100%" stop-color="#f8ebd2" />
+    </linearGradient>
+    <radialGradient id="tk-sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="1" />
+      <stop offset="48%" stop-color="#ffe18c" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#ffe18c" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="tk-sea" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1496b5" />
+      <stop offset="100%" stop-color="#0b5f80" />
+    </linearGradient>
+    <linearGradient id="tk-asphalt" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#48505e" />
+      <stop offset="100%" stop-color="#2c323d" />
+    </linearGradient>
+    <linearGradient id="tk-body-red" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ff5952" />
+      <stop offset="55%" stop-color="#e23a34" />
+      <stop offset="100%" stop-color="#a8211c" />
+    </linearGradient>
+    <linearGradient id="tk-spark-arc" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#c56bff" stop-opacity="0.95" />
+      <stop offset="48%" stop-color="#ff9a2e" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#3fa8ff" stop-opacity="0.95" />
+    </linearGradient>
+    <linearGradient id="tk-star-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6ec7" />
+      <stop offset="35%" stop-color="#ffe066" />
+      <stop offset="70%" stop-color="#4be7ff" />
+      <stop offset="100%" stop-color="#b55cff" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. 三段晴空与热带暖阳 -->
+  <rect width="800" height="500" fill="url(#tk-sky)" />
+  <circle cx="655" cy="112" r="88" fill="url(#tk-sun)" />
+  <circle cx="655" cy="112" r="36" fill="#fff7d6" />
+
+  <!-- 轻盈晴云 -->
+  <g fill="#ffffff" opacity="0.62">
+    <ellipse cx="185" cy="136" rx="68" ry="18" />
+    <ellipse cx="220" cy="126" rx="44" ry="15" />
+    <ellipse cx="520" cy="144" rx="56" ry="14" />
+  </g>
+
+  <!-- 2. 碧蓝海面带与远景火山/灯塔 -->
+  <rect x="0" y="206" width="800" height="80" fill="url(#tk-sea)" />
+  <g stroke="#7ee8f2" stroke-width="2" opacity="0.45">
+    <line x1="60" y1="224" x2="195" y2="224" />
+    <line x1="270" y1="236" x2="430" y2="236" />
+    <line x1="590" y1="226" x2="740" y2="226" />
+  </g>
+  <!-- 火山剪影 -->
+  <polygon points="485,212 560,142 632,212" fill="#5b4a44" />
+  <polygon points="560,142 586,166 566,170 554,162" fill="#ff7426" opacity="0.78" />
+  <!-- 远景红白灯塔 -->
+  <g transform="translate(705, 168)">
+    <rect x="-8" y="0" width="16" height="42" fill="#f7f4ec" />
+    <rect x="-8" y="8" width="16" height="9" fill="#e0433e" />
+    <rect x="-8" y="26" width="16" height="9" fill="#e0433e" />
+    <polygon points="-10,0 0,-12 10,0" fill="#e0433e" />
+  </g>
+
+  <!-- 3. 两侧棕榈剪影（外围留白通透） -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M88,266 Q76,204 102,158" stroke="#8a6a45" stroke-width="11" />
+    <g stroke="#2f9a4a" stroke-width="7">
+      <path d="M102,158 Q62,146 38,168" />
+      <path d="M102,158 Q74,126 48,132" />
+      <path d="M102,158 Q134,132 162,150" />
+      <path d="M102,158 Q138,160 156,184" />
+    </g>
+    <path d="M735,286 Q744,226 716,184" stroke="#8a6a45" stroke-width="10" />
+    <g stroke="#3aa856" stroke-width="6.5">
+      <path d="M716,184 Q682,168 656,184" />
+      <path d="M716,184 Q748,162 778,176" />
+      <path d="M716,184 Q744,192 768,214" />
+    </g>
+  </g>
+
+  <!-- 4. 金沙前景与 12° 侧倾 S 弯柏油赛道 + 红白路肩 -->
+  <path d="M0,266 Q400,254 800,270 L800,500 L0,500 Z" fill="#e8cf9a" />
+  <!-- 柏油路面 -->
+  <path d="M-20,468 Q210,334 450,282 Q630,248 820,256 L820,342 Q635,342 465,392 Q275,448 160,516 L-20,516 Z" fill="url(#tk-asphalt)" />
+  <!-- 上沿红白路肩 -->
+  <path d="M-20,466 Q210,332 450,280 Q630,246 820,254" fill="none" stroke="#f7f4ec" stroke-width="14" />
+  <path d="M-20,466 Q210,332 450,280 Q630,246 820,254" fill="none" stroke="#e0433e" stroke-width="14" stroke-dasharray="32 28" />
+  <!-- 下沿红白路肩 -->
+  <path d="M148,512 Q275,442 465,390 Q635,340 820,340" fill="none" stroke="#f7f4ec" stroke-width="16" />
+  <path d="M148,512 Q275,442 465,390 Q635,340 820,340" fill="none" stroke="#e0433e" stroke-width="16" stroke-dasharray="36 30" />
+  <!-- 赛道中心白虚线 -->
+  <path d="M36,496 Q240,384 460,332 Q635,292 810,296" fill="none" stroke="#f7f4ec" stroke-width="5" stroke-dasharray="28 24" opacity="0.82" />
+
+  <!-- 5. 远处对手卡丁车（碧浪冲浪者）与悬浮 ? 道具箱 + 彩虹无敌星 -->
+  <g transform="translate(592, 266) scale(0.56)">
+    <ellipse cx="0" cy="40" rx="72" ry="16" fill="#1b202a" opacity="0.35" />
+    <rect x="-54" y="6" width="108" height="28" rx="12" fill="#19b5a8" stroke="#0d5b54" stroke-width="3" />
+    <rect x="-42" y="-6" width="84" height="18" rx="8" fill="#ff7a4d" />
+    <circle cx="-46" cy="30" r="18" fill="#1c1d21" />
+    <circle cx="46" cy="30" r="18" fill="#1c1d21" />
+    <circle cx="0" cy="-22" r="22" fill="#ff7a4d" stroke="#ffffff" stroke-width="3" />
+    <rect x="-14" y="-28" width="28" height="11" rx="5" fill="#16243a" />
+  </g>
+
+  <!-- 棱镜 ? 道具箱 -->
+  <g transform="translate(232, 264) rotate(-14)">
+    <rect x="-24" y="-24" width="48" height="48" rx="9" fill="url(#tk-star-grad)" stroke="#ffffff" stroke-width="4" opacity="0.92" />
+    <text x="0" y="12" text-anchor="middle" font-family="'Segoe UI Black','Arial Black',sans-serif" font-size="34" font-weight="900" fill="#ffffff" stroke="#1f2544" stroke-width="4" paint-order="stroke">?</text>
+  </g>
+
+  <!-- 彩虹无敌星 -->
+  <g transform="translate(152, 326) rotate(-10)">
+    <polygon points="0,-28 8,-9 28,-9 12,4 18,24 0,12 -18,24 -12,4 -28,-9 -8,-9" fill="url(#tk-star-grad)" stroke="#ffffff" stroke-width="3" />
+    <circle cx="-6" cy="-2" r="2.6" fill="#1f2544" />
+    <circle cx="6" cy="-2" r="2.6" fill="#1f2544" />
+  </g>
+
+  <!-- 6. 紫→橙→蓝三段漂移拉丝火花弧（核心视觉记忆点） -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M294,378 Q216,392 146,374" stroke="url(#tk-spark-arc)" stroke-width="18" opacity="0.45" />
+    <path d="M298,376 Q226,386 168,366" stroke="#c56bff" stroke-width="8" />
+    <path d="M312,380 Q248,398 192,392" stroke="#ff9a2e" stroke-width="6.5" />
+    <path d="M326,382 Q272,408 228,414" stroke="#3fa8ff" stroke-width="5.5" />
+    <path d="M302,374 Q256,378 214,360" stroke="#f3dcff" stroke-width="3.2" />
+  </g>
+
+  <!-- 7. 主角「烈焰鲨 Blaze Shark」3/4 英雄前视精雕矢量（宽约 300，400×250 下清晰饱满） -->
+  <g transform="translate(418, 336) rotate(-6)">
+    <!-- 贴地柔影 -->
+    <ellipse cx="4" cy="64" rx="134" ry="26" fill="#161b24" opacity="0.44" />
+    <!-- 后尾翼与端板 -->
+    <path d="M-112,-28 L-28,-46 L-18,-30 L-106,-10 Z" fill="#e23a34" stroke="#7c1814" stroke-width="3" />
+    <rect x="-118" y="-34" width="14" height="32" rx="4" fill="#f2b632" stroke="#7c1814" stroke-width="2.5" />
+    <rect x="-32" y="-50" width="14" height="30" rx="4" fill="#f2b632" stroke="#7c1814" stroke-width="2.5" />
+    <!-- 鲨鳍背脊 -->
+    <path d="M-58,-18 L-44,-66 L-16,-18 Z" fill="#e23a34" stroke="#7c1814" stroke-width="3" />
+    <!-- 双镀铬排气管 -->
+    <rect x="-126" y="4" width="28" height="12" rx="5" fill="#dce2ec" stroke="#454e5e" stroke-width="2.5" />
+    <rect x="-122" y="18" width="28" height="12" rx="5" fill="#dce2ec" stroke="#454e5e" stroke-width="2.5" />
+    <!-- 后左/前左车轮 -->
+    <g transform="translate(-82, 42)">
+      <ellipse cx="0" cy="0" rx="30" ry="34" fill="#1c1d21" />
+      <ellipse cx="4" cy="0" rx="16" ry="19" fill="#dce2ec" />
+      <ellipse cx="5" cy="0" rx="7" ry="8" fill="#f2b632" />
+    </g>
+    <!-- 车身主体与侧箱 -->
+    <path d="M-104,16 Q-96,-14 -32,-18 L74,-4 Q118,4 128,28 L120,46 L-98,46 Z" fill="url(#tk-body-red)" stroke="#7c1814" stroke-width="3.2" />
+    <path d="M-14,-8 L78,4 Q102,10 108,22 L-14,16 Z" fill="#f5f2ea" />
+    <!-- 侧箱三道金鳃纹 -->
+    <g fill="#f2b632">
+      <rect x="-32" y="18" width="9" height="18" rx="3" transform="skewX(-12)" />
+      <rect x="-14" y="18" width="9" height="18" rx="3" transform="skewX(-12)" />
+      <rect x="4" y="18" width="9" height="18" rx="3" transform="skewX(-12)" />
+    </g>
+    <!-- 前扰流翼与大灯 -->
+    <rect x="88" y="34" width="52" height="14" rx="6" fill="#f5f2ea" stroke="#2c323d" stroke-width="2.5" />
+    <ellipse cx="104" cy="14" rx="10" ry="7" fill="#fff7d6" stroke="#d99a26" stroke-width="2" />
+    <!-- Q 版车手（头盔、护目面罩、鲨鳍、飘扬金围巾） -->
+    <path d="M-16,-24 Q-52,-32 -84,-18 Q-60,-10 -22,-14 Z" fill="#f2b632" stroke="#a67214" stroke-width="2" />
+    <rect x="-16" y="-26" width="38" height="30" rx="12" fill="#d9342e" stroke="#7c1814" stroke-width="2.5" />
+    <circle cx="8" cy="-48" r="28" fill="#f5f2ea" stroke="#454e5e" stroke-width="3" />
+    <path d="M-4,-76 L8,-90 L18,-72 Z" fill="#e23a34" stroke="#7c1814" stroke-width="2.5" />
+    <path d="M8,-56 Q34,-54 34,-40 Q26,-32 6,-36 Z" fill="#16243a" stroke="#64b5f6" stroke-width="2" />
+    <path d="M16,-51 Q26,-50 28,-44" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.72" />
+    <!-- 前右与后右前倾车轮 -->
+    <g transform="translate(66, 48)">
+      <ellipse cx="0" cy="0" rx="28" ry="32" fill="#1c1d21" />
+      <ellipse cx="6" cy="0" rx="15" ry="18" fill="#dce2ec" />
+      <ellipse cx="7" cy="0" rx="6.5" ry="8" fill="#f2b632" />
+    </g>
+    <g transform="translate(-14, 52)">
+      <ellipse cx="0" cy="0" rx="28" ry="32" fill="#1c1d21" />
+      <ellipse cx="5" cy="0" rx="15" ry="18" fill="#dce2ec" />
+      <ellipse cx="6" cy="0" rx="6.5" ry="8" fill="#f2b632" />
+    </g>
+  </g>
+
+  <!-- 8. 醒目街机主标题（x=120..680 安全框内，400×250 清晰不裁切） -->
+  <text x="58" y="84" font-family="'Segoe UI Black','Arial Black','PingFang SC','Microsoft YaHei',sans-serif" font-size="60" font-weight="900" fill="#ffffff" stroke="#1f3a8a" stroke-width="11" stroke-linejoin="round" paint-order="stroke" letter-spacing="-1">TURBO KART RUSH</text>
+  <text x="62" y="122" font-family="'PingFang SC','Microsoft YaHei','Segoe UI',sans-serif" font-size="25" font-weight="800" fill="#ffffff" stroke="#1f3a8a" stroke-width="6" stroke-linejoin="round" paint-order="stroke" letter-spacing="2">超级卡丁车大奖赛 · 3D 街机漂移竞速</text>
+</svg>
