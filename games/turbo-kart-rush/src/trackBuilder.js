@@ -73,24 +73,24 @@ const OCEAN_FRAG = /* glsl */ `
     float ndv = max(dot(N, V), 0.0);
     float fresnel = min(0.52, 0.03 + 0.49 * pow(1.0 - ndv, 4.2));
 
-    // 近湾浅青 -> 碧蓝 -> 深海过渡
-    float bayFactor = smoothstep(28.0, 175.0, length(vWorldPos.xz - vec2(32.0, 20.0)));
-    vec3 shallowCol = vec3(0.11, 0.56, 0.62);
-    vec3 mainCol = vec3(0.015, 0.31, 0.45);
-    vec3 deepCol = vec3(0.008, 0.14, 0.26);
+    // 近湾浅青 -> 饱满热带碧蓝(#1496b5) -> 深蓝海过渡
+    float bayFactor = smoothstep(26.0, 185.0, length(vWorldPos.xz - vec2(32.0, 20.0)));
+    vec3 shallowCol = vec3(0.08, 0.52, 0.58);
+    vec3 mainCol = vec3(0.014, 0.29, 0.44);
+    vec3 deepCol = vec3(0.008, 0.12, 0.25);
     vec3 waterCol = mix(shallowCol, mix(mainCol, deepCol, bayFactor), smoothstep(0.0, 0.65, bayFactor));
 
-    vec3 skyReflect = mix(vec3(0.50, 0.76, 0.94), vec3(0.92, 0.86, 0.72), pow(1.0 - ndv, 2.0));
-    vec3 col = mix(waterCol, skyReflect, fresnel);
+    vec3 skyReflect = mix(vec3(0.32, 0.66, 0.90), vec3(0.78, 0.86, 0.92), pow(1.0 - ndv, 2.2));
+    vec3 col = mix(waterCol, skyReflect, fresnel * 0.78);
 
     // 阳光微闪
     vec3 H = normalize(uSunDir + V);
-    float spec = pow(max(dot(N, H), 0.0), 260.0) * 1.15;
+    float spec = pow(max(dot(N, H), 0.0), 280.0) * 1.25;
     col += vec3(1.0, 0.96, 0.84) * spec;
 
-    // 远距海天轻雾融合
-    float fogT = smoothstep(160.0, 560.0, dist);
-    col = mix(col, vec3(0.62, 0.81, 0.90), fogT * 0.72);
+    // 远距轻雾过渡（保留清澈碧蓝层次不泛白）
+    float fogT = smoothstep(220.0, 620.0, dist);
+    col = mix(col, vec3(0.42, 0.72, 0.86), fogT * 0.45);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -637,16 +637,24 @@ function buildSingleTrack(spec, textures) {
     oceanMesh.position.set(25, -1.6, 0);
     root.add(oceanMesh);
 
-    // 沙滩基底岛屿托底（柔和铺垫在赛道中段内陆，保证左侧大片开阔碧海）
-    const islandGeo = new THREE.CylinderGeometry(78, 96, 3.6, 36);
+    // 沙滩与青草内陆绿洲（严格位于赛道右侧内湾，确保左外侧大片碧海通透）
+    const islandGeo = new THREE.CylinderGeometry(58, 72, 3.2, 32);
     const islandMat = new THREE.MeshStandardMaterial({
       map: textures.sand,
       roughness: 0.94,
     });
     const islandMesh = new THREE.Mesh(islandGeo, islandMat);
-    islandMesh.position.set(54, -1.0, -32);
+    islandMesh.position.set(62, -0.9, 6);
     islandMesh.receiveShadow = true;
     root.add(islandMesh);
+
+    const grassCrown = new THREE.Mesh(
+      new THREE.CylinderGeometry(42, 52, 1.2, 28),
+      new THREE.MeshStandardMaterial({ color: 0x5ca44b, roughness: 0.92 }),
+    );
+    grassCrown.position.set(62, 0.9, 6);
+    grassCrown.receiveShadow = true;
+    root.add(grassCrown);
 
     if (spec.tunnels.length > 0) {
       const tun = buildVolcanicTunnel(frames, spec.tunnels[0]);
@@ -656,8 +664,11 @@ function buildSingleTrack(spec, textures) {
     if (spec.shortcuts.length > 0) {
       root.add(buildSandShortcut(frames, spec.shortcuts[0], textures));
     }
+
+    // 8.2.1 棕榈海湾 InstancedMesh 地标：44 棵弯干棕榈、主看台彩旗与远湾红白灯塔（保持 ≥65% 天海留白）
+    populatePalmLandmarks(frames, root, textures);
   } else {
-    // 霓虹天际夜环：10 座电青/洋红发光高架拱门 + 桥墩 + 合成波地平网格
+    // 霓虹天际夜环：10 座电青/洋红发光高架拱门 + 桥墩 + 110 座远景霓虹楼群 + 全息广告牌
     const archGeo = new THREE.TorusGeometry(ROAD_HALF_W + CURB_W + 1.1, 0.22, 10, 32, Math.PI);
     const cyanMat = new THREE.MeshStandardMaterial({
       color: 0x2de2e6,
@@ -694,6 +705,8 @@ function buildSingleTrack(spec, textures) {
     const gridHelper = new THREE.GridHelper(640, 48, 0xff3898, 0x222952);
     gridHelper.position.set(0, -10.0, 0);
     root.add(gridHelper);
+
+    populateNeonLandmarks(frames, root, textures);
   }
 
   // 生成 ? 道具箱排布锚点（每排 4 只横跨赛道）
@@ -740,6 +753,239 @@ function buildSingleTrack(spec, textures) {
     bounds: { minX, maxX, minZ, maxZ },
     landmarksRoot: new THREE.Group(),
   };
+}
+
+/** 棕榈海湾 InstancedMesh 地标：44 棵弯干棕榈、海岸主看台与远景红白灯塔 */
+function populatePalmLandmarks(frames, root, textures) {
+  const rng = createPrng(8211);
+  const p = new THREE.Vector3();
+  const t = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const r = new THREE.Vector3();
+
+  // 1. 44 棵弯干棕榈树（分批 InstancedMesh，集中锚定弯心内侧与地标区，保留 ≥65% 天海视野）
+  const treeCount = 44;
+  const trunkCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.45, 3.4, 0.1),
+    new THREE.Vector3(1.15, 7.2, 0.25),
+    new THREE.Vector3(1.55, 10.2, 0.35),
+  ]);
+  const trunkGeo = new THREE.TubeGeometry(trunkCurve, 8, 0.34, 8, false);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.92 });
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  trunkInst.castShadow = true;
+
+  // 单片弯曲羽叶，每棵树 7 片共用 1 个 InstancedMesh
+  const frondGeo = new THREE.PlaneGeometry(1.1, 4.4, 2, 6);
+  const fPos = frondGeo.getAttribute('position');
+  for (let i = 0; i < fPos.count; i++) {
+    const y = fPos.getY(i) + 2.2; // 0..4.4
+    const frac = y / 4.4;
+    const widthTaper = Math.sin(frac * Math.PI) * 1.0;
+    fPos.setX(i, fPos.getX(i) * (0.25 + widthTaper * 0.85));
+    fPos.setY(i, y * 0.28 - frac * frac * 1.45);
+    fPos.setZ(i, y);
+  }
+  frondGeo.computeVertexNormals();
+  const frondMat = new THREE.MeshStandardMaterial({
+    color: 0x3ba851,
+    roughness: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const frondInst = new THREE.InstancedMesh(frondGeo, frondMat, treeCount * 7);
+  frondInst.castShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const frondDummy = new THREE.Object3D();
+  let fIdx = 0;
+  let placed = 0;
+
+  for (let i = 0; i < 64 && placed < treeCount; i++) {
+    const s = wrap01(i / 64 + 0.02);
+    // 避开火山隧道区间与沙滩近道内部
+    if (s > 0.49 && s < 0.64) continue;
+    sampleTrackFrame(frames, s, p, t, n, r);
+    const side = s > 0.66 && s < 0.80 ? -1 : i % 3 === 0 ? -1 : 1;
+    const dist = 14.5 + rng() * 14.0;
+    const scale = 0.85 + rng() * 0.45;
+    const yaw = rng() * Math.PI * 2;
+    const tx = p.x + r.x * side * dist;
+    const tz = p.z + r.z * side * dist;
+    const ty = Math.max(-0.8, p.y - 2.2);
+
+    dummy.position.set(tx, ty, tz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(placed, dummy.matrix);
+
+    const crownX = tx + (Math.cos(yaw) * 1.55 + Math.sin(yaw) * 0.35) * scale;
+    const crownY = ty + 10.2 * scale;
+    const crownZ = tz + (-Math.sin(yaw) * 1.55 + Math.cos(yaw) * 0.35) * scale;
+
+    for (let k = 0; k < 7; k++) {
+      frondDummy.position.set(crownX, crownY, crownZ);
+      frondDummy.rotation.set(0.12 + (k % 2) * 0.14, yaw + (k / 7) * Math.PI * 2, 0);
+      frondDummy.scale.setScalar(scale);
+      frondDummy.updateMatrix();
+      frondInst.setMatrixAt(fIdx++, frondDummy.matrix);
+    }
+    placed++;
+  }
+  trunkInst.count = placed;
+  frondInst.count = fIdx;
+  trunkInst.instanceMatrix.needsUpdate = true;
+  frondInst.instanceMatrix.needsUpdate = true;
+  root.add(trunkInst);
+  root.add(frondInst);
+
+  // 2. 起跑直道左侧内湾海岸主看台（严格避开任何弯道，观众面向起跑直道）
+  const standGroup = new THREE.Group();
+  sampleTrackFrame(frames, 0.075, p, t, n, r);
+  const back = t.clone().negate();
+  standGroup.position.copy(p).addScaledVector(r, -20.0);
+  standGroup.position.y = p.y - 0.5;
+  standGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, n, back));
+
+  const standBase = new THREE.Mesh(
+    new THREE.BoxGeometry(9.5, 6.2, 32),
+    new THREE.MeshStandardMaterial({ color: 0xf0ebe0, roughness: 0.8 }),
+  );
+  standBase.position.set(-3.5, 3.1, 0);
+  standBase.castShadow = true;
+  standBase.receiveShadow = true;
+  standGroup.add(standBase);
+
+  const crowdSlope = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 8.0),
+    new THREE.MeshStandardMaterial({ map: textures.crowd, roughness: 0.88 }),
+  );
+  crowdSlope.rotation.y = Math.PI / 2;
+  crowdSlope.rotation.x = -0.38;
+  crowdSlope.position.set(1.6, 4.2, 0);
+  standGroup.add(crowdSlope);
+
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(11.0, 0.55, 34),
+    new THREE.MeshStandardMaterial({ color: 0xf7f4ec, roughness: 0.42 }),
+  );
+  roof.position.set(-2.2, 8.8, 0);
+  roof.rotation.z = 0.1;
+  roof.castShadow = true;
+  standGroup.add(roof);
+
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.8, 34.2),
+    new THREE.MeshStandardMaterial({ color: 0xe0433e, roughness: 0.4 }),
+  );
+  stripe.position.set(3.2, 8.2, 0);
+  standGroup.add(stripe);
+  root.add(standGroup);
+
+  // 3. 远湾红白条纹灯塔（点状视觉锚点，不成墙）
+  const lhGroup = new THREE.Group();
+  lhGroup.position.set(-72, -1.6, 86);
+  const rockBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(7.5, 11, 4.2, 12),
+    new THREE.MeshStandardMaterial({ color: 0x6c655c, roughness: 0.94, flatShading: true }),
+  );
+  rockBase.position.y = 2.0;
+  lhGroup.add(rockBase);
+  for (let b = 0; b < 6; b++) {
+    const rBot = 3.2 - b * 0.25;
+    const rTop = 3.2 - (b + 1) * 0.25;
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBot, 3.2, 18),
+      new THREE.MeshStandardMaterial({ color: b % 2 === 0 ? 0xe0433e : 0xf7f4ec, roughness: 0.55 }),
+    );
+    seg.position.y = 5.4 + b * 3.2;
+    lhGroup.add(seg);
+  }
+  const dome = new THREE.Mesh(
+    new THREE.ConeGeometry(2.1, 2.8, 18),
+    new THREE.MeshStandardMaterial({ color: 0xe0433e, roughness: 0.45 }),
+  );
+  dome.position.y = 25.4;
+  lhGroup.add(dome);
+  root.add(lhGroup);
+}
+
+/** 霓虹天际夜环 InstancedMesh 地标：高架桥墩、远景亮窗摩天楼群与全息灯牌 */
+function populateNeonLandmarks(frames, root, textures) {
+  const rng = createPrng(8222);
+  const p = new THREE.Vector3();
+  const t = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const r = new THREE.Vector3();
+
+  // 1. 高架桥墩（间距约 24 单位，托举上下双层高架）
+  const pierCount = 36;
+  const pierGeo = new THREE.BoxGeometry(2.4, 28, 2.4);
+  const pierMat = new THREE.MeshStandardMaterial({ color: 0x151a33, roughness: 0.65, metalness: 0.45 });
+  const pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < pierCount; i++) {
+    const s = i / pierCount;
+    // 避开立交正下方主车道中心
+    if (Math.abs(s - 0.48) < 0.03) {
+      dummy.scale.set(0, 0, 0);
+    } else {
+      sampleTrackFrame(frames, s, p, t, n, r);
+      dummy.position.set(p.x, p.y - DECK_DEPTH - 14.0, p.z);
+      dummy.rotation.set(0, Math.atan2(t.x, t.z), 0);
+      dummy.scale.set(1, 1, 1);
+    }
+    dummy.updateMatrix();
+    pierInst.setMatrixAt(i, dummy.matrix);
+  }
+  pierInst.instanceMatrix.needsUpdate = true;
+  root.add(pierInst);
+
+  // 2. 108 座错落远景亮窗摩天楼群（环绕赛道外围，顶部留出 65% 星夜天空）
+  const bldgCount = 108;
+  const bldgGeo = new THREE.BoxGeometry(1, 1, 1);
+  const bldgMat = new THREE.MeshStandardMaterial({
+    color: 0x151a33,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: textures.buildingWindows,
+    emissiveIntensity: 0.95,
+    roughness: 0.6,
+    metalness: 0.35,
+  });
+  const bldgInst = new THREE.InstancedMesh(bldgGeo, bldgMat, bldgCount);
+  for (let i = 0; i < bldgCount; i++) {
+    const angle = (i / bldgCount) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+    const radius = 175 + rng() * 140;
+    const w = 14 + rng() * 20;
+    const d = 14 + rng() * 20;
+    const h = 24 + rng() * 68;
+    dummy.position.set(Math.cos(angle) * radius, -10 + h * 0.5, Math.sin(angle) * radius);
+    dummy.rotation.set(0, rng() * Math.PI, 0);
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    bldgInst.setMatrixAt(i, dummy.matrix);
+  }
+  bldgInst.instanceMatrix.needsUpdate = true;
+  root.add(bldgInst);
+
+  // 3. 6 块全息悬浮霓虹广告牌（位于高架弯外侧，点缀合成波氛围）
+  const signGeo = new THREE.PlaneGeometry(9.2, 4.6);
+  for (let i = 0; i < 6; i++) {
+    const s = wrap01(0.14 + i * 0.155);
+    sampleTrackFrame(frames, s, p, t, n, r);
+    const signMat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xff3898 : 0x2de2e6,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    });
+    const sign = new THREE.Mesh(signGeo, signMat);
+    const side = i % 2 === 0 ? 1 : -1;
+    sign.position.copy(p).addScaledVector(r, side * 14.5).addScaledVector(n, 6.4);
+    sign.lookAt(p.x, p.y + 4.0, p.z);
+    root.add(sign);
+  }
 }
 
 /** 创建双赛道世界管理器（一次性构建两赛道，切换仅切显隐） */

@@ -1,13 +1,13 @@
 /**
  * L4 超级卡丁车大奖赛（Turbo Kart Rush）应用主编排入口
- * 当前阶段（8.1.2）：双立体赛道 + 1/120s 固定子步漂移物理 + 零 GC 特效池闭环验证。
+ * 当前阶段（8.2.1）：集成 4 款 26+ 部件精雕卡丁车、Q 版车手与双赛道 InstancedMesh 地标。
  */
 import * as THREE from 'three';
-import { createRoundedBoxGeometry } from './src/mathSpline.js';
 import { createProceduralTextures } from './src/proceduralTextures.js';
 import { createStageAndPost } from './src/stageAndPost.js';
 import { createTrackWorld } from './src/trackBuilder.js';
 import { createKartPhysics, KART_COUNT } from './src/kartPhysics.js';
+import { createKartGarage } from './src/kartFactory.js';
 import { createVfxPools } from './src/vfxPools.js';
 
 const FIXED_DT = 1 / 120;
@@ -15,55 +15,25 @@ const container = document.getElementById('canvas-wrap');
 const stage = createStageAndPost(container);
 const texBundle = createProceduralTextures(stage.renderer.capabilities.getMaxAnisotropy());
 const trackWorld = createTrackWorld(texBundle.textures);
+const garage = createKartGarage(texBundle.textures);
 const vfx = createVfxPools(texBundle.textures);
 const physics = createKartPhysics();
 
 stage.scene.add(trackWorld.group);
+stage.scene.add(garage.raceGroup);
+stage.scene.add(garage.showcaseGroup);
 stage.scene.add(vfx.group);
 
-// 8.1.2 临时底盘验证载具（8.2.1 将替换为 4 款 26 部件精雕卡丁车与 Q 版车手）
-const testMeshes = [];
-const chassisGeo = createRoundedBoxGeometry(1.5, 0.52, 2.5, 0.06);
-const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.26, 20);
-wheelGeo.rotateZ(Math.PI / 2);
-const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.9 });
-const palette = [0xe23a34, 0x19b5a8, 0x3f6b3a, 0x7b3fe4, 0x1f3a8a, 0xf6d33c, 0xe8642a, 0xff8fc0];
-
-for (let i = 0; i < KART_COUNT; i++) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    chassisGeo,
-    new THREE.MeshPhysicalMaterial({ color: palette[i], clearcoat: 1.0, roughness: 0.3 }),
-  );
-  body.position.y = 0.44;
-  body.castShadow = true;
-  g.add(body);
-
-  const wheels = [];
-  const offsets = [
-    [-0.78, 0.24, 0.85],
-    [0.78, 0.24, 0.85],
-    [-0.82, 0.24, -0.82],
-    [0.82, 0.24, -0.82],
-  ];
-  for (const [wx, wy, wz] of offsets) {
-    const piv = new THREE.Group();
-    piv.position.set(wx, wy, wz);
-    const wm = new THREE.Mesh(wheelGeo, wheelMat);
-    wm.castShadow = true;
-    piv.add(wm);
-    g.add(piv);
-    wheels.push({ piv, wm });
-  }
-  stage.scene.add(g);
-  testMeshes.push({ root: g, wheels });
-}
-
 let activeTrackId = 'palm_cove';
+let selectedArchIdx = 0;
 stage.setTrackMood(activeTrackId);
 trackWorld.setActiveTrack(activeTrackId);
-physics.resetGrid(trackWorld);
-stage.warmupPipeline([...trackWorld.warmupObjects, ...vfx.warmupObjects]);
+const initialRoster = garage.buildRosterForSelection(selectedArchIdx);
+garage.applyRosterVisuals(initialRoster);
+physics.resetGrid(trackWorld, initialRoster);
+garage.showcaseGroup.visible = false;
+
+stage.warmupPipeline([...trackWorld.warmupObjects, ...garage.warmupObjects, ...vfx.warmupObjects]);
 
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
@@ -74,7 +44,6 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
-let mode = 'racing';
 let camViewIndex = 0;
 let acc = 0;
 let lastNow = performance.now();
@@ -91,33 +60,29 @@ const inputs = Array.from({ length: KART_COUNT }, () => ({
   drift: false,
 }));
 
-// 暴露 8.1.2 临时物理回归自检钩子（仅 ?autotest=1）
+let snapCamNext = true;
+
 if (new URLSearchParams(location.search).get('autotest') === '1') {
-  window.__TKR_812__ = {
-    driveDriftTest() {
+  window.__TKR_821__ = {
+    viewGrid(trackId = 'palm_cove') {
+      activeTrackId = trackId;
+      trackWorld.setActiveTrack(trackId);
+      stage.setTrackMood(trackId);
+      physics.resetGrid(trackWorld, garage.buildRosterForSelection(selectedArchIdx));
+      garage.syncRaceKarts(physics.karts, elapsed, stage.isNightMode());
+      snapCamNext = true;
+      return { trackId, kartCount: physics.karts.length };
+    },
+    viewDriftClose() {
       physics.placeKartAt(0, trackWorld, 0.16, 0, 48);
-      for (let i = 0; i < 420; i++) {
+      for (let i = 0; i < 290; i++) {
         inputs[0].throttle = 1;
-        inputs[0].steer = i < 15 ? 0 : 0.9;
-        inputs[0].drift = i >= 12 && i < 410;
+        inputs[0].steer = i < 15 ? 0 : 0.92;
+        inputs[0].drift = i >= 12;
         physics.stepFixed(FIXED_DT, trackWorld, inputs, true);
         vfx.update(FIXED_DT, i * FIXED_DT, physics.karts, stage.camera);
       }
-      const p = physics.karts[0];
-      return {
-        s: +p.s.toFixed(4),
-        speed: +p.forwardSpeed.toFixed(1),
-        driftTier: p.driftTier,
-        driftCharge: +p.driftChargeSec.toFixed(2),
-        boostTimer: +p.boostTimer.toFixed(2),
-      };
-    },
-    switchTrack(id) {
-      activeTrackId = id;
-      trackWorld.setActiveTrack(id);
-      stage.setTrackMood(id);
-      physics.resetGrid(trackWorld);
-      vfx.clearAll();
+      return { driftTier: physics.karts[0].driftTier, wheelSpin: +physics.karts[0].wheelSpinAngle.toFixed(2) };
     },
   };
 }
@@ -134,8 +99,7 @@ function tick(now) {
   lastNow = now;
   elapsed += dt;
 
-  // 读取玩家键盘输入，其余车辆巡航前进
-  inputs[0].throttle = keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0.92;
+  inputs[0].throttle = keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0.85;
   inputs[0].brake = keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0;
   inputs[0].steer =
     (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
@@ -143,7 +107,7 @@ function tick(now) {
   inputs[0].drift = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight');
 
   for (let i = 1; i < KART_COUNT; i++) {
-    inputs[i].throttle = 0.85;
+    inputs[i].throttle = 0.82;
     inputs[i].brake = 0;
     inputs[i].steer = 0;
     inputs[i].drift = false;
@@ -165,19 +129,7 @@ function tick(now) {
   });
   shake = Math.max(0, shake - dt * 2.4);
 
-  for (let i = 0; i < KART_COUNT; i++) {
-    const k = physics.karts[i];
-    const m = testMeshes[i];
-    m.root.position.copy(k.pos);
-    m.root.position.y += k.suspBob;
-    m.root.quaternion.copy(k.headingQuat);
-    m.root.scale.setScalar(k.visualScale);
-    for (let w = 0; w < 4; w++) {
-      if (w < 2) m.wheels[w].piv.rotation.y = -k.wheelSteerAngle;
-      m.wheels[w].wm.rotation.x = k.wheelSpinAngle;
-    }
-  }
-
+  garage.syncRaceKarts(physics.karts, elapsed, stage.isNightMode());
   trackWorld.updateDynamicTrack(dt, elapsed);
   vfx.update(dt, elapsed, physics.karts, stage.camera);
 
@@ -185,7 +137,7 @@ function tick(now) {
   const anchors = trackWorld.getNearestLightAnchors(player.pos);
   stage.updateDynamicLights(player.pos, player.forward, anchors, player.inTunnel);
   stage.updateCamera(dt, {
-    mode,
+    mode: 'racing',
     camViewIndex,
     pos: player.pos,
     forward: player.forward,
@@ -197,8 +149,9 @@ function tick(now) {
     driftActive: player.isDrifting,
     shake,
     elapsed,
-    snap: elapsed < 0.05,
+    snap: snapCamNext || elapsed < 0.05,
   });
+  snapCamNext = false;
   stage.renderFrame(dt, elapsed);
 }
 rafId = window.requestAnimationFrame(tick);
@@ -206,9 +159,7 @@ rafId = window.requestAnimationFrame(tick);
 window.addEventListener('pagehide', () => {
   window.cancelAnimationFrame(rafId);
   window.removeEventListener('resize', onResize);
-  chassisGeo.dispose();
-  wheelGeo.dispose();
-  wheelMat.dispose();
+  garage.dispose();
   vfx.dispose();
   trackWorld.dispose();
   texBundle.dispose();
