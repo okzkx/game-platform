@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { clamp, expDamp, GARDEN_ANCHORS, lerp } from './pondMath.js';
 
-/** 4 套禅意天气视觉配置（严格按晴日/朝雾/暮色/细雨夜庭定调，白昼去灯自发光、夜雨冷蓝托底） */
+/** 4 套禅意天气视觉配置（精修晴日京都翠绿/朝雾暖乳白/暮色紫金/夜雨深靛镜水与冷蓝石缘托底） */
 export const WEATHER_PRESETS = Object.freeze([
   {
     id: 'sunlit_zen',
@@ -13,129 +13,129 @@ export const WEATHER_PRESETS = Object.freeze([
     skyTop: new THREE.Color('#cfe0e6'),
     skyHor: new THREE.Color('#f4efe0'),
     sunColor: new THREE.Color('#fff4dc'),
-    sunIntensity: 3.15,
+    sunIntensity: 2.95,
     sunPos: new THREE.Vector3(10.5, 13.8, -8.2),
-    hemiSky: new THREE.Color('#dfe8ec'),
-    hemiGround: new THREE.Color('#6b6250'),
-    hemiIntensity: 0.72,
+    hemiSky: new THREE.Color('#e2ebe8'),
+    hemiGround: new THREE.Color('#6f6858'),
+    hemiIntensity: 0.76,
     moonRimColor: new THREE.Color('#9fb4d8'),
     moonRimIntensity: 0.0001,
     lanternLightIntensity: 0.0001,
     lanternEmissive: 0.0,
     floatingLanternLightGain: 0.35,
-    floatingLanternEmissive: 0.12,
+    floatingLanternEmissive: 0.14,
     causticStrength: 1.0,
-    waterShallow: new THREE.Color('#7bc8bc'),
-    waterDeep: new THREE.Color('#184b49'),
-    waterRoughness: 0.04,
-    waterSparkle: 0.92,
-    fogColor: new THREE.Color('#eae8dc'),
+    waterShallow: new THREE.Color('#5faea3'),
+    waterDeep: new THREE.Color('#163e3c'),
+    waterRoughness: 0.045,
+    waterSparkle: 0.72,
+    fogColor: new THREE.Color('#ece9dd'),
     fogDensity: 0.004,
     mistOverlay: 0.0,
     rainAmount: 0.0,
     petalRate: 1.0,
     bloomThreshold: 1.04,
-    bloomStrength: 0.06,
+    bloomStrength: 0.05,
     exposure: 1.02,
     pmremMix: 0.0,
-    envIntensity: 0.62,
+    envIntensity: 0.56,
   },
   {
     id: 'morning_mist',
     label: '朝雾禅庭',
-    skyTop: new THREE.Color('#dce6e2'),
-    skyHor: new THREE.Color('#eef0ea'),
-    sunColor: new THREE.Color('#eef2ea'),
-    sunIntensity: 1.95,
-    sunPos: new THREE.Vector3(11.0, 10.5, -7.0),
-    hemiSky: new THREE.Color('#e3ece8'),
-    hemiGround: new THREE.Color('#7a776d'),
-    hemiIntensity: 0.92,
-    moonRimColor: new THREE.Color('#b6c8c4'),
+    skyTop: new THREE.Color('#eeece4'),
+    skyHor: new THREE.Color('#f5f3ec'),
+    sunColor: new THREE.Color('#faf6ec'),
+    sunIntensity: 2.15,
+    sunPos: new THREE.Vector3(11.0, 11.2, -7.0),
+    hemiSky: new THREE.Color('#f1efe8'),
+    hemiGround: new THREE.Color('#8c867a'),
+    hemiIntensity: 1.08,
+    moonRimColor: new THREE.Color('#dcd8ce'),
     moonRimIntensity: 0.16,
     lanternLightIntensity: 0.0001,
     lanternEmissive: 0.0,
-    floatingLanternLightGain: 0.45,
+    floatingLanternLightGain: 0.42,
     floatingLanternEmissive: 0.18,
-    causticStrength: 0.34,
-    waterShallow: new THREE.Color('#8ec3bb'),
-    waterDeep: new THREE.Color('#2d524e'),
-    waterRoughness: 0.06,
-    waterSparkle: 0.35,
-    fogColor: new THREE.Color('#dce6e2'),
-    fogDensity: 0.032,
-    mistOverlay: 0.24,
+    causticStrength: 0.15,
+    waterShallow: new THREE.Color('#7db0a7'),
+    waterDeep: new THREE.Color('#2d4d49'),
+    waterRoughness: 0.07,
+    waterSparkle: 0.22,
+    fogColor: new THREE.Color('#eeece4'),
+    fogDensity: 0.042,
+    mistOverlay: 0.36,
     rainAmount: 0.0,
     petalRate: 0.55,
-    bloomThreshold: 1.02,
+    bloomThreshold: 1.0,
     bloomStrength: 0.08,
-    exposure: 1.04,
-    pmremMix: 0.15,
-    envIntensity: 0.56,
+    exposure: 1.18,
+    pmremMix: 0.1,
+    envIntensity: 0.52,
   },
   {
     id: 'lantern_dusk',
     label: '暮色灯笼',
-    skyTop: new THREE.Color('#34294a'),
-    skyHor: new THREE.Color('#c97654'),
-    sunColor: new THREE.Color('#ffaf72'),
-    sunIntensity: 1.52,
+    skyTop: new THREE.Color('#392c5c'),
+    skyHor: new THREE.Color('#e6a45a'),
+    sunColor: new THREE.Color('#f4c48a'),
+    sunIntensity: 1.12,
     sunPos: new THREE.Vector3(-12.5, 6.2, -9.0),
-    hemiSky: new THREE.Color('#8e6a82'),
-    hemiGround: new THREE.Color('#342a26'),
-    hemiIntensity: 0.58,
-    moonRimColor: new THREE.Color('#ffb58a'),
-    moonRimIntensity: 0.48,
+    hemiSky: new THREE.Color('#66628c'),
+    hemiGround: new THREE.Color('#333442'),
+    hemiIntensity: 0.76,
+    moonRimColor: new THREE.Color('#9ea2dc'),
+    moonRimIntensity: 0.58,
     lanternLightIntensity: 4.8,
-    lanternEmissive: 1.85,
-    floatingLanternLightGain: 1.45,
-    floatingLanternEmissive: 1.25,
-    causticStrength: 0.36,
-    waterShallow: new THREE.Color('#5a8686'),
-    waterDeep: new THREE.Color('#1c2d35'),
+    lanternEmissive: 2.15,
+    floatingLanternLightGain: 1.25,
+    floatingLanternEmissive: 2.35,
+    causticStrength: 0.16,
+    waterShallow: new THREE.Color('#3c576e'),
+    waterDeep: new THREE.Color('#182438'),
     waterRoughness: 0.055,
-    waterSparkle: 0.72,
-    fogColor: new THREE.Color('#6f4f5c'),
+    waterSparkle: 0.42,
+    fogColor: new THREE.Color('#5a5476'),
     fogDensity: 0.018,
     mistOverlay: 0.08,
     rainAmount: 0.0,
     petalRate: 0.7,
     bloomThreshold: 0.84,
     bloomStrength: 0.24,
-    exposure: 0.96,
-    pmremMix: 0.78,
-    envIntensity: 0.42,
+    exposure: 0.98,
+    pmremMix: 0.8,
+    envIntensity: 0.4,
   },
   {
     id: 'rainy_night',
     label: '细雨夜庭',
-    skyTop: new THREE.Color('#091322'),
-    skyHor: new THREE.Color('#162942'),
-    sunColor: new THREE.Color('#7aa4dc'),
-    sunIntensity: 0.62,
-    sunPos: new THREE.Vector3(-8.5, 11.5, -10.5),
-    hemiSky: new THREE.Color('#274066'),
-    hemiGround: new THREE.Color('#141c24'),
-    hemiIntensity: 0.62,
-    moonRimColor: new THREE.Color('#8fb6ef'),
-    moonRimIntensity: 1.55,
-    lanternLightIntensity: 6.4,
-    lanternEmissive: 2.35,
-    floatingLanternLightGain: 1.85,
-    floatingLanternEmissive: 1.65,
-    causticStrength: 0.06,
-    waterShallow: new THREE.Color('#244a54'),
-    waterDeep: new THREE.Color('#0b1922'),
-    waterRoughness: 0.11,
-    waterSparkle: 0.42,
-    fogColor: new THREE.Color('#112034'),
-    fogDensity: 0.028,
-    mistOverlay: 0.14,
+    skyTop: new THREE.Color('#0c172b'),
+    skyHor: new THREE.Color('#1b2d4a'),
+    sunColor: new THREE.Color('#8bb4ea'),
+    sunIntensity: 0.42,
+    sunPos: new THREE.Vector3(-9.5, 13.5, -10.5),
+    hemiSky: new THREE.Color('#345282'),
+    hemiGround: new THREE.Color('#16263d'),
+    hemiIntensity: 0.78,
+    moonRimColor: new THREE.Color('#96bef5'),
+    moonRimIntensity: 1.25,
+    lanternLightIntensity: 5.2,
+    lanternEmissive: 2.55,
+    floatingLanternLightGain: 1.08,
+    floatingLanternEmissive: 2.45,
+    causticStrength: 0.0,
+    waterShallow: new THREE.Color('#173554'),
+    waterDeep: new THREE.Color('#0b1b30'),
+    waterRoughness: 0.1,
+    waterSparkle: 0.08,
+    fogColor: new THREE.Color('#102038'),
+    fogDensity: 0.024,
+    mistOverlay: 0.08,
     rainAmount: 1.0,
-    petalRate: 0.15,
-    bloomThreshold: 0.8,
-    bloomStrength: 0.31,
-    exposure: 0.96,
+    petalRate: 0.1,
+    bloomThreshold: 0.82,
+    bloomStrength: 0.25,
+    exposure: 1.06,
     pmremMix: 1.0,
     envIntensity: 0.36,
   },
@@ -223,7 +223,8 @@ function createPostComposer(renderer) {
         vec4 s1 = texture2D(tScene, vUv + vec2( 0.5, -0.5) * uTexel);
         vec4 s2 = texture2D(tScene, vUv + vec2(-0.5,  0.5) * uTexel);
         vec4 s3 = texture2D(tScene, vUv + vec2( 0.5,  0.5) * uTexel);
-        vec3 col = (s0.rgb * s0.a + s1.rgb * s1.a + s2.rgb * s2.a + s3.rgb * s3.a) * 0.25;
+        // 直接按预乘场景 RGB 均值提取高亮，避免纯天空区 (a=0) 的加色雨丝与烛晕被错误清零
+        vec3 col = (s0.rgb + s1.rgb + s2.rgb + s3.rgb) * 0.25;
         float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
         float soft = smoothstep(uThreshold - 0.14, uThreshold + 0.24, lum);
         vec3 bloomCol = col * soft * min(1.0, (lum - uThreshold + 0.22) / max(lum, 1e-4));
@@ -332,20 +333,21 @@ function createPostComposer(renderer) {
         float skyT = smoothstep(0.0, 1.0, vUv.y);
         vec3 bgSrgb = mix(uSkyHorSrgb, uSkyTopSrgb, pow(skyT, 0.85));
 
-        // 仅对 3D 场景与保 Alpha 泛光做 ACES 色调映射与编码
+        // 仅对 3D 场景与保 Alpha 泛光做 ACES 色调映射，同时保留纯天空区 (a≈0) 的加色夜雨与辉光避免地平线硬裁切
         float a = clamp(fg.a, 0.0, 1.0);
         vec3 fgLin = (fg.rgb / max(a, 1e-4)) * uExposure;
         vec3 fgMapped = linearToSrgb(acesFilm(fgLin));
+        vec3 skyAdd = linearToSrgb(acesFilm(fg.rgb * uExposure)) * (1.0 - smoothstep(0.0, 0.02, a));
         vec3 bloomSrgb = linearToSrgb(acesFilm(bloomLin * uExposure));
 
-        // 朝雾/夜雨轻薄高位空气透视层（只轻染上沿，保留池心焦散锐利度）
-        vec3 comp = mix(bgSrgb, fgMapped, a) + bloomSrgb;
-        float topMist = smoothstep(0.55, 1.0, vUv.y) * uMistOverlay;
-        comp = mix(comp, uSkyHorSrgb, topMist);
+        // 朝雾/夜雨轻薄高位乳白空气透视层（放缓高光压缩、保池心清澈通透）
+        vec3 comp = mix(bgSrgb, fgMapped, a) + skyAdd + bloomSrgb;
+        float farMist = smoothstep(0.32, 0.98, vUv.y) * uMistOverlay;
+        comp = mix(comp, uSkyHorSrgb, farMist);
 
-        // 克制镜头暗角增强微距居中焦点
+        // 克制镜头微暗角（避免周边砂地出现宽厚黑圈）
         vec2 dv = vUv - 0.5;
-        float vig = 1.0 - dot(dv, dv) * 0.16;
+        float vig = 1.0 - dot(dv, dv) * 0.08;
         gl_FragColor = vec4(clamp(comp * vig, 0.0, 1.0), 1.0);
       }
     `,
@@ -374,6 +376,8 @@ function createPostComposer(renderer) {
   }
 
   function render(worldScene, worldCamera, curWeather) {
+    // 关闭 autoReset 后在单帧入口统一清零，准确累计主场景、阴影与后处理的真实 DrawCall
+    renderer.info.reset();
     // 1. 渲染 3D 场景至透明离屏目标（保留真实 Alpha 遮罩）
     renderer.setRenderTarget(sceneRT);
     renderer.setClearColor(0x000000, 0);
@@ -461,8 +465,9 @@ export function createStageLighting(container, camera) {
     preserveDrawingBuffer: true,
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  // 主画布色调映射由保 Alpha 终合成着色器独占，避免背景二次压灰
+  // 主画布色调映射由保 Alpha 终合成着色器独占，关闭 info.autoReset 以保留完整多 Pass DrawCall 统计
   renderer.toneMapping = THREE.NoToneMapping;
+  renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -505,8 +510,8 @@ export function createStageLighting(container, camera) {
   moonRimLight.position.set(-10.0, 6.5, 9.5);
   scene.add(moonRimLight);
 
-  // 4. 雪见石灯笼火袋暖烛点光源（白昼强制 0.0001，暮色与夜雨摇曳点亮）
-  const stoneLanternLight = new THREE.PointLight('#ff9b3d', 0.0001, 7.8, 1.6);
+  // 4. 雪见石灯笼火袋暖烛点光源（收紧影响半径至 5.0m 避免暖光把夜雨深靛池底染成棕褐）
+  const stoneLanternLight = new THREE.PointLight('#ff9b3d', 0.0001, 5.0, 2.0);
   stoneLanternLight.position.set(
     GARDEN_ANCHORS.lanternPos.x,
     GARDEN_ANCHORS.lanternPos.y + 0.56,
@@ -514,10 +519,10 @@ export function createStageLighting(container, camera) {
   );
   scene.add(stoneLanternLight);
 
-  // 5~9. 五盏漂浮和纸水灯循环复用点光源池
+  // 5~9. 五盏漂浮和纸水灯循环复用点光源池（紧致近距暖晕 2.4m，防止全池底被染棕）
   const lanternLightSlots = [];
   for (let i = 0; i < 5; i++) {
-    const pt = new THREE.PointLight('#ffb15a', 0.0001, 5.2, 1.75);
+    const pt = new THREE.PointLight('#ffb15a', 0.0001, 2.4, 2.0);
     pt.position.set(0, -10, 0);
     scene.add(pt);
     lanternLightSlots.push(pt);

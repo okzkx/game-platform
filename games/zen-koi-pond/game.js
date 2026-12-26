@@ -26,7 +26,7 @@ const koiSchool = createKoiSchool(
   garden.sharedCausticUniforms,
   stage.renderer.capabilities.getMaxAnisotropy(),
 );
-const life = createGardenLife();
+const life = createGardenLife(garden.glowTex);
 const audio = createZenAudio();
 
 stage.scene.add(garden.group);
@@ -45,6 +45,8 @@ let dirtyRender = true;
 let weatherTransitionLeft = 0;
 let saveTimerId = 0;
 let lastScoreSubmitted = 0;
+let savedWeatherPref = null;
+let userChangedWeather = false;
 
 /** 按平台三主题映射默认禅意天气（确保深色主题不开出刺眼白屏） */
 function defaultWeatherForTheme(theme) {
@@ -101,6 +103,7 @@ function maybeSubmitHarmonyScore() {
 const hud = createZenHud({
   onWeatherSelect(idx) {
     audio.unlock();
+    userChangedWeather = true;
     stage.setWeatherTarget(idx, false);
     hud.setWeatherUI(idx);
     if (idx === 1) ripples.calmWaves(0.55);
@@ -181,21 +184,21 @@ function handleGardenEvent(ev) {
   }
 }
 
+function onKoiConsumeFood(foodIdx) {
+  if (life.consumeFood(foodIdx)) {
+    audio.playKoiGulp();
+  }
+}
+
+function onKoiSurfaceRipple(x, z, r, str, foam) {
+  ripples.injectDrop(x, z, r, str, foam);
+}
+
 function stepSimulationFixed(fixedDt) {
   elapsed += fixedDt;
   ripples.stepFixed(fixedDt);
   life.stepFixed(fixedDt, stage.curWeather, ripples, handleGardenEvent);
-  koiSchool.stepFixed(
-    fixedDt,
-    elapsed,
-    life.foodItems,
-    (foodIdx) => {
-      if (life.consumeFood(foodIdx)) {
-        audio.playKoiGulp();
-      }
-    },
-    (x, z, r, str, foam) => ripples.injectDrop(x, z, r, str, foam),
-  );
+  koiSchool.stepFixed(fixedDt, elapsed, life.foodItems, onKoiConsumeFood, onKoiSurfaceRipple);
 }
 
 function syncAndRender(renderDt, forceShadow = false) {
@@ -219,16 +222,17 @@ let lastTapAt = 0;
 let lastTapX = 0;
 let lastTapZ = 0;
 const hitPos = { x: 0, y: 0, z: 0 };
+const ndcOut = { x: 0, y: 0 };
 
 function clientToNdc(ev) {
   const rect = wrap.getBoundingClientRect();
-  return {
-    x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
-    y: -(((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1),
-  };
+  ndcOut.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+  ndcOut.y = -(((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+  return ndcOut;
 }
 
 function onPointerDown(ev) {
+  if (ev.button > 2) return; // 忽略鼠标侧键，防止误触发左键池面互动
   if (ev.target && ev.target.closest && ev.target.closest('[data-hud-interactive]')) return;
   audio.unlock();
   activePointerId = ev.pointerId;
@@ -250,7 +254,7 @@ function onPointerDown(ev) {
     const nowMs = performance.now();
     const isDoubleTap =
       nowMs - lastTapAt < 340 && Math.hypot(hitPos.x - lastTapX, hitPos.z - lastTapZ) < 1.1;
-    lastTapAt = nowMs;
+    lastTapAt = isDoubleTap ? 0 : nowMs;
     lastTapX = hitPos.x;
     lastTapZ = hitPos.z;
 
@@ -355,6 +359,7 @@ function onKeyDown(ev) {
     dirtyRender = true;
   } else if (k >= '1' && k <= '4') {
     const idx = Number(k) - 1;
+    userChangedWeather = true;
     stage.setWeatherTarget(idx, false);
     hud.setWeatherUI(idx);
     if (idx === 1) ripples.calmWaves(0.55);
@@ -421,9 +426,19 @@ if (sdk) {
       sdk.onThemeChange((theme) => {
         hostTheme = theme || 'light';
         hud.setThemeUI(hostTheme);
-        const mapped = defaultWeatherForTheme(hostTheme);
-        stage.setWeatherTarget(mapped, false);
-        hud.setWeatherUI(mapped);
+        // 消除启动读档与异步下发主题竞态：玩家未手改且存档匹配新主题时恢复偏好天气
+        let nextIdx = defaultWeatherForTheme(hostTheme);
+        if (
+          !userChangedWeather &&
+          savedWeatherPref &&
+          savedWeatherPref.v === SAVE_SCHEMA_VERSION &&
+          savedWeatherPref.savedTheme === hostTheme &&
+          typeof savedWeatherPref.weatherIdx === 'number'
+        ) {
+          nextIdx = savedWeatherPref.weatherIdx;
+        }
+        stage.setWeatherTarget(nextIdx, false);
+        hud.setWeatherUI(nextIdx);
         weatherTransitionLeft = 1.6;
         dirtyRender = true;
       }),
@@ -446,10 +461,12 @@ if (sdk) {
           audio.setAudioState({ local: raw.localMuted });
           hud.setAudioUI(audio.isMuted());
         }
-        // 仅当存档版本一致且与当前宿主深浅主题一致时恢复天气，防止浅色存档覆盖深色宿主默认夜雨
-        if (raw.v === SAVE_SCHEMA_VERSION && raw.savedTheme === hostTheme && typeof raw.weatherIdx === 'number') {
-          stage.setWeatherTarget(raw.weatherIdx, true);
-          hud.setWeatherUI(stage.getWeatherIndex());
+        if (raw.v === SAVE_SCHEMA_VERSION && typeof raw.weatherIdx === 'number') {
+          savedWeatherPref = { v: raw.v, savedTheme: raw.savedTheme, weatherIdx: raw.weatherIdx };
+          if (!userChangedWeather && raw.savedTheme === hostTheme) {
+            stage.setWeatherTarget(raw.weatherIdx, true);
+            hud.setWeatherUI(stage.getWeatherIndex());
+          }
         }
         hud.syncStats(totalFeeds, totalLanterns);
         dirtyRender = true;
@@ -512,12 +529,12 @@ function frame(now) {
     if (dirtyRender || weatherTransitionLeft > 0) {
       const done = weatherTransitionLeft > 0 && weatherTransitionLeft - dt <= 0;
       weatherTransitionLeft = Math.max(0, weatherTransitionLeft - dt);
-      orbit.update(dt, false);
+      const camMoving = orbit.update(dt, false);
       stage.updateWeather(dt, elapsed, done);
       life.syncVisuals(0, elapsed, stage.curWeather, ripples, stage, orbit.camera);
       garden.sync(elapsed, stage.curWeather, life.activeLanterns);
       stage.renderFrame(0, true);
-      dirtyRender = pointerMode === 'orbit';
+      dirtyRender = pointerMode === 'orbit' || camMoving;
     }
     return;
   }

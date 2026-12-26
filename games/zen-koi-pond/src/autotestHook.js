@@ -72,15 +72,21 @@ export function installAutotestHook(ctx) {
     if (id === 'v3_feed_and_shishi') {
       ctx.resetWorld();
       setRuntime({ weatherIdx: 0, theme: 'light', pureMode: false, paused: false, tool: 'feed' });
-      // 精准拨至鹿威し倾水峰值并抛洒鱼食，双帧连拍验证大涟漪扩展与抢食动画
-      life.setShishiPhaseTime(7.24);
-      life.spawnFoodCluster(0.35, 0.25, ripples);
-      life.spawnFoodCluster(-0.45, -0.15, ripples);
-      stepFixedN(18);
+      // 精准停留在倾水弧线饱满入水并激起大水环与水花的高光瞬间 (τ≈7.42s)
+      life.spawnFoodCluster(0.15, 0.25, ripples);
+      life.spawnFoodCluster(-0.35, -0.05, ripples);
+      life.setShishiPhaseTime(6.62);
+      stepFixedN(92);
+      life.spawnFoodCluster(0.0, 0.15, ripples);
+      hud.syncStats(3, 0);
+      stepFixedN(6);
+      // 补注倾水落点活跃水花确保定格帧清晰呈现尾端飞溅水珠
+      life.spawnSplash(-3.28, 1.44, 1.35);
+      stepFixedN(4);
       orbit.setPose(
-        THREE.MathUtils.degToRad(28),
-        THREE.MathUtils.degToRad(47),
-        11.6,
+        THREE.MathUtils.degToRad(26),
+        THREE.MathUtils.degToRad(46),
+        11.2,
         new THREE.Vector3(-0.75, -0.18, 0.45),
         true,
       );
@@ -111,6 +117,7 @@ export function installAutotestHook(ctx) {
       life.spawnFloatingLantern(1.45, -1.15, ripples);
       life.spawnFloatingLantern(0.25, 1.45, ripples);
       life.spawnFloatingLantern(-2.35, 0.85, ripples);
+      hud.syncStats(0, 4);
       stepFixedN(110);
       orbit.setPose(
         THREE.MathUtils.degToRad(26),
@@ -128,6 +135,7 @@ export function installAutotestHook(ctx) {
       setRuntime({ weatherIdx: 3, theme: 'dark', pureMode: false, paused: false, tool: 'lantern' });
       life.spawnFloatingLantern(-1.35, 0.75, ripples);
       life.spawnFloatingLantern(1.75, -0.55, ripples);
+      hud.syncStats(0, 2);
       stepFixedN(170);
       orbit.setPose(
         THREE.MathUtils.degToRad(22),
@@ -143,9 +151,18 @@ export function installAutotestHook(ctx) {
     if (id === 'v7_pure_and_narrow') {
       ctx.resetWorld();
       setRuntime({ weatherIdx: 0, theme: 'warm_beige', pureMode: false, paused: false, tool: 'feed' });
+      // 实际放漂 2 盏水灯并微调窄屏构图带入樱花枝梢与西北石灯，确保场景辨识度与 HUD 计数“水灯 2”一致
+      life.spawnFloatingLantern(-1.35, -0.75, ripples);
+      life.spawnFloatingLantern(1.45, 0.55, ripples);
       hud.syncStats(6, 2);
       stepFixedN(140);
-      orbit.resetPose(true);
+      orbit.setPose(
+        THREE.MathUtils.degToRad(26),
+        THREE.MathUtils.degToRad(52),
+        13.2,
+        new THREE.Vector3(0.55, -0.18, 0.55),
+        true,
+      );
       ctx.syncAndRender(0.016, true);
       return getSnapshot();
     }

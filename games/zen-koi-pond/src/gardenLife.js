@@ -1,7 +1,6 @@
 /**
- * L2 庭院动态生境与交互对象池（9s 鹿威し竹筒 / 18 片露珠睡莲+4 莲花 / 樱枝落瓣 / 5 槽水灯池 / 鱼食 / 水花 / 夜雨丝）
- * 职责边界：全部动态粒子与装置采用 InstancedMesh 与定长对象池，热循环零堆分配；
- * 露珠与水花采用透明菲涅耳暗环+点状高光贴图（严禁实心白球），水灯 1 对 1 复用 stageLighting 常驻 5 盏点光源。
+ * L2 庭院动态生境与交互对象池（1.45× 鹿威し竹筒+石钵 / 18 片露珠睡莲+4 莲花 / 樱枝心形落瓣 / 5 槽截锥和纸水灯 / 鱼食 / 水花 / 细雨丝）
+ * 职责边界：全部动态 InstancedMesh 关闭误视锥剔除并纳入 dispose() 完整释放 GPU 实例缓冲，热循环零堆分配。
  */
 import * as THREE from 'three';
 import {
@@ -27,25 +26,7 @@ const SPLASH_POOL_SIZE = 48;
 const RAIN_COUNT = 320;
 const LANTERN_POOL_SIZE = 5;
 
-/** 离屏生成柔和径向水灯暖光晕贴图 */
-function createWarmGlowTex(size = 128) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0.0, 'rgba(255, 224, 152, 0.90)');
-  g.addColorStop(0.32, 'rgba(255, 166, 74, 0.42)');
-  g.addColorStop(0.68, 'rgba(220, 114, 38, 0.10)');
-  g.addColorStop(1.0, 'rgba(180, 74, 22, 0.0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** 离屏生成空心高光透明水珠/水花纹理（菲涅耳暗环 + 点状高光，彻底杜绝实心白球） */
+/** 离屏生成空心菲涅耳高光水珠/水花贴图（杜绝实心白球） */
 function createHollowDropletTex(size = 96) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -55,28 +36,77 @@ function createHollowDropletTex(size = 96) {
   const cy = size * 0.5;
   const r = size * 0.44;
 
-  // 透明中心 + 微微折射菲涅耳暗环边缘
   const ring = ctx.createRadialGradient(cx, cy, r * 0.18, cx, cy, r);
-  ring.addColorStop(0.0, 'rgba(220, 242, 240, 0.10)');
-  ring.addColorStop(0.62, 'rgba(150, 198, 194, 0.28)');
-  ring.addColorStop(0.84, 'rgba(42, 68, 66, 0.46)');
-  ring.addColorStop(0.95, 'rgba(244, 252, 250, 0.72)');
+  ring.addColorStop(0.0, 'rgba(220, 242, 240, 0.08)');
+  ring.addColorStop(0.62, 'rgba(150, 198, 194, 0.24)');
+  ring.addColorStop(0.84, 'rgba(42, 68, 66, 0.44)');
+  ring.addColorStop(0.95, 'rgba(244, 252, 250, 0.68)');
   ring.addColorStop(1.0, 'rgba(244, 252, 250, 0.0)');
   ctx.fillStyle = ring;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // 左上角清透点状日光高光 + 右下柔反光月牙
   const spec = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.32, 0, cx - r * 0.3, cy - r * 0.32, r * 0.28);
-  spec.addColorStop(0.0, 'rgba(255, 255, 250, 0.96)');
-  spec.addColorStop(0.55, 'rgba(245, 252, 248, 0.38)');
+  spec.addColorStop(0.0, 'rgba(255, 255, 250, 0.94)');
+  spec.addColorStop(0.55, 'rgba(245, 252, 248, 0.34)');
   spec.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = spec;
   ctx.beginPath();
   ctx.arc(cx - r * 0.3, cy - r * 0.32, r * 0.28, 0, Math.PI * 2);
   ctx.fill();
 
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 离屏生成柔和心形微缺口樱花瓣 Alpha+颜色贴图（彻底杜绝尖锐白色三角碎片伪影） */
+function createCherryPetalTexture(size = 96) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.54);
+  const s = size * 0.38;
+  const grad = ctx.createRadialGradient(0, s * 0.2, s * 0.1, 0, -s * 0.1, s * 1.15);
+  grad.addColorStop(0.0, 'rgba(235, 178, 192, 0.95)');
+  grad.addColorStop(0.58, 'rgba(242, 198, 208, 0.90)');
+  grad.addColorStop(1.0, 'rgba(248, 218, 224, 0.82)');
+  ctx.fillStyle = grad;
+
+  // 心形樱瓣剪影（顶部微 V 缺口，根部收尖）
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.85);
+  ctx.bezierCurveTo(-s * 0.95, s * 0.35, -s * 0.92, -s * 0.65, -s * 0.22, -s * 0.9);
+  ctx.lineTo(0, -s * 0.58);
+  ctx.lineTo(s * 0.22, -s * 0.9);
+  ctx.bezierCurveTo(s * 0.92, -s * 0.65, s * 0.95, s * 0.35, 0, s * 0.85);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 离屏生成两端柔和渐隐的细雨针丝透明纹理（呈现诗意江南/京都细雨，杜绝粗白木棍感） */
+function createRainStreakTexture(w = 16, h = 128) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.0, 'rgba(157, 176, 208, 0.0)');
+  g.addColorStop(0.28, 'rgba(157, 176, 208, 0.42)');
+  g.addColorStop(0.75, 'rgba(176, 196, 224, 0.78)');
+  g.addColorStop(1.0, 'rgba(196, 214, 236, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(w * 0.28, 0, w * 0.44, h);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -93,14 +123,13 @@ function createLilyPadTexture(size = 256) {
   const r = size * 0.5;
 
   const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-  grad.addColorStop(0.0, '#364d2d');
-  grad.addColorStop(0.52, '#476338');
-  grad.addColorStop(0.86, '#627641');
-  grad.addColorStop(1.0, '#6e7e47');
+  grad.addColorStop(0.0, '#344a2a');
+  grad.addColorStop(0.52, '#456036');
+  grad.addColorStop(0.86, '#5f733f');
+  grad.addColorStop(1.0, '#6a7a44');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // 放射状柔和叶脉
   ctx.strokeStyle = 'rgba(136, 158, 96, 0.28)';
   ctx.lineWidth = 1.6;
   for (let i = 0; i < 18; i++) {
@@ -116,7 +145,7 @@ function createLilyPadTexture(size = 256) {
   return tex;
 }
 
-/** 离屏生成京都和纸纤维微纹理（用于漂浮和纸水灯灯罩） */
+/** 离屏生成京都和纸纤维微纹理 */
 function createWashiTexture(size = 128) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -124,7 +153,7 @@ function createWashiTexture(size = 128) {
   const ctx = canvas.getContext('2d');
   const rng = createRng(7042);
 
-  ctx.fillStyle = '#f3e6c8';
+  ctx.fillStyle = '#f5e7ca';
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 120; i++) {
     ctx.strokeStyle = i % 2 === 0 ? 'rgba(196, 174, 134, 0.24)' : 'rgba(255, 250, 238, 0.34)';
@@ -143,7 +172,7 @@ function createWashiTexture(size = 128) {
   return tex;
 }
 
-/** 构造 18° V 形缺口睡莲叶薄盘几何体（微弧叶缘不扁平） */
+/** 构造 18° V 形缺口睡莲叶薄盘几何体 */
 function createNotchedLilyGeometry() {
   const segments = 28;
   const notchHalf = THREE.MathUtils.degToRad(9.5);
@@ -159,7 +188,6 @@ function createNotchedLilyGeometry() {
     const edgeRipple = 1.0 + 0.03 * Math.sin(t * Math.PI * 7.0);
     const x = Math.cos(a) * edgeRipple;
     const z = Math.sin(a) * edgeRipple;
-    // 外缘微翘 0.02m 形成真实浮水碗缘
     const y = 0.016 + 0.006 * Math.sin(t * Math.PI * 5.0);
     positions.push(x, y, z);
     uvs.push(0.5 + x * 0.48, 0.5 + z * 0.48);
@@ -175,145 +203,277 @@ function createNotchedLilyGeometry() {
   return geo;
 }
 
-/** 构造 16 瓣双层粉白睡莲花雕塑（直径 0.24m，花瓣 #f6e6ea + 暖金花心 #e8b84a） */
-function createLotusFlowerGroup(disposables) {
-  const flower = new THREE.Group();
+/** 构造宽瓣杯状 16 瓣双层粉白睡莲花雕塑（圆润宽花瓣取代细针星芒，3 个共享 InstancedMesh 合批） */
+function createLotusFlowersBatch(lilyPads, hostIndices, disposables, rng) {
   const outerMat = new THREE.MeshStandardMaterial({
-    color: '#f2d9e0',
-    roughness: 0.48,
+    color: '#efc6d4',
+    roughness: 0.56,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
   const innerMat = new THREE.MeshStandardMaterial({
-    color: '#faf0f2',
-    roughness: 0.42,
+    color: '#fae9ee',
+    roughness: 0.48,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
   const stamenMat = new THREE.MeshStandardMaterial({
-    color: '#e8b84a',
+    color: '#e6b23e',
     roughness: 0.52,
-    metalness: 0.05,
+    metalness: 0.04,
   });
-  const petalGeo = new THREE.ConeGeometry(0.034, 0.13, 5);
-  petalGeo.scale(1.0, 1.0, 0.34);
-  petalGeo.translate(0, 0.062, 0);
-  const centerGeo = new THREE.SphereGeometry(0.028, 10, 8);
-  disposables.push(outerMat, innerMat, stamenMat, petalGeo, centerGeo);
+  // 宽阔微弧杯状莲瓣（俯视呈丰润花瓣轮廓，绝不显成尖细白色星芒）
+  const petalGeo = new THREE.SphereGeometry(0.055, 8, 6, 0, Math.PI, 0, Math.PI);
+  petalGeo.scale(0.86, 1.38, 0.36);
+  petalGeo.translate(0, 0.064, 0);
+  const centerGeo = new THREE.SphereGeometry(0.032, 10, 8);
 
-  // 外层 9 瓣舒展，内层 7 瓣微拢
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    const p = new THREE.Mesh(petalGeo, outerMat);
-    p.rotation.y = a;
-    p.rotation.z = 1.08;
-    p.castShadow = true;
-    flower.add(p);
+  const count = hostIndices.length;
+  const outerInst = new THREE.InstancedMesh(petalGeo, outerMat, count * 9);
+  const innerInst = new THREE.InstancedMesh(petalGeo, innerMat, count * 7);
+  const centerInst = new THREE.InstancedMesh(centerGeo, stamenMat, count);
+  outerInst.frustumCulled = false;
+  innerInst.frustumCulled = false;
+  centerInst.frustumCulled = false;
+  outerInst.castShadow = true;
+  disposables.push(outerMat, innerMat, stamenMat, petalGeo, centerGeo, outerInst, innerInst, centerInst);
+
+  const flowers = hostIndices.map((padIdx) => ({
+    padIdx,
+    rotY: rng() * Math.PI * 2,
+  }));
+
+  const parentObj = new THREE.Object3D();
+  const childObj = new THREE.Object3D();
+  const matTmp = new THREE.Matrix4();
+
+  function sync(rippleField, waveSample) {
+    let oi = 0;
+    let ii = 0;
+    for (let f = 0; f < flowers.length; f++) {
+      const fl = flowers[f];
+      const pad = lilyPads[fl.padIdx];
+      rippleField.sampleWaveAt(pad.x, pad.z, waveSample);
+      parentObj.position.set(pad.x + 0.04, 0.022 + waveSample.h * 0.7, pad.z - 0.03);
+      parentObj.rotation.set(
+        clamp(waveSample.dhdz * 0.38, -0.15, 0.15),
+        fl.rotY,
+        clamp(-waveSample.dhdx * 0.38, -0.15, 0.15),
+      );
+      parentObj.scale.setScalar(1.0);
+      parentObj.updateMatrix();
+
+      for (let p = 0; p < 9; p++) {
+        childObj.position.set(0, 0, 0);
+        childObj.rotation.set(0, (p / 9) * Math.PI * 2, 1.08);
+        childObj.scale.setScalar(1.0);
+        childObj.updateMatrix();
+        matTmp.multiplyMatrices(parentObj.matrix, childObj.matrix);
+        outerInst.setMatrixAt(oi++, matTmp);
+      }
+      for (let p = 0; p < 7; p++) {
+        childObj.position.set(0, 0, 0);
+        childObj.rotation.set(0, (p / 7) * Math.PI * 2 + 0.35, 0.62);
+        childObj.scale.setScalar(0.76);
+        childObj.updateMatrix();
+        matTmp.multiplyMatrices(parentObj.matrix, childObj.matrix);
+        innerInst.setMatrixAt(ii++, matTmp);
+      }
+      childObj.position.set(0, 0.028, 0);
+      childObj.rotation.set(0, 0, 0);
+      childObj.scale.set(1, 0.72, 1);
+      childObj.updateMatrix();
+      matTmp.multiplyMatrices(parentObj.matrix, childObj.matrix);
+      centerInst.setMatrixAt(f, matTmp);
+    }
+    outerInst.instanceMatrix.needsUpdate = true;
+    innerInst.instanceMatrix.needsUpdate = true;
+    centerInst.instanceMatrix.needsUpdate = true;
   }
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.35;
-    const p = new THREE.Mesh(petalGeo, innerMat);
-    p.scale.setScalar(0.76);
-    p.rotation.y = a;
-    p.rotation.z = 0.62;
-    flower.add(p);
-  }
-  const core = new THREE.Mesh(centerGeo, stamenMat);
-  core.position.y = 0.028;
-  core.scale.set(1, 0.72, 1);
-  flower.add(core);
-  return flower;
+
+  return { meshes: [outerInst, innerInst, centerInst], sync };
 }
 
-/** 构造每 9 秒倾水并回落敲石的西南岸「鹿威し（Shishi-odoshi）」竹筒装置 */
+/** 构造 1.45× 视觉体量的西南岸「鹿威し（Shishi-odoshi）」竹筒装置 + 蹲踞石钵与宽幅白沫弧形倾水带 */
 function createShishiOdoshi(disposables) {
   const root = new THREE.Group();
   const base = GARDEN_ANCHORS.shishiBase;
   const drop = GARDEN_ANCHORS.shishiPourDrop;
   root.position.set(base.x, base.y, base.z);
-  // 精准朝向池内落水点 (-3.52, 1.56)
   const aimYaw = Math.atan2(drop.x - base.x, drop.z - base.z);
   root.rotation.y = aimYaw;
+  root.scale.setScalar(1.42);
 
+  // 足立美术馆式低饱和旧竹色板（枯绿青竹 + 陈年暖褐竹，彻底消除高饱和黄绿塑料感）
   const bambooFreshMat = new THREE.MeshStandardMaterial({
-    color: '#8f9458',
-    roughness: 0.42,
-    metalness: 0.02,
+    color: '#6b704b',
+    roughness: 0.54,
+    metalness: 0.01,
   });
   const bambooAgedMat = new THREE.MeshStandardMaterial({
-    color: '#b4a368',
-    roughness: 0.5,
-    metalness: 0.02,
+    color: '#918358',
+    roughness: 0.6,
+    metalness: 0.01,
   });
   const boreDarkMat = new THREE.MeshStandardMaterial({
-    color: '#2d291d',
-    roughness: 0.85,
+    color: '#2a261a',
+    roughness: 0.88,
   });
-  const knockStoneMat = new THREE.MeshStandardMaterial({
-    color: '#4e4c48',
-    roughness: 0.56,
-    metalness: 0.04,
+  const basinStoneMat = new THREE.MeshStandardMaterial({
+    color: '#86847b',
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
+  });
+  const basinRimAccentMat = new THREE.MeshStandardMaterial({
+    color: '#9c998e',
+    roughness: 0.84,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
+  });
+  const basinPoolMat = new THREE.MeshStandardMaterial({
+    color: '#245854',
+    roughness: 0.08,
+    metalness: 0.12,
+    envMapIntensity: 0.85,
   });
   const waterStreamMat = new THREE.MeshStandardMaterial({
-    color: '#d9f1ef',
+    color: '#b8dedb',
     transparent: true,
-    opacity: 0.68,
-    roughness: 0.08,
-    metalness: 0.04,
+    opacity: 0.56,
+    roughness: 0.14,
+    metalness: 0.0,
     depthWrite: false,
   });
-  disposables.push(bambooFreshMat, bambooAgedMat, boreDarkMat, knockStoneMat, waterStreamMat);
+  // 倾水带专用半透明纵流噪声水帘着色器（清晰液态青白水弧，尾端散化入水花）
+  const pourStreamUniforms = { uTime: { value: 0 } };
+  const pourStreamMat = new THREE.ShaderMaterial({
+    uniforms: pourStreamUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float flow1 = 0.5 + 0.5 * sin(vUv.x * 24.0 - uTime * 22.0 + vUv.y * 10.0);
+        float flow2 = 0.5 + 0.5 * cos(vUv.x * 38.0 - uTime * 30.0 - vUv.y * 16.0);
+        float streaks = 0.45 + 0.55 * (flow1 * 0.62 + flow2 * 0.38);
+        float endSoft = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
+        float edgeRim = 0.68 + 0.32 * abs(cos(vUv.y * 6.2831));
+        vec3 col = mix(vec3(0.74, 0.92, 0.93), vec3(0.97, 0.995, 1.0), streaks * 0.72 * edgeRim);
+        float alpha = clamp(endSoft * (0.34 + streaks * 0.34) * edgeRim, 0.0, 0.66);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  disposables.push(
+    bambooFreshMat,
+    bambooAgedMat,
+    boreDarkMat,
+    basinStoneMat,
+    basinRimAccentMat,
+    basinPoolMat,
+    waterStreamMat,
+    pourStreamMat,
+  );
 
-  // 1. 左右两根竹支架与横轴
-  const postGeo = new THREE.CylinderGeometry(0.028, 0.032, 0.52, 10);
-  const pinGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.24, 8);
+  // 0. 高辨识度厚壁八棱雕刻手水钵石臼（稳坐岸石前端高出石面，厚实石壁+凿刻前溢口+反光静水面）
+  const tsukubaiGroup = new THREE.Group();
+  tsukubaiGroup.position.set(0.0, 0.24, 0.16);
+
+  const bowlOuterGeo = new THREE.CylinderGeometry(0.38, 0.3, 0.34, 8, 2);
+  const bPos = bowlOuterGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const px = bPos.getX(i);
+    const py = bPos.getY(i);
+    const pz = bPos.getZ(i);
+    const n = 1.0 + 0.045 * Math.sin(px * 9.0 + py * 6.0) * Math.cos(pz * 8.0);
+    bPos.setXYZ(i, px * n, py, pz * n);
+  }
+  bowlOuterGeo.computeVertexNormals();
+  // 厚石臼顶缘八棱圈（清楚勾勒石壁厚度与中央深池）
+  const rimRingGeo = new THREE.RingGeometry(0.22, 0.385, 8);
+  rimRingGeo.rotateX(-Math.PI * 0.5);
+  const rimLipGeo = new THREE.CylinderGeometry(0.39, 0.38, 0.055, 8, 1, true);
+  const bowlWaterGeo = new THREE.CircleGeometry(0.225, 16);
+  bowlWaterGeo.rotateX(-Math.PI * 0.5);
+  const notchGeo = new THREE.BoxGeometry(0.12, 0.07, 0.15);
+  disposables.push(bowlOuterGeo, rimRingGeo, rimLipGeo, bowlWaterGeo, notchGeo);
+
+  const basinBody = new THREE.Mesh(bowlOuterGeo, basinStoneMat);
+  basinBody.position.y = 0.02;
+  basinBody.castShadow = true;
+  basinBody.receiveShadow = true;
+  const rimTop = new THREE.Mesh(rimRingGeo, basinRimAccentMat);
+  rimTop.position.y = 0.192;
+  const rimWall = new THREE.Mesh(rimLipGeo, basinRimAccentMat);
+  rimWall.position.y = 0.165;
+  const basinPool = new THREE.Mesh(bowlWaterGeo, basinPoolMat);
+  basinPool.position.y = 0.186;
+  // 前沿手工凿刻引水缺口
+  const frontNotch = new THREE.Mesh(notchGeo, basinPoolMat);
+  frontNotch.position.set(0, 0.175, 0.3);
+  tsukubaiGroup.add(basinBody, rimTop, rimWall, basinPool, frontNotch);
+  root.add(tsukubaiGroup);
+
+  // 1. 左右两根竹支架与横轴（架于石臼之上清晰可见）
+  const postGeo = new THREE.CylinderGeometry(0.03, 0.034, 0.56, 12);
+  const pinGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.26, 8);
   pinGeo.rotateZ(Math.PI * 0.5);
   disposables.push(postGeo, pinGeo);
 
   const postL = new THREE.Mesh(postGeo, bambooFreshMat);
-  postL.position.set(-0.095, 0.24, 0.0);
+  postL.position.set(-0.105, 0.44, -0.02);
   postL.castShadow = true;
   const postR = new THREE.Mesh(postGeo, bambooFreshMat);
-  postR.position.set(0.095, 0.24, 0.0);
+  postR.position.set(0.105, 0.44, -0.02);
   postR.castShadow = true;
   const pin = new THREE.Mesh(pinGeo, bambooAgedMat);
-  pin.position.set(0, 0.34, 0);
+  pin.position.set(0, 0.56, -0.02);
   root.add(postL, postR, pin);
 
-  // 2. 敲击青石枕（尾端 z ≈ -0.30 处）
-  const knockGeo = new THREE.DodecahedronGeometry(0.15, 1);
-  knockGeo.scale(1.15, 0.62, 1.05);
+  // 2. 敲击深色河石枕
+  const knockGeo = new THREE.SphereGeometry(0.145, 14, 10);
+  knockGeo.scale(1.18, 0.58, 1.04);
   disposables.push(knockGeo);
-  const knockStone = new THREE.Mesh(knockGeo, knockStoneMat);
-  knockStone.position.set(0, 0.07, -0.32);
+  const knockStone = new THREE.Mesh(knockGeo, basinStoneMat);
+  knockStone.position.set(0, 0.3, -0.34);
   knockStone.castShadow = true;
   knockStone.receiveShadow = true;
   root.add(knockStone);
 
   // 3. 进水立竹管 + 倾斜导水嘴 + 持续细流
-  const pipeVGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.92, 12);
-  const spoutGeo = new THREE.CylinderGeometry(0.025, 0.028, 0.56, 10);
-  const trickleGeo = new THREE.CylinderGeometry(0.009, 0.014, 0.36, 8);
+  const pipeVGeo = new THREE.CylinderGeometry(0.04, 0.046, 0.96, 12);
+  const spoutGeo = new THREE.CylinderGeometry(0.028, 0.031, 0.58, 10);
+  const trickleGeo = new THREE.CylinderGeometry(0.013, 0.019, 0.4, 8);
   disposables.push(pipeVGeo, spoutGeo, trickleGeo);
 
   const pipeV = new THREE.Mesh(pipeVGeo, bambooFreshMat);
-  pipeV.position.set(0, 0.46, -0.44);
+  pipeV.position.set(0, 0.64, -0.46);
   pipeV.castShadow = true;
   const spout = new THREE.Mesh(spoutGeo, bambooFreshMat);
-  spout.position.set(0, 0.78, -0.18);
+  spout.position.set(0, 0.98, -0.2);
   spout.rotation.x = Math.PI * 0.5 + 0.16;
   spout.castShadow = true;
   const trickle = new THREE.Mesh(trickleGeo, waterStreamMat);
-  trickle.position.set(0, 0.57, 0.08);
+  trickle.position.set(0, 0.76, 0.06);
   root.add(pipeV, spout, trickle);
 
-  // 4. 枢轴活动空心竹筒（长 0.72m，直径 0.09m，3 圈竹节环 + 前口 35° 斜切黑孔）
+  // 4. 枢轴活动空心竹筒
   const rockerPivot = new THREE.Group();
-  rockerPivot.position.set(0, 0.34, 0.0);
-  const tubeGeo = new THREE.CylinderGeometry(0.045, 0.046, 0.72, 14);
+  rockerPivot.position.set(0, 0.56, -0.02);
+  const tubeGeo = new THREE.CylinderGeometry(0.048, 0.049, 0.74, 14);
   tubeGeo.rotateX(Math.PI * 0.5);
-  const nodeRingGeo = new THREE.TorusGeometry(0.047, 0.006, 6, 14);
-  const boreGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.08, 12);
+  const nodeRingGeo = new THREE.TorusGeometry(0.05, 0.0065, 6, 14);
+  const boreGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.08, 12);
   boreGeo.rotateX(Math.PI * 0.5);
   disposables.push(tubeGeo, nodeRingGeo, boreGeo);
 
@@ -329,25 +489,25 @@ function createShishiOdoshi(disposables) {
     rockerPivot.add(ring);
   }
   const bore = new THREE.Mesh(boreGeo, boreDarkMat);
-  bore.position.set(0, 0.003, 0.38);
+  bore.position.set(0, 0.003, 0.39);
   rockerPivot.add(bore);
 
-  // 前倾倾泻的弧形清泉水柱（仅倾水阶段激活，启动 PSO 预热会展开编译）
+  // 柔透清泉倾水带（半径 0.036m 自然饱满液态水弧 + 半透明纵流噪声着色器）
   const pourCurve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(0, 0.12, 0.36),
-    new THREE.Vector3(0, 0.08, 0.74),
-    new THREE.Vector3(0, -0.28, 1.06),
+    new THREE.Vector3(0, 0.33, 0.35),
+    new THREE.Vector3(0, 0.24, 0.72),
+    new THREE.Vector3(0, -0.22, 1.04),
   );
-  const pourGeo = new THREE.TubeGeometry(pourCurve, 14, 0.022, 8, false);
+  const pourGeo = new THREE.TubeGeometry(pourCurve, 18, 0.036, 10, false);
+  pourGeo.scale(1.25, 0.88, 1.0);
   disposables.push(pourGeo);
-  const pourMesh = new THREE.Mesh(pourGeo, waterStreamMat);
+  const pourMesh = new THREE.Mesh(pourGeo, pourStreamMat);
   pourMesh.visible = false;
   pourMesh.renderOrder = 7;
   root.add(pourMesh);
 
   root.add(rockerPivot);
 
-  /** 根据 9s 局部周期时间 τ 计算竹筒仰角（正=前端微抬蓄水，负=前倾倾水） */
   function evalAngle(tau) {
     if (tau < 6.3) return SHISHI_REST_ANGLE;
     if (tau < 6.9) {
@@ -370,17 +530,11 @@ function createShishiOdoshi(disposables) {
     return SHISHI_REST_ANGLE;
   }
 
-  return {
-    root,
-    rockerPivot,
-    pourMesh,
-    trickle,
-    evalAngle,
-  };
+  return { root, rockerPivot, pourMesh, trickle, pourStreamUniforms, evalAngle };
 }
 
-/** 构造东北角悬垂入画的京都苍劲樱花枝（花色 #f7d9df / #efbcc8，不遮池心焦点） */
-function createSakuraBranch(disposables) {
+/** 构造东岸中段优雅探出的京都樱花枝（彻底避让右上 HUD 胶囊，心形花瓣柔和通透） */
+function createSakuraBranch(disposables, petalTex) {
   const group = new THREE.Group();
   const anchor = GARDEN_ANCHORS.sakuraAnchor;
   group.position.set(anchor.x, anchor.y, anchor.z);
@@ -388,37 +542,43 @@ function createSakuraBranch(disposables) {
   const barkMat = new THREE.MeshStandardMaterial({
     color: '#3a2a24',
     roughness: 0.88,
-    metalness: 0.02,
+    metalness: 0.01,
   });
   const blossomLightMat = new THREE.MeshStandardMaterial({
-    color: '#f7d9df',
-    roughness: 0.62,
+    map: petalTex,
+    color: '#f7d8df',
+    transparent: true,
+    alphaTest: 0.25,
+    roughness: 0.64,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
   const blossomDeepMat = new THREE.MeshStandardMaterial({
-    color: '#efbcc8',
-    roughness: 0.6,
+    map: petalTex,
+    color: '#eebab7',
+    transparent: true,
+    alphaTest: 0.25,
+    roughness: 0.62,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
   disposables.push(barkMat, blossomLightMat, blossomDeepMat);
 
-  // 主干向池面东北隅优雅探出（从粗 0.065 渐细至 0.015）
+  // 枝干根部向右延伸至画幅外缘，自然探入庭院水面无悬空断头感
   const mainCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.8, 0.35, -0.55),
-    new THREE.Vector3(-0.35, 0.18, -0.05),
-    new THREE.Vector3(-1.45, -0.06, 0.42),
-    new THREE.Vector3(-2.35, -0.22, 0.72),
+    new THREE.Vector3(2.65, 0.62, -0.78),
+    new THREE.Vector3(0.85, 0.32, -0.32),
+    new THREE.Vector3(-0.45, 0.12, 0.08),
+    new THREE.Vector3(-1.38, -0.08, 0.38),
+    new THREE.Vector3(-2.15, -0.22, 0.58),
   ]);
-  const mainGeo = new THREE.TubeGeometry(mainCurve, 22, 0.048, 8, false);
+  const mainGeo = new THREE.TubeGeometry(mainCurve, 26, 0.054, 8, false);
   const pos = mainGeo.attributes.position;
-  // 按沿程渐细收梢（避免均匀圆管）
   for (let i = 0; i < pos.count; i++) {
     const px = pos.getX(i);
-    const t = clamp((0.8 - px) / 3.2, 0, 1);
+    const t = clamp((2.65 - px) / 4.85, 0, 1);
     const cPt = mainCurve.getPoint(t);
-    const shrink = lerp(1.25, 0.24, t);
+    const shrink = lerp(1.38, 0.22, t);
     pos.setXYZ(
       i,
       cPt.x + (pos.getX(i) - cPt.x) * shrink,
@@ -433,17 +593,16 @@ function createSakuraBranch(disposables) {
   mainBranch.castShadow = true;
   group.add(mainBranch);
 
-  // 两根细斜侧枝
   const subCurves = [
     new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.65, 0.12, 0.1),
-      new THREE.Vector3(-1.18, 0.26, 0.58),
-      new THREE.Vector3(-1.62, 0.18, 0.96),
+      new THREE.Vector3(-0.62, 0.1, 0.12),
+      new THREE.Vector3(-1.12, 0.22, 0.62),
+      new THREE.Vector3(-1.54, 0.12, 0.96),
     ]),
     new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-1.25, -0.02, 0.34),
-      new THREE.Vector3(-1.72, 0.14, -0.18),
-      new THREE.Vector3(-2.15, 0.06, -0.45),
+      new THREE.Vector3(-1.18, -0.02, 0.3),
+      new THREE.Vector3(-1.66, 0.12, -0.18),
+      new THREE.Vector3(-2.05, 0.02, -0.42),
     ]),
   ];
   for (const sc of subCurves) {
@@ -454,92 +613,95 @@ function createSakuraBranch(disposables) {
     group.add(m);
   }
 
-  // 簇状五瓣樱花（用 InstancedMesh 合批绘制 64 朵细腻小樱花）
-  const flowerGeo = new THREE.CircleGeometry(0.052, 5);
+  const flowerGeo = new THREE.PlaneGeometry(0.14, 0.14);
   disposables.push(flowerGeo);
   const rng = createRng(55901);
   const blossomAnchors = [
-    mainCurve.getPoint(0.42),
+    mainCurve.getPoint(0.46),
     mainCurve.getPoint(0.62),
     mainCurve.getPoint(0.78),
-    mainCurve.getPoint(0.95),
-    subCurves[0].getPoint(0.55),
+    mainCurve.getPoint(0.94),
+    subCurves[0].getPoint(0.5),
     subCurves[0].getPoint(0.92),
-    subCurves[1].getPoint(0.58),
+    subCurves[1].getPoint(0.55),
     subCurves[1].getPoint(0.94),
   ];
 
-  const instLight = new THREE.InstancedMesh(flowerGeo, blossomLightMat, 40);
-  const instDeep = new THREE.InstancedMesh(flowerGeo, blossomDeepMat, 28);
+  const instLight = new THREE.InstancedMesh(flowerGeo, blossomLightMat, 56);
+  const instDeep = new THREE.InstancedMesh(flowerGeo, blossomDeepMat, 40);
   const dummy = new THREE.Object3D();
 
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 56; i++) {
     const a = blossomAnchors[i % blossomAnchors.length];
     dummy.position.set(
-      a.x + (rng() - 0.5) * 0.38,
+      a.x + (rng() - 0.5) * 0.42,
       a.y + (rng() - 0.5) * 0.24,
-      a.z + (rng() - 0.5) * 0.38,
+      a.z + (rng() - 0.5) * 0.42,
     );
     dummy.rotation.set((rng() - 0.5) * 1.4, rng() * Math.PI * 2, (rng() - 0.5) * 1.4);
-    dummy.scale.setScalar(0.75 + rng() * 0.65);
+    dummy.scale.setScalar(0.85 + rng() * 0.62);
     dummy.updateMatrix();
     instLight.setMatrixAt(i, dummy.matrix);
   }
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 40; i++) {
     const a = blossomAnchors[(i + 2) % blossomAnchors.length];
     dummy.position.set(
-      a.x + (rng() - 0.5) * 0.34,
+      a.x + (rng() - 0.5) * 0.38,
       a.y + (rng() - 0.5) * 0.22,
-      a.z + (rng() - 0.5) * 0.34,
+      a.z + (rng() - 0.5) * 0.38,
     );
     dummy.rotation.set((rng() - 0.5) * 1.4, rng() * Math.PI * 2, (rng() - 0.5) * 1.4);
-    dummy.scale.setScalar(0.7 + rng() * 0.55);
+    dummy.scale.setScalar(0.8 + rng() * 0.58);
     dummy.updateMatrix();
     instDeep.setMatrixAt(i, dummy.matrix);
   }
   instLight.instanceMatrix.needsUpdate = true;
   instDeep.instanceMatrix.needsUpdate = true;
+  instLight.computeBoundingSphere();
+  instDeep.computeBoundingSphere();
+  disposables.push(instLight, instDeep);
   group.add(instLight, instDeep);
 
   return { group, blossomAnchors };
 }
 
-export function createGardenLife() {
+export function createGardenLife(sharedGlowTex) {
   const group = new THREE.Group();
   const disposables = [];
   const rng = createRng(1122026);
   const dummy = new THREE.Object3D();
   const waveSample = { h: 0, dhdx: 0, dhdz: 0 };
 
-  const warmGlowTex = createWarmGlowTex(128);
   const dropletTex = createHollowDropletTex(96);
+  const petalTex = createCherryPetalTexture(96);
+  const rainTex = createRainStreakTexture(16, 128);
   const lilyTex = createLilyPadTexture(256);
   const washiTex = createWashiTexture(128);
-  disposables.push(warmGlowTex, dropletTex, lilyTex, washiTex);
+  disposables.push(dropletTex, petalTex, rainTex, lilyTex, washiTex);
 
   // ========== 1. 每 9 秒「鹿威し」竹筒装置 ==========
   const shishi = createShishiOdoshi(disposables);
   group.add(shishi.root);
-  let shishiTime = 2.4; // 开屏约 4.9s 后迎来首次倾水敲石高光
+  let shishiTime = 2.4;
 
   // ========== 2. 18 片带露珠缺口睡莲叶 + 4 朵粉白睡莲花 ==========
   const lilyGeo = createNotchedLilyGeometry();
   const lilyMat = new THREE.MeshStandardMaterial({
     map: lilyTex,
-    roughness: 0.44,
-    metalness: 0.02,
+    roughness: 0.46,
+    metalness: 0.01,
     side: THREE.DoubleSide,
   });
   disposables.push(lilyGeo, lilyMat);
   const lilyInst = new THREE.InstancedMesh(lilyGeo, lilyMat, LILY_COUNT);
+  lilyInst.frustumCulled = false;
   lilyInst.castShadow = true;
   lilyInst.receiveShadow = true;
   lilyInst.renderOrder = 7;
+  disposables.push(lilyInst);
   group.add(lilyInst);
 
-  // 东南弧带 13 片 + 北缘次景簇 5 片（严格避让池心 8.2×6.0 开阔留白）
   const lilySpecs = [
-    // 东南主簇（13 片）
     { x: 2.85, z: 2.35, r: 0.36 },
     { x: 3.45, z: 1.95, r: 0.32 },
     { x: 2.35, z: 2.85, r: 0.28 },
@@ -552,8 +714,7 @@ export function createGardenLife() {
     { x: 4.55, z: 1.25, r: 0.24 },
     { x: 3.58, z: 0.86, r: 0.22 },
     { x: 1.32, z: 3.45, r: 0.26 },
-    { x: 3.85, z: 2.42, r: 0.30 },
-    // 北岸次簇（5 片）
+    { x: 3.85, z: 2.42, r: 0.3 },
     { x: -1.42, z: -3.25, r: 0.33 },
     { x: -0.78, z: -3.42, r: 0.27 },
     { x: -1.98, z: -2.95, r: 0.24 },
@@ -569,18 +730,10 @@ export function createGardenLife() {
     phase: idx * 0.9,
   }));
 
-  // 4 朵盛放睡莲花安置于较大叶片之上
   const lotusHostIndices = [0, 3, 12, 13];
-  const lotusMeshes = lotusHostIndices.map((padIdx) => {
-    const f = createLotusFlowerGroup(disposables);
-    const pad = lilyPads[padIdx];
-    f.position.set(pad.x + 0.04, 0.025, pad.z - 0.03);
-    f.rotation.y = rng() * Math.PI * 2;
-    group.add(f);
-    return { mesh: f, padIdx };
-  });
+  const lotusBatch = createLotusFlowersBatch(lilyPads, lotusHostIndices, disposables, rng);
+  for (const m of lotusBatch.meshes) group.add(m);
 
-  // 48 颗透明空心高光露珠（每片睡莲叶 2–4 颗，用菲涅耳暗环+点状高光贴图，杜绝实心白球）
   const dewGeo = new THREE.PlaneGeometry(1, 1);
   dewGeo.rotateX(-Math.PI * 0.5);
   const dewMat = new THREE.MeshBasicMaterial({
@@ -606,61 +759,83 @@ export function createGardenLife() {
     }
   }
   const dewInst = new THREE.InstancedMesh(dewGeo, dewMat, dewdrops.length);
+  dewInst.frustumCulled = false;
   dewInst.renderOrder = 8;
+  disposables.push(dewInst);
   group.add(dewInst);
 
-  // ========== 3. 东北岸樱花枝与 96 片落水漂移樱花瓣 ==========
-  const sakura = createSakuraBranch(disposables);
+  // ========== 3. 东岸樱花枝与 96 片柔和心形落水漂移樱花瓣 ==========
+  const sakura = createSakuraBranch(disposables, petalTex);
   group.add(sakura.group);
 
-  const petalGeo = new THREE.CircleGeometry(0.036, 5);
-  petalGeo.scale(1.2, 0.78, 1.0);
+  const petalGeo = new THREE.PlaneGeometry(0.056, 0.056);
   const petalMat = new THREE.MeshStandardMaterial({
-    color: '#f6d5dc',
-    roughness: 0.52,
+    map: petalTex,
+    color: '#f2c6d0',
+    transparent: true,
+    opacity: 0.78,
+    alphaTest: 0.12,
+    roughness: 0.72,
     metalness: 0.0,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
   disposables.push(petalGeo, petalMat);
   const petalInst = new THREE.InstancedMesh(petalGeo, petalMat, PETAL_COUNT);
+  petalInst.frustumCulled = false;
   petalInst.renderOrder = 8;
+  disposables.push(petalInst);
   group.add(petalInst);
 
   const petals = [];
   for (let i = 0; i < PETAL_COUNT; i++) {
-    const startFloating = i < 42;
+    const startFloating = i < 44;
     const ang = rng() * Math.PI * 2;
     const rad = Math.sqrt(rng()) * 0.84;
-    const px = startFloating ? Math.cos(ang) * rad * 5.2 : 2.6 + rng() * 2.9;
-    const pz = startFloating ? Math.sin(ang) * rad * 3.8 : -3.4 + rng() * 2.2;
+    const px = startFloating ? Math.cos(ang) * rad * 5.2 : 2.8 + rng() * 2.8;
+    const pz = startFloating ? Math.sin(ang) * rad * 3.8 : -1.5 + rng() * 2.4;
     petals.push({
       floating: startFloating,
       x: px,
-      y: startFloating ? 0.012 : 0.45 + rng() * 1.9,
+      y: startFloating ? 0.012 : 0.45 + rng() * 1.65,
       z: pz,
-      vx: -0.18 - rng() * 0.16,
-      vy: -0.11 - rng() * 0.06,
-      vz: 0.08 + rng() * 0.14,
+      vx: -0.18 - rng() * 0.14,
+      vy: -0.11 - rng() * 0.05,
+      vz: 0.06 + rng() * 0.12,
       rx: rng() * Math.PI,
       ry: rng() * Math.PI * 2,
       rz: rng() * Math.PI,
-      spin: (rng() - 0.5) * 1.6,
+      spin: (rng() - 0.5) * 1.4,
       life: rng() * 18,
       maxLife: 16 + rng() * 14,
-      scale: 0.78 + rng() * 0.48,
+      scale: 0.62 + rng() * 0.36,
     });
   }
 
-  // ========== 4. 5 槽漂浮和纸水灯循环池（绑定 stageLighting 常驻 5 盏点光源） ==========
-  const lanternBaseGeo = new THREE.BoxGeometry(0.24, 0.028, 0.24);
-  const lanternPaperGeo = new THREE.BoxGeometry(0.16, 0.14, 0.16);
-  const lanternFrameGeo = new THREE.BoxGeometry(0.016, 0.155, 0.016);
-  const lanternBaseMat = new THREE.MeshStandardMaterial({
-    color: '#5a3d28',
-    roughness: 0.78,
+  // ========== 4. 5 槽截锥和纸水灯循环池（非骰子方块，绑定常驻 5 盏点光源） ==========
+  const lanternRaftGeo = new THREE.BoxGeometry(0.28, 0.022, 0.28);
+  const lanternRimGeo = new THREE.CylinderGeometry(0.118, 0.112, 0.018, 4);
+  lanternRimGeo.rotateY(Math.PI * 0.25);
+  // 优雅微张上宽下窄的和纸灯笼截锥罩（四棱柔角灯体）
+  const lanternShadeGeo = new THREE.CylinderGeometry(0.106, 0.078, 0.155, 4, 1, false);
+  lanternShadeGeo.rotateY(Math.PI * 0.25);
+  const lanternCandleGeo = new THREE.SphereGeometry(0.028, 8, 6);
+  const lanternWoodMat = new THREE.MeshStandardMaterial({
+    color: '#63432c',
+    roughness: 0.82,
     metalness: 0.02,
   });
-  disposables.push(lanternBaseGeo, lanternPaperGeo, lanternFrameGeo, lanternBaseMat);
+  const lanternFlameMat = new THREE.MeshBasicMaterial({
+    color: '#ffdf96',
+  });
+  disposables.push(
+    lanternRaftGeo,
+    lanternRimGeo,
+    lanternShadeGeo,
+    lanternCandleGeo,
+    lanternWoodMat,
+    lanternFlameMat,
+  );
 
   const activeLanterns = [];
   const warmupObjects = [shishi.pourMesh];
@@ -670,39 +845,38 @@ export function createGardenLife() {
     const slotRoot = new THREE.Group();
     slotRoot.visible = false;
 
-    const baseMesh = new THREE.Mesh(lanternBaseGeo, lanternBaseMat);
-    baseMesh.position.y = 0.01;
-    baseMesh.castShadow = true;
-    slotRoot.add(baseMesh);
+    const raftMesh = new THREE.Mesh(lanternRaftGeo, lanternWoodMat);
+    raftMesh.position.y = 0.01;
+    raftMesh.castShadow = true;
+    slotRoot.add(raftMesh);
 
     const paperMat = new THREE.MeshStandardMaterial({
       map: washiTex,
-      color: '#f5e7cb',
+      color: '#f6ead0',
       emissive: new THREE.Color('#ff9d3b'),
-      emissiveIntensity: 0.6,
-      roughness: 0.85,
+      emissiveIntensity: 1.8,
+      roughness: 0.86,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.92,
     });
     disposables.push(paperMat);
-    const paperMesh = new THREE.Mesh(lanternPaperGeo, paperMat);
-    paperMesh.position.y = 0.095;
-    paperMesh.castShadow = true;
-    slotRoot.add(paperMesh);
+    const shadeMesh = new THREE.Mesh(lanternShadeGeo, paperMat);
+    shadeMesh.position.y = 0.1;
+    shadeMesh.castShadow = true;
+    slotRoot.add(shadeMesh);
 
-    // 四根深木细灯柱
-    for (const sx of [-0.082, 0.082]) {
-      for (const sz of [-0.082, 0.082]) {
-        const post = new THREE.Mesh(lanternFrameGeo, lanternBaseMat);
-        post.position.set(sx, 0.096, sz);
-        slotRoot.add(post);
-      }
-    }
+    // 顶部细木压框与内芯暖焰
+    const topRim = new THREE.Mesh(lanternRimGeo, lanternWoodMat);
+    topRim.position.y = 0.18;
+    slotRoot.add(topRim);
 
-    // 保 Alpha 柔和烛光晕
+    const candle = new THREE.Mesh(lanternCandleGeo, lanternFlameMat);
+    candle.position.y = 0.095;
+    slotRoot.add(candle);
+
     const glowMat = applySafeAdditiveBlending(
       new THREE.SpriteMaterial({
-        map: warmGlowTex,
+        map: sharedGlowTex,
         color: '#ffa242',
         opacity: 0.0,
       }),
@@ -710,7 +884,7 @@ export function createGardenLife() {
     disposables.push(glowMat);
     const glowSprite = new THREE.Sprite(glowMat);
     glowSprite.position.set(0, 0.11, 0);
-    glowSprite.scale.set(0.68, 0.68, 1);
+    glowSprite.scale.set(0.86, 0.86, 1);
     glowSprite.renderOrder = 10;
     slotRoot.add(glowSprite);
 
@@ -735,16 +909,18 @@ export function createGardenLife() {
     });
   }
 
-  // ========== 5. 鱼食颗粒池 (24)、空心水花粒子池 (48) 与细雨夜庭雨丝池 (320) ==========
-  const foodGeo = new THREE.IcosahedronGeometry(0.036, 1);
+  // ========== 5. 鱼食颗粒池 (24)、空心水花粒子池 (48) 与诗意细雨针丝池 (320) ==========
+  const foodGeo = new THREE.SphereGeometry(0.038, 10, 8);
   const foodMat = new THREE.MeshStandardMaterial({
-    color: '#c88c42',
+    color: '#d49546',
     roughness: 0.68,
     metalness: 0.02,
   });
   disposables.push(foodGeo, foodMat);
   const foodInst = new THREE.InstancedMesh(foodGeo, foodMat, FOOD_POOL_SIZE);
+  foodInst.frustumCulled = false;
   foodInst.renderOrder = 8;
+  disposables.push(foodInst);
   group.add(foodInst);
   warmupObjects.push(foodInst);
 
@@ -753,18 +929,20 @@ export function createGardenLife() {
     foodItems.push({ active: false, x: 0, y: -10, z: 0, vx: 0, vz: 0, life: 0 });
   }
 
-  const splashGeo = new THREE.PlaneGeometry(0.085, 0.085);
+  const splashGeo = new THREE.PlaneGeometry(0.068, 0.068);
   const splashMat = applySafeAdditiveBlending(
     new THREE.MeshBasicMaterial({
       map: dropletTex,
-      color: '#e8f7f5',
-      opacity: 0.85,
+      color: '#d8f2ef',
+      opacity: 0.44,
       side: THREE.DoubleSide,
     }),
   );
   disposables.push(splashGeo, splashMat);
   const splashInst = new THREE.InstancedMesh(splashGeo, splashMat, SPLASH_POOL_SIZE);
+  splashInst.frustumCulled = false;
   splashInst.renderOrder = 9;
+  disposables.push(splashInst);
   group.add(splashInst);
   warmupObjects.push(splashInst);
 
@@ -773,35 +951,36 @@ export function createGardenLife() {
     splashes.push({ active: false, x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5, scale: 1 });
   }
 
-  const rainGeo = new THREE.PlaneGeometry(0.012, 0.56);
+  // 纤细两端渐隐细雨针丝（线宽约 1.2px，长 0.31m，淡蓝灰 #9DB0D0 不透明度 0.38 清晰不僵硬）
+  const rainGeo = new THREE.PlaneGeometry(0.0085, 0.31);
   const rainMat = applySafeAdditiveBlending(
     new THREE.MeshBasicMaterial({
-      color: '#a8c6e8',
-      opacity: 0.42,
+      map: rainTex,
+      color: '#a8bce0',
+      opacity: 0.38,
       side: THREE.DoubleSide,
     }),
   );
   disposables.push(rainGeo, rainMat);
   const rainInst = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT);
+  rainInst.frustumCulled = false;
   rainInst.visible = false;
   rainInst.renderOrder = 11;
+  disposables.push(rainInst);
   group.add(rainInst);
   warmupObjects.push(rainInst);
 
   const rainDrops = [];
   for (let i = 0; i < RAIN_COUNT; i++) {
     rainDrops.push({
-      x: (rng() - 0.5) * 14.5,
-      y: rng() * 9.0,
-      z: (rng() - 0.5) * 11.2,
-      speed: 9.2 + rng() * 2.8,
+      x: (rng() - 0.5) * 14.0,
+      y: rng() * 8.5,
+      z: (rng() - 0.5) * 10.6,
+      speed: 8.8 + rng() * 2.6,
     });
   }
   let rainRippleAccum = 0;
 
-  // ========== 公共生态生成方法 ==========
-
-  /** 抛洒 4 颗漂浮金棕色鱼食并激起轻盈入水小环 */
   function spawnFoodCluster(worldX, worldZ, rippleField) {
     let spawned = 0;
     const targetCount = 4;
@@ -814,7 +993,6 @@ export function createGardenLife() {
         }
       }
       if (!slot) {
-        // 池满时复用最老一颗
         slot = foodItems[0];
         for (let i = 1; i < FOOD_POOL_SIZE; i++) {
           if (foodItems[i].life > slot.life) slot = foodItems[i];
@@ -831,7 +1009,7 @@ export function createGardenLife() {
       }
       slot.active = true;
       slot.x = fx;
-      slot.y = 0.012;
+      slot.y = 0.015;
       slot.z = fz;
       slot.vx = Math.cos(ang) * 0.14;
       slot.vz = Math.sin(ang) * 0.14;
@@ -848,36 +1026,34 @@ export function createGardenLife() {
     if (idx >= 0 && idx < FOOD_POOL_SIZE && foodItems[idx].active) {
       const f = foodItems[idx];
       f.active = false;
-      spawnSplash(f.x, f.z, 0.65);
+      spawnSplash(f.x, f.z, 0.72);
       return true;
     }
     return false;
   }
 
-  /** 生成空心高光柔边水花微粒（竹筒落水、抢食、拍水复用） */
   function spawnSplash(worldX, worldZ, strength = 1.0) {
-    const count = Math.round(clamp(6 * strength, 4, 12));
+    const count = Math.round(clamp(8 * strength, 5, 14));
     let created = 0;
     for (let i = 0; i < SPLASH_POOL_SIZE && created < count; i++) {
       const s = splashes[i];
       if (s.active) continue;
       const a = rng() * Math.PI * 2;
-      const spd = (0.35 + rng() * 0.65) * strength;
+      const spd = (0.38 + rng() * 0.72) * strength;
       s.active = true;
-      s.x = worldX + (rng() - 0.5) * 0.12;
+      s.x = worldX + (rng() - 0.5) * 0.14;
       s.y = 0.04;
-      s.z = worldZ + (rng() - 0.5) * 0.12;
+      s.z = worldZ + (rng() - 0.5) * 0.14;
       s.vx = Math.cos(a) * spd;
-      s.vy = (1.15 + rng() * 0.95) * strength;
+      s.vy = (1.25 + rng() * 0.95) * strength;
       s.vz = Math.sin(a) * spd;
       s.life = 0;
-      s.maxLife = 0.36 + rng() * 0.24;
-      s.scale = (0.65 + rng() * 0.7) * clamp(strength, 0.6, 1.35);
+      s.maxLife = 0.38 + rng() * 0.24;
+      s.scale = (0.72 + rng() * 0.72) * clamp(strength, 0.65, 1.45);
       created += 1;
     }
   }
 
-  /** 释放漂浮和纸水灯：满 5 槽时令最老一盏平滑 1.2s 淡出回收，零灯光闪烁 */
   function spawnFloatingLantern(worldX, worldZ, rippleField) {
     let lx = worldX;
     let lz = worldZ;
@@ -895,7 +1071,6 @@ export function createGardenLife() {
       }
     }
     if (!chosen) {
-      // 找最老且尚未进入淡出的槽直接接管，同时触发其余最老淡出逻辑
       let oldest = activeLanterns[0];
       for (let i = 1; i < LANTERN_POOL_SIZE; i++) {
         if (activeLanterns[i].birthSeq < oldest.birthSeq) oldest = activeLanterns[i];
@@ -903,7 +1078,6 @@ export function createGardenLife() {
       chosen = oldest;
     }
 
-    // 若除当前槽外已满 4 盏，令下一最老一盏优雅淡出保持水面清朗留白
     let activeOthers = 0;
     let nextOldest = null;
     for (let i = 0; i < LANTERN_POOL_SIZE; i++) {
@@ -942,7 +1116,6 @@ export function createGardenLife() {
     shishi.pourMesh.visible = shishiTime >= 7.22 && shishiTime <= 7.64;
   }
 
-  /** 回绕安全周期跨越检测 */
   function crossedPhase(prevTau, currTau, threshold) {
     if (currTau >= prevTau) {
       return prevTau < threshold && currTau >= threshold;
@@ -950,16 +1123,15 @@ export function createGardenLife() {
     return prevTau < threshold || currTau >= threshold;
   }
 
-  /** 1/120s 固定子步：推进 9s 鹿威し竹筒、鱼食漂移、水花与水灯漂浮及夜雨滴环 */
   function stepFixed(fixedDt, curWeather, rippleField, emitEvent) {
-    // 1. 9 秒鹿威し竹筒精确周期与帧级敲石事件
     const prevTau = shishiTime;
     shishiTime = (shishiTime + fixedDt) % SHISHI_PERIOD;
 
     if (crossedPhase(prevTau, shishiTime, SHISHI_POUR_TIME)) {
       const drop = GARDEN_ANCHORS.shishiPourDrop;
-      rippleField.injectDrop(drop.x, drop.z, 0.48, -2.85, 0.85);
-      spawnSplash(drop.x, drop.z, 1.25);
+      // 倾水大波纹（半径 0.58m + 饱满水花，构成 Signature Element 核心高潮）
+      rippleField.injectDrop(drop.x, drop.z, 0.58, -3.2, 0.92);
+      spawnSplash(drop.x, drop.z, 1.45);
       if (emitEvent) emitEvent({ type: 'shishi_pour', offsetSec: 0 });
     }
     if (crossedPhase(prevTau, shishiTime, SHISHI_KNOCK_TIME)) {
@@ -967,7 +1139,6 @@ export function createGardenLife() {
       if (emitEvent) emitEvent({ type: 'shishi_knock', offsetSec });
     }
 
-    // 2. 鱼食随波轻漂（最长 28s 自然溶散）
     for (let i = 0; i < FOOD_POOL_SIZE; i++) {
       const f = foodItems[i];
       if (!f.active) continue;
@@ -981,10 +1152,9 @@ export function createGardenLife() {
       f.vz = (f.vz - waveSample.dhdz * 0.45 * fixedDt) * Math.exp(-1.8 * fixedDt);
       f.x += f.vx * fixedDt;
       f.z += f.vz * fixedDt;
-      f.y = 0.012 + waveSample.h * 0.72;
+      f.y = 0.015 + waveSample.h * 0.72;
     }
 
-    // 3. 水花抛物线粒子
     for (let i = 0; i < SPLASH_POOL_SIZE; i++) {
       const s = splashes[i];
       if (!s.active) continue;
@@ -999,7 +1169,6 @@ export function createGardenLife() {
       s.z += s.vz * fixedDt;
     }
 
-    // 4. 漂浮和纸水灯：随波纹梯度与轻柔顺时针池流缓缓漂移，绝不穿岸
     for (let i = 0; i < LANTERN_POOL_SIZE; i++) {
       const lt = activeLanterns[i];
       if (!lt.active) continue;
@@ -1016,7 +1185,6 @@ export function createGardenLife() {
       }
 
       rippleField.sampleWaveAt(lt.x, lt.z, waveSample);
-      // 柔和圆环池流（倾向停留在半径 3.2–4.5 的优雅观赏带）
       const swirlX = -lt.z * 0.016;
       const swirlZ = lt.x * 0.016;
       lt.vx = (lt.vx + (swirlX - waveSample.dhdx * 0.35) * fixedDt) * Math.exp(-1.4 * fixedDt);
@@ -1035,7 +1203,6 @@ export function createGardenLife() {
       lt.yaw += 0.06 * fixedDt;
     }
 
-    // 5. 细雨夜庭：按 dt 泊松频率在水面随机绽放数十个细腻雨滴涟漪环（兼容 240Hz）
     if (curWeather.rainAmount > 0.05) {
       rainRippleAccum += fixedDt * 26.0 * curWeather.rainAmount;
       while (rainRippleAccum >= 1.0) {
@@ -1045,23 +1212,34 @@ export function createGardenLife() {
         const rx = Math.cos(ang) * rad * 5.6;
         const rz = Math.sin(ang) * rad * 4.2;
         if (pondRho(rx, rz) < 0.94) {
-          rippleField.injectDrop(rx, rz, 0.19, -0.62 - rng() * 0.38, 0.34);
+          rippleField.injectDrop(rx, rz, 0.2, -0.78 - rng() * 0.42, 0.44);
         }
       }
     }
   }
 
-  /** 每渲染帧同步全部庭院生态 InstancedMesh、竹筒姿态、水灯光源池与夜雨丝 */
   function syncVisuals(renderDt, elapsed, curWeather, rippleField, stageLighting, camera) {
     const dt = clamp(renderDt, 0, 0.05);
 
-    // 1. 鹿威し竹筒倾角与倾水弧形水柱
+    // 窄屏竖构图时将樱花枝自适应微移至右上入画引导视线，宽屏保持东岸中段彻底避让 HUD
+    if (camera) {
+      if (camera.aspect < 0.72) {
+        sakura.group.position.set(3.45, 1.38, -2.55);
+      } else {
+        sakura.group.position.set(
+          GARDEN_ANCHORS.sakuraAnchor.x,
+          GARDEN_ANCHORS.sakuraAnchor.y,
+          GARDEN_ANCHORS.sakuraAnchor.z,
+        );
+      }
+    }
+
     shishi.rockerPivot.rotation.x = shishi.evalAngle(shishiTime);
     shishi.pourMesh.visible = shishiTime >= 7.22 && shishiTime <= 7.64;
+    shishi.pourStreamUniforms.uTime.value = elapsed;
     shishi.trickle.scale.x = 0.9 + 0.14 * Math.sin(elapsed * 18.0);
     shishi.trickle.scale.z = shishi.trickle.scale.x;
 
-    // 2. 18 片睡莲叶随波柔和微倾 + 4 朵睡莲花 + 48 颗透明露珠
     for (let i = 0; i < LILY_COUNT; i++) {
       const pad = lilyPads[i];
       rippleField.sampleWaveAt(pad.x, pad.z, waveSample);
@@ -1076,14 +1254,7 @@ export function createGardenLife() {
     }
     lilyInst.instanceMatrix.needsUpdate = true;
 
-    for (let i = 0; i < lotusMeshes.length; i++) {
-      const item = lotusMeshes[i];
-      const pad = lilyPads[item.padIdx];
-      rippleField.sampleWaveAt(pad.x, pad.z, waveSample);
-      item.mesh.position.y = 0.022 + waveSample.h * 0.7;
-      item.mesh.rotation.x = clamp(waveSample.dhdz * 0.38, -0.15, 0.15);
-      item.mesh.rotation.z = clamp(-waveSample.dhdx * 0.38, -0.15, 0.15);
-    }
+    lotusBatch.sync(rippleField, waveSample);
 
     for (let i = 0; i < dewdrops.length; i++) {
       const dw = dewdrops[i];
@@ -1097,7 +1268,6 @@ export function createGardenLife() {
     }
     dewInst.instanceMatrix.needsUpdate = true;
 
-    // 3. 96 片落樱花瓣：空中缓飘 → 落水顺涟漪漂移打转 → 周期轮回
     const petalRate = curWeather.petalRate;
     for (let i = 0; i < PETAL_COUNT; i++) {
       const p = petals[i];
@@ -1119,7 +1289,6 @@ export function createGardenLife() {
         }
       } else {
         rippleField.sampleWaveAt(p.x, p.z, waveSample);
-        // 顺水面涟漪梯度与极缓水流漂移打转
         p.x += (-waveSample.dhdx * 0.45 - p.z * 0.015) * dt;
         p.z += (-waveSample.dhdz * 0.45 + p.x * 0.015) * dt;
         p.y = 0.014 + waveSample.h * 0.72;
@@ -1132,16 +1301,15 @@ export function createGardenLife() {
       }
 
       if (p.life > p.maxLife) {
-        // 从樱花枝头重生
         const b = sakura.blossomAnchors[i % sakura.blossomAnchors.length];
         p.floating = false;
-        p.x = GARDEN_ANCHORS.sakuraAnchor.x + b.x + (rng() - 0.5) * 0.65;
-        p.y = GARDEN_ANCHORS.sakuraAnchor.y + b.y + (rng() - 0.5) * 0.28;
-        p.z = GARDEN_ANCHORS.sakuraAnchor.z + b.z + (rng() - 0.5) * 0.65;
+        p.x = sakura.group.position.x + b.x + (rng() - 0.5) * 0.55;
+        p.y = sakura.group.position.y + b.y + (rng() - 0.5) * 0.25;
+        p.z = sakura.group.position.z + b.z + (rng() - 0.5) * 0.55;
         p.life = 0;
       }
 
-      const activeCut = i < Math.round(PETAL_COUNT * clamp(petalRate, 0.18, 1.0));
+      const activeCut = i < Math.round(PETAL_COUNT * clamp(petalRate, 0.14, 1.0));
       const fade = activeCut ? smoothstep(0, 0.8, p.life) * smoothstep(p.maxLife, p.maxLife - 2.2, p.life) : 0;
       const sc = p.scale * fade;
       dummy.position.set(p.x, sc > 0.01 ? p.y : -10, p.z);
@@ -1152,7 +1320,6 @@ export function createGardenLife() {
     }
     petalInst.instanceMatrix.needsUpdate = true;
 
-    // 4. 漂浮和纸水灯姿态 + 常驻 5 盏点光源同步
     const lGain = curWeather.floatingLanternLightGain;
     const lEm = curWeather.floatingLanternEmissive;
     const flick = curWeather.lanternFlicker;
@@ -1169,13 +1336,12 @@ export function createGardenLife() {
         lt.yaw,
         clamp(-waveSample.dhdx * 0.35, -0.14, 0.14),
       );
-      lt.paperMat.opacity = 0.94 * lt.alpha;
+      lt.paperMat.opacity = 0.92 * lt.alpha;
       lt.paperMat.emissiveIntensity = lEm * lt.alpha * flick;
-      lt.glowMat.opacity = clamp(lEm * 0.28, 0.0, 0.45) * lt.alpha * flick;
+      lt.glowMat.opacity = clamp(lEm * 0.24, 0.0, 0.46) * lt.alpha * flick;
       stageLighting.syncLanternLightSlot(i, lt.x, lt.y + 0.16, lt.z, lGain * lt.alpha * flick);
     }
 
-    // 5. 鱼食颗粒池同步
     for (let i = 0; i < FOOD_POOL_SIZE; i++) {
       const f = foodItems[i];
       if (!f.active) {
@@ -1191,7 +1357,6 @@ export function createGardenLife() {
     }
     foodInst.instanceMatrix.needsUpdate = true;
 
-    // 6. 水花空心高光粒子同步（面向相机）
     for (let i = 0; i < SPLASH_POOL_SIZE; i++) {
       const s = splashes[i];
       if (!s.active) {
@@ -1209,24 +1374,23 @@ export function createGardenLife() {
     }
     splashInst.instanceMatrix.needsUpdate = true;
 
-    // 7. 细雨夜庭斜飘雨丝池
     const rainVis = curWeather.rainAmount > 0.03;
     rainInst.visible = rainVis;
     if (rainVis) {
-      rainMat.opacity = 0.36 * curWeather.rainAmount;
+      rainMat.opacity = 0.38 * curWeather.rainAmount;
       const camYaw = camera ? Math.atan2(camera.position.x, camera.position.z) : 0;
       for (let i = 0; i < RAIN_COUNT; i++) {
         const rd = rainDrops[i];
         rd.y -= rd.speed * dt;
-        rd.x -= 1.35 * dt;
+        rd.x -= 1.15 * dt;
         if (rd.y < 0.0) {
-          rd.y = 7.5 + rng() * 2.5;
-          rd.x = (rng() - 0.5) * 14.5 + 1.2;
-          rd.z = (rng() - 0.5) * 11.2;
+          rd.y = 7.2 + rng() * 2.4;
+          rd.x = (rng() - 0.5) * 14.0 + 1.0;
+          rd.z = (rng() - 0.5) * 10.6;
         }
         dummy.position.set(rd.x, rd.y, rd.z);
-        dummy.rotation.set(0, camYaw, 0.14);
-        dummy.scale.set(1, 0.8 + curWeather.rainAmount * 0.35, 1);
+        dummy.rotation.set(0, camYaw, 0.12);
+        dummy.scale.set(1, 0.85 + curWeather.rainAmount * 0.25, 1);
         dummy.updateMatrix();
         rainInst.setMatrixAt(i, dummy.matrix);
       }
