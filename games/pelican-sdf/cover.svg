@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <radialGradient id="bgGrad" cx="42%" cy="52%" r="72%">
+      <stop offset="0%" stop-color="#1c275e" />
+      <stop offset="58%" stop-color="#0f173d" />
+      <stop offset="100%" stop-color="#080d24" />
+    </radialGradient>
+    <radialGradient id="sunsetGlow" cx="38%" cy="48%" r="44%">
+      <stop offset="0%" stop-color="#ff8c42" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#2ea89b" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0a0f2a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="pouchGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff9a3c" />
+      <stop offset="60%" stop-color="#ff6b2b" />
+      <stop offset="100%" stop-color="#e83f18" />
+    </linearGradient>
+    <filter id="cyanGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="pouchGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- 深靛蓝数学场背景 + 暖夕阳隐晕 -->
+  <rect width="800" height="500" fill="url(#bgGrad)" />
+  <rect width="800" height="500" fill="url(#sunsetGlow)" />
+
+  <!-- 发光 SDF 距离场等高线同心圆环（中心 (330, 260)） -->
+  <g fill="none" stroke="#5fd4ff" filter="url(#cyanGlow)">
+    <circle cx="330" cy="260" r="64" stroke-width="1.8" opacity="0.68" />
+    <circle cx="330" cy="260" r="94" stroke-width="1.5" opacity="0.56" />
+    <circle cx="330" cy="260" r="124" stroke-width="1.4" opacity="0.46" />
+    <circle cx="330" cy="260" r="154" stroke-width="1.2" opacity="0.36" stroke-dasharray="10 6" />
+    <circle cx="330" cy="260" r="184" stroke-width="1.2" opacity="0.28" />
+    <circle cx="330" cy="260" r="214" stroke-width="1.1" opacity="0.20" />
+    <circle cx="330" cy="260" r="244" stroke-width="1.0" opacity="0.14" stroke-dasharray="6 8" />
+    <circle cx="330" cy="260" r="274" stroke-width="0.9" opacity="0.09" />
+  </g>
+
+  <!-- 海岸水平切片基线与标尺刻度 -->
+  <line x1="72" y1="382" x2="728" y2="382" stroke="#5fd4ff" stroke-opacity="0.35" stroke-width="1.5" />
+  <g stroke="#5fd4ff" stroke-opacity="0.28" stroke-width="1.2">
+    <line x1="160" y1="382" x2="160" y2="392" />
+    <line x1="260" y1="382" x2="260" y2="394" />
+    <line x1="360" y1="382" x2="360" y2="392" />
+    <line x1="460" y1="382" x2="460" y2="394" />
+    <line x1="560" y1="382" x2="560" y2="392" />
+  </g>
+
+  <!-- 纯数学骑车鹈鹕剪影主视觉 -->
+  <g transform="translate(26, 0)">
+    <!-- 前后双轮（r=62）与 12 极坐标辐条 -->
+    <g stroke="#dde4ec" fill="none">
+      <circle cx="242" cy="318" r="62" stroke="#222a38" stroke-width="14" />
+      <circle cx="242" cy="318" r="54" stroke="#dde4ec" stroke-width="3.5" />
+      <circle cx="436" cy="318" r="62" stroke="#222a38" stroke-width="14" />
+      <circle cx="436" cy="318" r="54" stroke="#dde4ec" stroke-width="3.5" />
+      <g stroke-width="1.4" opacity="0.8">
+        <line x1="242" y1="264" x2="242" y2="372" /><line x1="188" y1="318" x2="296" y2="318" />
+        <line x1="204" y1="280" x2="280" y2="356" /><line x1="280" y1="280" x2="204" y2="356" />
+        <line x1="436" y1="264" x2="436" y2="372" /><line x1="382" y1="318" x2="490" y2="318" />
+        <line x1="398" y1="280" x2="474" y2="356" /><line x1="474" y1="280" x2="398" y2="356" />
+      </g>
+    </g>
+
+    <!-- 湖水绿钻石车架 -->
+    <g stroke="#2ea89b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <line x1="242" y1="318" x2="320" y2="328" />
+      <line x1="242" y1="318" x2="292" y2="236" />
+      <line x1="320" y1="328" x2="292" y2="236" />
+      <line x1="292" y1="236" x2="398" y2="220" />
+      <line x1="320" y1="328" x2="404" y2="238" />
+      <line x1="394" y1="204" x2="436" y2="318" />
+    </g>
+    <!-- 镀铬车把与棕褐车座 -->
+    <path d="M394 204 L388 184 Q404 176 376 176" stroke="#dde4ec" stroke-width="6" stroke-linecap="round" fill="none" />
+    <ellipse cx="288" cy="218" rx="22" ry="7" fill="#6e442b" />
+
+    <!-- 解析 IK 橘色蹬踏双腿与踏板 -->
+    <g stroke="#f29234" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <polyline points="298,214 348,266 322,344" opacity="0.72" />
+      <polyline points="304,214 358,256 340,308" />
+    </g>
+    <rect x="326" y="305" width="26" height="8" rx="3" fill="#232934" />
+    <circle cx="320" cy="328" r="17" fill="none" stroke="#dde4ec" stroke-width="3.5" />
+
+    <!-- 乳白鹈鹕躯干、S 形颈、头冠与扶把羽翼 -->
+    <path
+      d="M236 186 C252 216 286 226 320 210 C342 200 350 174 342 154 C338 138 344 120 358 106 C368 96 382 94 388 106 C394 118 384 134 372 146 C362 158 364 172 376 178 C356 186 336 186 318 176 C306 168 274 166 254 180 Z"
+      fill="#f4efe4"
+    />
+    <ellipse cx="302" cy="184" rx="44" ry="34" transform="rotate(-18 302 184)" fill="#f4efe4" />
+    <path d="M262 184 L224 166 L252 198 Z" fill="#f4efe4" />
+    <path d="M350 94 L328 84 L344 102 Z" fill="#f4efe4" />
+    <path d="M312 174 Q346 184 374 176" stroke="#eae2d2" stroke-width="14" stroke-linecap="round" fill="none" />
+    <circle cx="378" cy="108" r="5.5" fill="#121620" />
+    <circle cx="379.8" cy="106.5" r="1.8" fill="#ffffff" />
+
+    <!-- 唯一高饱和焦点：暖橘长上喙 + 次表面透光 SSS 大喉囊 -->
+    <path d="M388 106 L484 118 L480 126 L386 116 Z" fill="#f29234" />
+    <path d="M482 117 Q490 122 484 130 L477 124 Z" fill="#d9483b" />
+    <path
+      d="M386 116 L478 125 C466 154 434 164 402 154 C386 149 378 134 386 116 Z"
+      fill="url(#pouchGrad)"
+      filter="url(#pouchGlow)"
+    />
+  </g>
+
+  <!-- 左上角极客铭牌 -->
+  <g font-family="ui-monospace, Consolas, 'Segoe UI', sans-serif">
+    <rect x="34" y="28" width="174" height="36" rx="18" fill="#0e1633" fill-opacity="0.72" stroke="#5fd4ff" stroke-opacity="0.45" />
+    <circle cx="56" cy="46" r="5" fill="#2ea89b" />
+    <text x="72" y="51" fill="#f4efe4" font-size="16" font-weight="700" letter-spacing="0.6">PelicanSdf</text>
+  </g>
+
+  <!-- 右下角 SDF RAYMARCHING 极客徽标 -->
+  <g font-family="ui-monospace, Consolas, 'Segoe UI', sans-serif" text-anchor="end">
+    <text x="762" y="446" fill="#7fe3ff" font-size="22" font-weight="700" letter-spacing="4" filter="url(#cyanGlow)">SDF RAYMARCHING</text>
+    <text x="762" y="470" fill="#a8c3e6" font-size="12" letter-spacing="2" opacity="0.86">WEBGL2 #VERSION 300 ES · 0 TRIANGLES · ANALYTICAL IK</text>
+  </g>
+</svg>
