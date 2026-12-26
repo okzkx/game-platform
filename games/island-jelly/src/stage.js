@@ -1,8 +1,8 @@
-// L1 舞台与镜头层：WebGLRenderer、离线 PMREM 暖白棚拍灯箱、三点布光、接影桌面与阻尼轨道相机
+// L1 舞台与镜头层：WebGLRenderer、离线 PMREM 暖白棚拍灯箱、三点布光、接地染色软影与阻尼轨道相机
 
 import * as THREE from 'three';
 
-// 烘焙离线暖白棚拍发光灯箱环境贴图，替代外链 RoomEnvironment
+// 烘焙离线暖白棚拍发光灯箱环境贴图，为果冻与水面提供晶莹折射高光
 function buildStudioEnvMap(renderer) {
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color('#7a7874');
@@ -14,13 +14,13 @@ function buildStudioEnvMap(renderer) {
   });
   envScene.add(new THREE.Mesh(roomGeo, roomMat));
 
-  // 五面棚拍柔光板：背部长条在果冻棱边拉出清透白色长高光，顶部柔光板尺寸克制避免顶面出现大面积白斑
+  // 五面棚拍柔光板：顶部后移避免顶面正中过曝白斑，背部长条拉出果冻棱边长高光
   const panels = [
-    { pos: [0, 7.2, -1.5], rot: [Math.PI / 2, 0, 0], size: [4.2, 4.2], color: '#ffffff', mult: 2.0 },
-    { pos: [-5.8, 3.8, 3.2], rot: [0, Math.PI / 3, 0], size: [2.8, 3.8], color: '#fff1dc', mult: 2.1 },
-    { pos: [5.8, 2.5, 1.4], rot: [0, -Math.PI / 2.2, 0], size: [2.4, 3.0], color: '#e6f4ff', mult: 1.25 },
-    { pos: [0, 2.8, -6.2], rot: [0, 0, 0], size: [7.0, 0.75], color: '#ffffff', mult: 2.6 },
-    { pos: [0, -2.5, 0], rot: [-Math.PI / 2, 0, 0], size: [9.0, 9.0], color: '#f3e2c4', mult: 0.65 },
+    { pos: [0, 7.6, -4.4], rot: [Math.PI / 2, 0, 0], size: [4.6, 3.6], color: '#ffffff', mult: 1.55 },
+    { pos: [-5.8, 3.8, 3.2], rot: [0, Math.PI / 3, 0], size: [2.8, 3.8], color: '#fff1dc', mult: 1.85 },
+    { pos: [5.8, 2.5, 1.4], rot: [0, -Math.PI / 2.2, 0], size: [2.4, 3.0], color: '#e6f4ff', mult: 1.15 },
+    { pos: [0, 2.8, -6.2], rot: [0, 0, 0], size: [7.2, 0.75], color: '#ffffff', mult: 2.5 },
+    { pos: [0, -2.5, 0], rot: [-Math.PI / 2, 0, 0], size: [9.0, 9.0], color: '#f3e2c4', mult: 0.6 },
   ];
 
   const panelGeos = [];
@@ -51,7 +51,7 @@ function buildStudioEnvMap(renderer) {
   return rt;
 }
 
-// 生成圆角方形径向衰减接触阴影贴图，为果冻底部补充风味染色柔影
+// 生成圆角软方形径向接触影贴图，稳固果冻底部接地感
 function createContactGlowTexture() {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -59,10 +59,10 @@ function createContactGlowTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const cx = size * 0.5;
-  const grad = ctx.createRadialGradient(cx, cx, size * 0.14, cx, cx, size * 0.48);
-  grad.addColorStop(0.0, 'rgba(255,255,255,0.88)');
-  grad.addColorStop(0.56, 'rgba(255,255,255,0.52)');
-  grad.addColorStop(0.84, 'rgba(255,255,255,0.14)');
+  const grad = ctx.createRadialGradient(cx, cx, size * 0.16, cx, cx, size * 0.49);
+  grad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.48, 'rgba(255,255,255,0.68)');
+  grad.addColorStop(0.76, 'rgba(255,255,255,0.22)');
   grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
@@ -72,17 +72,17 @@ function createContactGlowTexture() {
   return tex;
 }
 
-// 自写阻尼球坐标轨道相机：支持射线交互临时锁定与双指缩放
+// 自写阻尼球坐标轨道相机：支持射线交互临时锁定、双指缩放与失焦自动清理指针状态
 function createOrbitCamera(camera, domElement) {
   const DEFAULT_THETA = 0.72;
   const DEFAULT_PHI = 1.03;
-  const DEFAULT_RADIUS = 14.9;
+  const DEFAULT_RADIUS = 16.5;
   const MIN_PHI = 0.48;
   const MAX_PHI = 1.32;
-  const MIN_RADIUS = 8.4;
-  const MAX_RADIUS = 21.5;
+  const MIN_RADIUS = 8.6;
+  const MAX_RADIUS = 22.5;
 
-  const target = new THREE.Vector3(0, 1.54, 0);
+  const target = new THREE.Vector3(0, 1.56, 0);
   let theta = DEFAULT_THETA;
   let phi = DEFAULT_PHI;
   let radius = DEFAULT_RADIUS;
@@ -109,6 +109,12 @@ function createOrbitCamera(camera, domElement) {
       target.z + radius * sinPhi * Math.cos(theta),
     );
     camera.lookAt(target);
+  }
+
+  function clearPointers() {
+    activePointers.clear();
+    dragging = false;
+    lastPinchDist = 0;
   }
 
   function onPointerDown(e) {
@@ -163,10 +169,16 @@ function createOrbitCamera(camera, domElement) {
     targetRadius = THREE.MathUtils.clamp(targetRadius * factor, MIN_RADIUS, MAX_RADIUS);
   }
 
+  function onVisibilityChange() {
+    if (document.hidden) clearPointers();
+  }
+
   domElement.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('blur', clearPointers);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   domElement.addEventListener('wheel', onWheel, { passive: false });
 
   applyTransform();
@@ -176,7 +188,6 @@ function createOrbitCamera(camera, domElement) {
       locked = Boolean(flag);
       if (locked) dragging = false;
     },
-    isPinching: () => activePointers.size >= 2,
     resetView() {
       targetTheta = DEFAULT_THETA;
       targetPhi = DEFAULT_PHI;
@@ -203,12 +214,14 @@ function createOrbitCamera(camera, domElement) {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('blur', clearPointers);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       domElement.removeEventListener('wheel', onWheel);
     },
   };
 }
 
-// 创建果冻海屿完整棚拍画廊舞台
+// 创建果冻海屿完整棚拍画廊舞台（纯 Three.js，零 DOM 主题样式耦合）
 export function createStage(container) {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -220,15 +233,15 @@ export function createStage(container) {
   renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 0.94;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.transmissionResolutionScale = 0.75;
+  renderer.transmissionResolutionScale = 0.55;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
 
-  // 暖纸径向渐变画廊背景贴图（直接写入 scene.background，透射与主画面无缝一致且无圆盘地平线）
+  // 暖纸径向渐变画廊背景贴图（透射与主画面无缝一致且无圆盘地平线）
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = 512;
   bgCanvas.height = 512;
@@ -242,7 +255,7 @@ export function createStage(container) {
     const key = `${centerCol.getHexString()}_${edgeCol.getHexString()}`;
     if (key === lastBgKey) return;
     lastBgKey = key;
-    const g = bgCtx.createRadialGradient(236, 244, 24, 256, 256, 356);
+    const g = bgCtx.createRadialGradient(224, 240, 24, 256, 256, 360);
     g.addColorStop(0, `#${centerCol.getHexString()}`);
     g.addColorStop(1, `#${edgeCol.getHexString()}`);
     bgCtx.fillStyle = g;
@@ -251,7 +264,7 @@ export function createStage(container) {
   }
 
   const camera = new THREE.PerspectiveCamera(
-    33,
+    32,
     (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight),
     0.1,
     90,
@@ -259,12 +272,13 @@ export function createStage(container) {
 
   const envRT = buildStudioEnvMap(renderer);
   scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.82;
 
   // 三点棚拍布光：温暖主日光 + 冷暖半球环境光 + 轮廓背光
-  const keyLight = new THREE.DirectionalLight('#fff4e2', 2.8);
+  const keyLight = new THREE.DirectionalLight('#fff5e6', 2.25);
   keyLight.position.set(6.0, 9.0, 5.0);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.near = 1.0;
   keyLight.shadow.camera.far = 26.0;
   keyLight.shadow.camera.left = -5.5;
@@ -276,55 +290,49 @@ export function createStage(container) {
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
 
-  const hemiLight = new THREE.HemisphereLight('#e8fbff', '#f1e3c8', 0.72);
+  const hemiLight = new THREE.HemisphereLight('#e8fbff', '#f0e2c8', 0.76);
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight('#9ff3ff', 1.5);
+  const rimLight = new THREE.DirectionalLight('#a6f4ff', 1.35);
   rimLight.position.set(-5.2, 4.2, -6.8);
   scene.add(rimLight);
 
-  // 桌面透明接影面 + 风味染色柔影底片，支持透过果冻四壁正常透射
-  const shadowPlaneGeo = new THREE.PlaneGeometry(24, 24);
-  const shadowPlaneMat = new THREE.ShadowMaterial({
-    color: new THREE.Color('#2a8f8a'),
-    opacity: 0.28,
-    transparent: false,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-  });
-  const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
-  shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.y = -0.004;
-  shadowPlane.receiveShadow = true;
-  shadowPlane.renderOrder = 1;
-  scene.add(shadowPlane);
-
+  // 桌面脚下接地柔影（仅贴合果冻底部，避免无地平线背景上出现悬空远投影）
   const contactTex = createContactGlowTexture();
-  const contactGeo = new THREE.PlaneGeometry(7.6, 7.6);
+  const contactGeo = new THREE.PlaneGeometry(9.6, 9.6);
   const contactMat = new THREE.MeshBasicMaterial({
     map: contactTex,
-    color: new THREE.Color('#29d3c9'),
-    opacity: 0.32,
+    color: new THREE.Color('#3ea19a'),
+    opacity: 0.4,
     transparent: true,
     depthWrite: false,
   });
   const contactPlane = new THREE.Mesh(contactGeo, contactMat);
   contactPlane.rotation.x = -Math.PI / 2;
-  contactPlane.position.y = -0.002;
+  contactPlane.position.y = -0.006;
   contactPlane.renderOrder = 2;
   scene.add(contactPlane);
+
+  const innerShadowGeo = new THREE.PlaneGeometry(6.8, 6.8);
+  const innerShadowMat = new THREE.MeshBasicMaterial({
+    map: contactTex,
+    color: new THREE.Color('#2c6e6a'),
+    opacity: 0.24,
+    transparent: true,
+    depthWrite: false,
+  });
+  const innerShadowPlane = new THREE.Mesh(innerShadowGeo, innerShadowMat);
+  innerShadowPlane.rotation.x = -Math.PI / 2;
+  innerShadowPlane.position.y = -0.003;
+  innerShadowPlane.renderOrder = 3;
+  scene.add(innerShadowPlane);
 
   const orbitCamera = createOrbitCamera(camera, renderer.domElement);
 
   function updateViewOffset(w, h) {
-    // 宽屏略微左偏构图为右侧毛玻璃面板留白，窄屏居中展示
+    // 宽屏左移避开右侧面板并略微下沉，让灯塔顶部与果冻底角均保留充裕留白
     if (w >= 840) {
-      camera.setViewOffset(w, h, w * 0.045, 0, w, h);
+      camera.setViewOffset(w, h, w * 0.052, -h * 0.014, w, h);
     } else {
       camera.clearViewOffset();
     }
@@ -352,21 +360,21 @@ export function createStage(container) {
     rimLight.color.copy(f.rimLightColor);
     rimLight.intensity = f.rimLightIntensity;
 
-    shadowPlaneMat.color.copy(f.shadowColor);
-    shadowPlaneMat.opacity = f.shadowOpacity;
-
-    contactMat.color.copy(f.attenuationColor);
-    contactMat.opacity = f.isDark ? 0.42 : 0.34;
+    contactMat.color.copy(f.shadowColor);
+    contactMat.opacity = f.contactOpacity;
+    innerShadowMat.color.copy(f.shadowColor);
+    innerShadowMat.opacity = f.isDark ? 0.14 : f.shadowOpacity;
+    const nextBlend = f.isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
+    if (contactMat.blending !== nextBlend) {
+      contactMat.blending = nextBlend;
+      contactMat.needsUpdate = true;
+      innerShadowMat.blending = nextBlend;
+      innerShadowMat.needsUpdate = true;
+    }
 
     updateBackdropTexture(f.bgCenter, f.bgEdge);
-    scene.environmentIntensity = f.envIntensity ?? 1.0;
+    scene.environmentIntensity = f.envIntensity;
     renderer.toneMappingExposure = f.exposure;
-
-    const root = document.documentElement;
-    root.style.setProperty('--bg-center', `#${f.bgCenter.getHexString()}`);
-    root.style.setProperty('--bg-edge', `#${f.bgEdge.getHexString()}`);
-    root.style.setProperty('--accent', f.swatch);
-    root.dataset.jellyDark = f.isDark ? 'true' : 'false';
   }
 
   resize();
@@ -381,11 +389,12 @@ export function createStage(container) {
     dispose() {
       orbitCamera.dispose();
       envRT.dispose();
-      shadowPlaneGeo.dispose();
-      shadowPlaneMat.dispose();
+      keyLight.dispose();
       contactTex.dispose();
       contactGeo.dispose();
       contactMat.dispose();
+      innerShadowGeo.dispose();
+      innerShadowMat.dispose();
       bgTex.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode) {

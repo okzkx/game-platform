@@ -6,21 +6,21 @@ export const JELLY_DIM = Object.freeze({
   w: 6.0,
   h: 2.4,
   d: 6.0,
-  r: 0.36,
+  r: 0.42,
 });
 
 const MAX_SUBSTEP = 1 / 120;
 const PI = Math.PI;
 
-// 离线生成高细分圆角立方体几何，底面精确落于世界桌面 y = 0
+// 生成高细分圆角立方体几何，底面精确落于世界桌面 y = 0 且折角高光顺滑无折痕
 export function createRoundedBoxGeometry(
   width = JELLY_DIM.w,
   height = JELLY_DIM.h,
   depth = JELLY_DIM.d,
   radius = JELLY_DIM.r,
-  segX = 40,
-  segY = 20,
-  segZ = 40,
+  segX = 48,
+  segY = 24,
+  segZ = 48,
 ) {
   const geo = new THREE.BoxGeometry(width, height, depth, segX, segY, segZ);
   const pos = geo.attributes.position;
@@ -149,7 +149,7 @@ export function createJellySystem(scene) {
     uImpactAmp: { value: [0, 0] },
     uImpactTime: { value: [0, 0] },
     uRimColor: { value: new THREE.Color('#9ff3ff') },
-    uRimStrength: { value: 0.55 },
+    uRimStrength: { value: 0.54 },
   };
 
   let tiltX = 0;
@@ -179,7 +179,7 @@ export function createJellySystem(scene) {
     time: 0,
   };
 
-  // 向任意 Three.js 材质注入世界空间共享软体顶点与法线形变
+  // 向任意 Three.js 材质注入世界空间共享软体顶点与兼容非均匀缩放的法线形变
   function applyDeform(material, opts = {}) {
     const {
       cacheKey = 'gp-jelly-def-std',
@@ -189,6 +189,7 @@ export function createJellySystem(scene) {
       vertBegin = '',
       fragCommon = '',
       fragBeforeColor = '',
+      fragBeforeEmissive = '',
       fragBeforeDither = '',
     } = opts;
 
@@ -221,14 +222,11 @@ ${vertBegin}`,
       }
 
       if (!skipNormal && shader.vertexShader.includes('#include <defaultnormal_vertex>')) {
+        // 复用 defaultnormal_vertex 已含非均匀实例缩放修正与 FLIP_SIDED 的视图法线反算世界法线
         shader.vertexShader = shader.vertexShader.replace(
           '#include <defaultnormal_vertex>',
           `#include <defaultnormal_vertex>
-vec3 gpObjN = objectNormal;
-#ifdef USE_INSTANCING
-  gpObjN = mat3( instanceMatrix ) * gpObjN;
-#endif
-vec3 gpWorldN = normalize( mat3( modelMatrix ) * gpObjN );
+vec3 gpWorldN = inverseTransformDirection( transformedNormal, viewMatrix );
 vec3 gpUpRef = abs( gpWorldN.y ) < 0.92 ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 );
 vec3 gpT1 = normalize( cross( gpUpRef, gpWorldN ) );
 vec3 gpT2 = cross( gpWorldN, gpT1 );
@@ -242,10 +240,7 @@ vec3 gpP0 = evalJellyDeformPos( gpW0 );
 vec3 gpP1 = evalJellyDeformPos( gpW0 + gpT1 * gpEps );
 vec3 gpP2 = evalJellyDeformPos( gpW0 + gpT2 * gpEps );
 vec3 gpDefWorldN = normalize( cross( gpP1 - gpP0, gpP2 - gpP0 ) );
-transformedNormal = normalize( mat3( viewMatrix ) * gpDefWorldN );
-#ifdef FLIP_SIDED
-  transformedNormal = - transformedNormal;
-#endif`,
+transformedNormal = normalize( mat3( viewMatrix ) * gpDefWorldN );`,
         );
       }
 
@@ -289,6 +284,14 @@ ${fragBeforeColor}`,
         );
       }
 
+      if (fragBeforeEmissive) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+${fragBeforeEmissive}`,
+        );
+      }
+
       if (fragBeforeDither) {
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <dithering_fragment>',
@@ -310,25 +313,25 @@ ${fragBeforeColor}`,
     skipNormal: true,
   });
 
-  // 果冻外壳材质与高细分圆角几何
+  // 果冻外壳材质与高细分圆角几何（清透低粗糙度 + 克制清漆高光，兼顾糖果风味色彩与清晰三层地质）
   const geometry = createRoundedBoxGeometry();
   const material = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#bff5ee'),
-    attenuationColor: new THREE.Color('#29d3c9'),
-    attenuationDistance: 2.45,
-    transmission: 0.88,
-    ior: 1.36,
-    thickness: 1.35,
-    roughness: 0.06,
+    color: new THREE.Color('#7cece6'),
+    attenuationColor: new THREE.Color('#24d4dd'),
+    attenuationDistance: 5.2,
+    transmission: 0.78,
+    ior: 1.33,
+    thickness: 0.85,
+    roughness: 0.045,
     metalness: 0.0,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.25,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.56,
     depthWrite: false,
   });
 
   applyDeform(material, {
-    cacheKey: 'gp-jelly-shell-deform-v1',
+    cacheKey: 'gp-jelly-shell-deform-v2',
     extraUniforms: {
       uRimColor: uniforms.uRimColor,
       uRimStrength: uniforms.uRimStrength,
@@ -338,7 +341,7 @@ uniform vec3 uRimColor;
 uniform float uRimStrength;`,
     fragBeforeDither: `
 float gpRim = pow( 1.0 - clamp( abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), 0.0, 1.0 ), 3.0 );
-gl_FragColor.rgb += uRimColor * gpRim * uRimStrength * 0.48;`,
+gl_FragColor.rgb += uRimColor * gpRim * uRimStrength * 0.42;`,
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -348,7 +351,7 @@ gl_FragColor.rgb += uRimColor * gpRim * uRimStrength * 0.48;`,
   mesh.name = 'jelly-slab';
   scene.add(mesh);
 
-  // CPU 端镜像形变函数：与 GLSL 公式保持一致，供射线碰撞代理与浮力道具对齐位置
+  // CPU 端镜像形变函数：与 GLSL 公式一致，供射线碰撞代理对齐实时位置
   function evalDeformWorld(outVec, wx, wy, wz) {
     const h = JELLY_DIM.h;
     const hClamped = THREE.MathUtils.clamp(wy / h, 0, 1);
@@ -478,6 +481,9 @@ gl_FragColor.rgb += uRimColor * gpRim * uRimStrength * 0.48;`,
     material.attenuationDistance = f.attenuationDistance;
     material.transmission = f.transmission;
     material.roughness = f.roughness;
+    material.clearcoat = f.isDark ? 0.28 : (f.id === 'matcha' ? 0.34 : 0.48);
+    material.clearcoatRoughness = f.isDark ? 0.34 : (f.id === 'matcha' ? 0.28 : 0.22);
+    material.envMapIntensity = f.isDark ? 0.32 : (f.id === 'matcha' ? 0.42 : 0.56);
     uniforms.uRimColor.value.copy(f.rimColor);
     uniforms.uRimStrength.value = f.rimStrength;
   }

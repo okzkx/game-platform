@@ -1,16 +1,55 @@
-// L2 微缩生态层：四壁剖面地质、3 棵二次摆动棕榈树、旋转光束灯塔、木栈桥伞椅、6 腿小螃蟹与避障霓虹小鱼
+// L2 微缩生态层：四壁三层地质剖面、3 棵二次摆动棕榈树、柔光锥灯塔、木栈桥伞椅、6 腿小螃蟹与 6 条避障霓虹鱼
 
 import * as THREE from 'three';
 import { getSeabedHeight, INNER_HALF, isInsideInner, isWaterAtXZ } from './lagoonWater.js';
 
-// 构建封闭四壁剖面地质裙边，透过透明果冻四壁清晰展示玄武岩、暖礁石与金沙三层地质带
+const BULB_ON_COLOR = new THREE.Color('#ffe5a8');
+const BULB_OFF_COLOR = new THREE.Color('#d8cbb6');
+
+// 生成四壁地质层间高亮分界线独立薄片几何，绕开透射衰减清晰标出玄武岩/暖礁石/金沙三层界线
+function createStrataSeamStrips(ringPts) {
+  const positions = [];
+  const indices = [];
+  const cols = ringPts.length;
+  const bandLevels = [0.68, 1.18];
+  const halfThick = 0.022;
+  let vOffset = 0;
+
+  for (const level of bandLevels) {
+    for (let i = 0; i <= cols; i++) {
+      const [x, z] = ringPts[i % cols];
+      const wave = Math.sin(x * 1.45 + z * 1.2) * 0.036 + Math.cos(x * 2.4 - z * 1.8) * 0.018;
+      const yMid = level - wave;
+      // 略微外扩 0.012 贴紧果冻内壁避免与裙边 Z-fighting
+      const ox = x * 1.004;
+      const oz = z * 1.004;
+      positions.push(ox, yMid - halfThick, oz, ox, yMid + halfThick, oz);
+    }
+    for (let i = 0; i < cols; i++) {
+      const a = vOffset + i * 2;
+      const b = a + 2;
+      const c = a + 1;
+      const d = b + 1;
+      indices.push(a, b, d, a, d, c);
+    }
+    vOffset += (cols + 1) * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 构建封闭四壁剖面地质裙边，清晰区分玄武岩、暖礁石与金沙三层（外缘距果冻外壁仅 0.07）
 function createCrossSectionSkirt() {
   const segPerSide = 28;
-  const limit = INNER_HALF - 0.22;
-  const cornerR = 0.22;
+  const outer = INNER_HALF + 0.06;
+  const limit = outer - 0.34;
+  const cornerR = 0.34;
   const ringPts = [];
 
-  // 沿圆角正方形外缘逆时针采样闭合轮廓点
   const totalPts = segPerSide * 4;
   for (let i = 0; i < totalPts; i++) {
     const side = Math.floor(i / segPerSide);
@@ -18,17 +57,17 @@ function createCrossSectionSkirt() {
     let x = 0;
     let z = 0;
     if (side === 0) {
-      x = THREE.MathUtils.lerp(-INNER_HALF, INNER_HALF, t);
-      z = INNER_HALF;
+      x = THREE.MathUtils.lerp(-outer, outer, t);
+      z = outer;
     } else if (side === 1) {
-      x = INNER_HALF;
-      z = THREE.MathUtils.lerp(INNER_HALF, -INNER_HALF, t);
+      x = outer;
+      z = THREE.MathUtils.lerp(outer, -outer, t);
     } else if (side === 2) {
-      x = THREE.MathUtils.lerp(INNER_HALF, -INNER_HALF, t);
-      z = -INNER_HALF;
+      x = THREE.MathUtils.lerp(outer, -outer, t);
+      z = -outer;
     } else {
-      x = -INNER_HALF;
-      z = THREE.MathUtils.lerp(-INNER_HALF, INNER_HALF, t);
+      x = -outer;
+      z = THREE.MathUtils.lerp(-outer, outer, t);
     }
     const dx = Math.max(0, Math.abs(x) - limit);
     const dz = Math.max(0, Math.abs(z) - limit);
@@ -41,37 +80,41 @@ function createCrossSectionSkirt() {
     ringPts.push([x, z, getSeabedHeight(x, z)]);
   }
 
-  const rows = 14;
+  const rows = 26;
   const cols = ringPts.length;
   const positions = [];
   const colors = [];
   const indices = [];
 
-  const cBasaltDark = new THREE.Color('#232732');
-  const cBasaltLight = new THREE.Color('#353b4a');
-  const cReefLow = new THREE.Color('#c6623a');
-  const cReefHigh = new THREE.Color('#e6945c');
-  const cSandBase = new THREE.Color('#e8be72');
-  const cSandTop = new THREE.Color('#f2d08e');
+  // 三层地质带高反差标本色板（底缘柔和收口避免深黑硬边，玄武岩/暖礁石/金沙三段清晰可数）
+  const cBasaltLow = new THREE.Color('#475066');
+  const cBasaltHigh = new THREE.Color('#55607a');
+  const cReefLow = new THREE.Color('#cf6738');
+  const cReefHigh = new THREE.Color('#e88a55');
+  const cSandLow = new THREE.Color('#ecd08c');
+  const cSandHigh = new THREE.Color('#f8dfa2');
   const tmp = new THREE.Color();
 
   for (let r = 0; r <= rows; r++) {
     const v = r / rows;
     for (let i = 0; i <= cols; i++) {
       const [x, z, topY] = ringPts[i % cols];
-      const y = THREE.MathUtils.lerp(0.04, topY, v);
+      const y = THREE.MathUtils.lerp(0.2, topY, v);
       positions.push(x, y, z);
 
-      // 给层理线加柔和地质起伏，凸显手工微缩标本剖面感
-      const strataWave = Math.sin(x * 1.55 + z * 1.25) * 0.065 + Math.cos(x * 2.6 - z * 1.9) * 0.03;
+      const strataWave = Math.sin(x * 1.45 + z * 1.2) * 0.036 + Math.cos(x * 2.4 - z * 1.8) * 0.018;
       const yEff = y + strataWave;
-      if (yEff < 0.56) {
-        tmp.copy(cBasaltDark).lerp(cBasaltLight, THREE.MathUtils.clamp((yEff - 0.04) / 0.52, 0, 1));
-      } else if (yEff < 1.14) {
-        tmp.copy(cReefLow).lerp(cReefHigh, THREE.MathUtils.clamp((yEff - 0.56) / 0.58, 0, 1));
+      const bandBasaltTop = 0.68;
+      const bandReefTop = 1.18;
+
+      if (yEff < bandBasaltTop) {
+        tmp.copy(cBasaltLow).lerp(cBasaltHigh, THREE.MathUtils.clamp((yEff - 0.14) / 0.54, 0, 1));
+      } else if (yEff < bandReefTop) {
+        tmp.copy(cReefLow).lerp(cReefHigh, THREE.MathUtils.clamp((yEff - bandBasaltTop) / 0.5, 0, 1));
       } else {
-        tmp.copy(cSandBase).lerp(cSandTop, THREE.MathUtils.clamp((yEff - 1.14) / 0.9, 0, 1));
+        tmp.copy(cSandLow).lerp(cSandHigh, THREE.MathUtils.clamp((yEff - bandReefTop) / 0.85, 0, 1));
       }
+
       colors.push(tmp.r, tmp.g, tmp.b);
     }
   }
@@ -92,10 +135,10 @@ function createCrossSectionSkirt() {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return geo;
+  return { skirtGeo: geo, seamGeo: createStrataSeamStrips(ringPts) };
 }
 
-// 生成带弯曲弧度的棕榈叶羽片几何
+// 生成带弯曲弧度的棕榈叶羽片几何（3 棵树共享一份几何体）
 function createPalmFrondGeometry() {
   const segLen = 8;
   const segWid = 2;
@@ -114,8 +157,34 @@ function createPalmFrondGeometry() {
   return geo;
 }
 
-// 构建一棵分段环纹弯曲棕榈树（含 8 片二次摆动羽叶与 3 颗可摇落椰子）
-function buildPalmTree(spec, mats, jelly, disposables) {
+// 将多份非索引或索引 BufferGeometry 合并为单一静态几何体以大幅压缩 DrawCall（零外部 addons 依赖）
+function mergeStaticGeometries(items) {
+  let totalVerts = 0;
+  const nonIndexed = [];
+  for (const { geo, matrix } of items) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (matrix) g.applyMatrix4(matrix);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    totalVerts += g.attributes.position.count;
+    nonIndexed.push(g);
+  }
+  const posArr = new Float32Array(totalVerts * 3);
+  const normArr = new Float32Array(totalVerts * 3);
+  let offset = 0;
+  for (const g of nonIndexed) {
+    posArr.set(g.attributes.position.array, offset);
+    normArr.set(g.attributes.normal.array, offset);
+    offset += g.attributes.position.array.length;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  return merged;
+}
+
+// 构建一棵分段环纹弯曲棕榈树（合并树干环段压降 DrawCall，含 8 片二次摆动羽叶与 3 颗可摇落椰子）
+function buildPalmTree(spec, sharedGeos, mats, jelly, disposables) {
   const root = new THREE.Group();
   const baseY = getSeabedHeight(spec.x, spec.z) - 0.05;
   root.position.set(spec.x, baseY, spec.z);
@@ -126,61 +195,62 @@ function buildPalmTree(spec, mats, jelly, disposables) {
     new THREE.Vector3(spec.leanX, spec.height, spec.leanZ),
   );
 
-  // 分段环纹树干，增强暖纸微缩手办质感
   const segCount = 7;
-  const ringGeo = new THREE.CylinderGeometry(0.064, 0.084, spec.height / segCount * 1.18, 8);
-  disposables.push(ringGeo);
-
+  const ringGeo = new THREE.CylinderGeometry(0.064, 0.084, (spec.height / segCount) * 1.18, 8);
+  const lightParts = [];
+  const darkParts = [];
   const up = new THREE.Vector3(0, 1, 0);
+  const tmpQuat = new THREE.Quaternion();
+  const tmpScale = new THREE.Vector3();
+
   for (let i = 0; i < segCount; i++) {
     const t0 = i / segCount;
     const t1 = (i + 1) / segCount;
     const mid = curve.getPoint((t0 + t1) * 0.5);
     const tan = curve.getTangent((t0 + t1) * 0.5).normalize();
     const scaleR = THREE.MathUtils.lerp(1.08, 0.62, t0);
-    const segMesh = new THREE.Mesh(ringGeo, i % 2 === 0 ? mats.trunkLight : mats.trunkDark);
-    segMesh.position.copy(mid);
-    segMesh.quaternion.setFromUnitVectors(up, tan);
-    segMesh.scale.set(scaleR, 1, scaleR);
+    tmpQuat.setFromUnitVectors(up, tan);
+    tmpScale.set(scaleR, 1, scaleR);
+    const mat4 = new THREE.Matrix4().compose(mid, tmpQuat, tmpScale);
+    (i % 2 === 0 ? lightParts : darkParts).push({ geo: ringGeo, matrix: mat4 });
+  }
+  ringGeo.dispose();
+
+  for (const [parts, mat] of [[lightParts, mats.trunkLight], [darkParts, mats.trunkDark]]) {
+    const mergedGeo = mergeStaticGeometries(parts);
+    const segMesh = new THREE.Mesh(mergedGeo, mat);
     segMesh.castShadow = true;
     segMesh.receiveShadow = true;
     segMesh.customDepthMaterial = jelly.sharedDepthMaterial;
     root.add(segMesh);
+    disposables.push(mergedGeo);
   }
 
-  // 树冠挂载组：负责随果冻晃动产生二次延迟摆动与拍树抖动
   const topPoint = curve.getPoint(1);
   const crown = new THREE.Group();
   crown.position.copy(topPoint);
   root.add(crown);
 
-  const frondGeo = createPalmFrondGeometry();
-  disposables.push(frondGeo);
   const fronds = [];
   for (let i = 0; i < 8; i++) {
     const yaw = (i / 8) * Math.PI * 2 + spec.yawOffset;
     const pitch = i % 2 === 0 ? -0.12 : 0.14;
     const pivot = new THREE.Group();
     pivot.rotation.set(pitch, yaw, 0);
-    const fMesh = new THREE.Mesh(frondGeo, i % 2 === 0 ? mats.leafBright : mats.leafDeep);
+    const fMesh = new THREE.Mesh(sharedGeos.frondGeo, i % 2 === 0 ? mats.leafBright : mats.leafDeep);
     fMesh.scale.setScalar(spec.frondScale);
-    fMesh.castShadow = true;
-    fMesh.customDepthMaterial = jelly.sharedDepthMaterial;
+    fMesh.castShadow = i % 2 === 0;
+    if (fMesh.castShadow) fMesh.customDepthMaterial = jelly.sharedDepthMaterial;
     pivot.add(fMesh);
     crown.add(pivot);
     fronds.push({ pivot, basePitch: pitch, phase: i * 0.85 + spec.yawOffset });
   }
 
-  // 树冠下 3 颗圆润可摇落椰子
-  const cocoGeo = new THREE.SphereGeometry(0.078, 10, 8);
-  disposables.push(cocoGeo);
   const coconuts = [];
   for (let i = 0; i < 3; i++) {
     const ang = (i / 3) * Math.PI * 2 + 0.5;
-    const mesh = new THREE.Mesh(cocoGeo, mats.coconut);
+    const mesh = new THREE.Mesh(sharedGeos.cocoGeo, mats.coconut);
     mesh.position.set(Math.cos(ang) * 0.11, -0.06, Math.sin(ang) * 0.11);
-    mesh.castShadow = true;
-    mesh.customDepthMaterial = jelly.sharedDepthMaterial;
     crown.add(mesh);
     coconuts.push({ mesh, attached: true, respawnTimer: 0 });
   }
@@ -199,7 +269,7 @@ function buildPalmTree(spec, mats, jelly, disposables) {
   };
 }
 
-// 构建红白条纹微缩灯塔与旋转体积暖光束
+// 构建红白条纹微缩灯塔与柔光渐变 ShaderMaterial 旋转体积暖光束
 function buildLighthouse(mats, jelly, disposables) {
   const x = -1.82;
   const z = -1.78;
@@ -207,7 +277,6 @@ function buildLighthouse(mats, jelly, disposables) {
   const root = new THREE.Group();
   root.position.set(x, baseY, z);
 
-  // 石砌八角基座
   const plinthGeo = new THREE.CylinderGeometry(0.38, 0.44, 0.18, 8);
   const plinth = new THREE.Mesh(plinthGeo, mats.stone);
   plinth.position.y = 0.09;
@@ -217,39 +286,54 @@ function buildLighthouse(mats, jelly, disposables) {
   root.add(plinth);
   disposables.push(plinthGeo);
 
-  // 5 段红白相间锥形塔身
   const bandH = 0.22;
+  const whiteBandParts = [];
+  const redBandParts = [];
+  const bandTemps = [];
   for (let i = 0; i < 5; i++) {
     const rB = THREE.MathUtils.lerp(0.34, 0.22, i / 5);
     const rT = THREE.MathUtils.lerp(0.34, 0.22, (i + 1) / 5);
     const g = new THREE.CylinderGeometry(rT, rB, bandH + 0.005, 16);
-    const m = new THREE.Mesh(g, i % 2 === 0 ? mats.towerWhite : mats.towerRed);
-    m.position.y = 0.18 + (i + 0.5) * bandH;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.customDepthMaterial = jelly.sharedDepthMaterial;
-    root.add(m);
-    disposables.push(g);
+    bandTemps.push(g);
+    const mat4 = new THREE.Matrix4().makeTranslation(0, 0.18 + (i + 0.5) * bandH, 0);
+    (i % 2 === 0 ? whiteBandParts : redBandParts).push({ geo: g, matrix: mat4 });
   }
-
-  // 观景环廊与护栏小柱
   const deckY = 0.18 + 5 * bandH;
-  const deckGeo = new THREE.CylinderGeometry(0.34, 0.31, 0.06, 16);
-  const deck = new THREE.Mesh(deckGeo, mats.darkMetal);
-  deck.position.y = deckY + 0.03;
-  deck.castShadow = true;
-  deck.customDepthMaterial = jelly.sharedDepthMaterial;
-  root.add(deck);
-  disposables.push(deckGeo);
+  const capTemp = new THREE.ConeGeometry(0.27, 0.26, 16);
+  bandTemps.push(capTemp);
+  redBandParts.push({ geo: capTemp, matrix: new THREE.Matrix4().makeTranslation(0, deckY + 0.46, 0) });
 
-  const railGeo = new THREE.TorusGeometry(0.31, 0.014, 6, 20);
-  railGeo.rotateX(Math.PI / 2);
-  const rail = new THREE.Mesh(railGeo, mats.darkMetal);
-  rail.position.y = deckY + 0.13;
-  root.add(rail);
-  disposables.push(railGeo);
+  const whiteTowerGeo = mergeStaticGeometries(whiteBandParts);
+  const redTowerGeo = mergeStaticGeometries(redBandParts);
+  for (const g of bandTemps) g.dispose();
 
-  // 玻璃灯室（轻透明非透射，避免嵌套透射 Bug）+ 自发光暖灯泡
+  const whiteTower = new THREE.Mesh(whiteTowerGeo, mats.towerWhite);
+  whiteTower.castShadow = true;
+  whiteTower.receiveShadow = true;
+  whiteTower.customDepthMaterial = jelly.sharedDepthMaterial;
+  root.add(whiteTower);
+
+  const redTower = new THREE.Mesh(redTowerGeo, mats.towerRed);
+  redTower.castShadow = true;
+  redTower.receiveShadow = true;
+  redTower.customDepthMaterial = jelly.sharedDepthMaterial;
+  root.add(redTower);
+  disposables.push(whiteTowerGeo, redTowerGeo);
+
+  const deckTemp = new THREE.CylinderGeometry(0.34, 0.31, 0.06, 16);
+  const railTemp = new THREE.TorusGeometry(0.31, 0.014, 6, 20);
+  railTemp.rotateX(Math.PI / 2);
+  const metalGeo = mergeStaticGeometries([
+    { geo: deckTemp, matrix: new THREE.Matrix4().makeTranslation(0, deckY + 0.03, 0) },
+    { geo: railTemp, matrix: new THREE.Matrix4().makeTranslation(0, deckY + 0.13, 0) },
+  ]);
+  deckTemp.dispose();
+  railTemp.dispose();
+  const metalMesh = new THREE.Mesh(metalGeo, mats.darkMetal);
+  root.add(metalMesh);
+  disposables.push(metalGeo);
+
+  // 灯室玻璃采用轻透明材质，避免与果冻外壳嵌套透射
   const glassGeo = new THREE.CylinderGeometry(0.2, 0.21, 0.28, 16);
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#fff6de',
@@ -274,64 +358,112 @@ function buildLighthouse(mats, jelly, disposables) {
   root.add(bulb);
   disposables.push(bulbGeo, bulbMat);
 
-  // 红色尖锥帽与黄铜顶针
-  const capGeo = new THREE.ConeGeometry(0.27, 0.26, 16);
-  const cap = new THREE.Mesh(capGeo, mats.towerRed);
-  cap.position.y = deckY + 0.46;
-  cap.castShadow = true;
-  cap.customDepthMaterial = jelly.sharedDepthMaterial;
-  root.add(cap);
-  disposables.push(capGeo);
-
   const finialGeo = new THREE.SphereGeometry(0.036, 8, 8);
   const finial = new THREE.Mesh(finialGeo, mats.brass);
   finial.position.y = deckY + 0.6;
   root.add(finial);
   disposables.push(finialGeo);
 
-  // 旋转体积暖光束（多段细分开口光锥 + 顶点平滑衰减 + 微微下俯扫过海面）
+  // 旋转暖金体积光束：初始面向前方开阔泻湖水面，俯射落点配高辨识暖金光斑与同轴暖光点光源
   const beamPivot = new THREE.Group();
   beamPivot.position.y = deckY + 0.2;
+  beamPivot.rotation.y = -2.75;
   root.add(beamPivot);
 
-  const coneGeo = new THREE.ConeGeometry(0.68, 3.8, 24, 12, true);
-  coneGeo.translate(0, -1.9, 0);
+  const coneGeo = new THREE.ConeGeometry(0.76, 3.85, 32, 1, true);
+  coneGeo.translate(0, -1.925, 0);
   coneGeo.rotateX(Math.PI / 2);
-  const cPos = coneGeo.attributes.position;
-  const cCols = new Float32Array(cPos.count * 3);
-  for (let i = 0; i < cPos.count; i++) {
-    const zDist = THREE.MathUtils.clamp(Math.abs(cPos.getZ(i)) / 3.8, 0, 1);
-    const fade = Math.pow(1 - zDist, 2.5) * THREE.MathUtils.smoothstep(zDist, 0.0, 0.08);
-    cCols[i * 3] = 1.0 * fade;
-    cCols[i * 3 + 1] = 0.82 * fade;
-    cCols[i * 3 + 2] = 0.44 * fade;
-  }
-  coneGeo.setAttribute('color', new THREE.BufferAttribute(cCols, 3));
 
-  const beamMat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
+  const beamUniforms = {
+    uColor: { value: new THREE.Color('#ffd082') },
+    uOpacity: { value: 0.48 },
+  };
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: beamUniforms,
+    vertexShader: `
+      #include <common>
+      varying vec2 vBeamUv;
+      varying vec3 vBeamNormal;
+      varying vec3 vBeamViewDir;
+      void main() {
+        vBeamUv = uv;
+        vec3 transformed = position;
+        #include <project_vertex>
+        vBeamNormal = normalize( normalMatrix * normal );
+        vBeamViewDir = normalize( -mvPosition.xyz );
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vBeamUv;
+      varying vec3 vBeamNormal;
+      varying vec3 vBeamViewDir;
+      void main() {
+        float distFromTip = 1.0 - vBeamUv.y;
+        float axialFade = pow( clamp( 1.0 - distFromTip, 0.0, 1.0 ), 1.25 ) * smoothstep( 0.0, 0.06, distFromTip );
+        float edgeSoft = pow( abs( dot( normalize( vBeamNormal ), normalize( vBeamViewDir ) ) ), 0.65 );
+        float alpha = axialFade * edgeSoft * uOpacity;
+        gl_FragColor = vec4( uColor, alpha );
+      }
+    `,
     transparent: true,
-    opacity: 0.28,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  jelly.applyDeform(beamMat, { cacheKey: 'gp-lighthouse-beam-v1', skipNormal: true });
+  jelly.applyDeform(beamMat, { cacheKey: 'gp-lighthouse-beam-shader-v4', skipNormal: true });
+
   const beamMesh = new THREE.Mesh(coneGeo, beamMat);
-  beamMesh.rotation.x = 0.22;
+  // 开口锥朝向 -Z，绕 +X 负向旋转 0.44 rad 使暖金光柱清晰俯射落于开阔泻湖水面
+  beamMesh.rotation.x = -0.44;
   beamMesh.renderOrder = 28;
   beamPivot.add(beamMesh);
   disposables.push(coneGeo, beamMat);
 
-  const pointLight = new THREE.PointLight('#ffd488', 2.4, 7.5, 1.4);
-  pointLight.position.set(0, 0, 0.35);
+  // 光束扫过海面的宽幅暖金落点光斑，成为夜景视觉中心
+  const spotCanvas = document.createElement('canvas');
+  spotCanvas.width = 128;
+  spotCanvas.height = 128;
+  const sCtx = spotCanvas.getContext('2d');
+  const sGrad = sCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  sGrad.addColorStop(0.0, 'rgba(255, 232, 168, 0.96)');
+  sGrad.addColorStop(0.45, 'rgba(255, 198, 108, 0.55)');
+  sGrad.addColorStop(0.78, 'rgba(255, 175, 80, 0.16)');
+  sGrad.addColorStop(1.0, 'rgba(255, 165, 70, 0.0)');
+  sCtx.fillStyle = sGrad;
+  sCtx.fillRect(0, 0, 128, 128);
+  const spotTex = new THREE.CanvasTexture(spotCanvas);
+  spotTex.colorSpace = THREE.SRGBColorSpace;
+  const spotGeo = new THREE.PlaneGeometry(2.45, 2.45);
+  spotGeo.rotateX(-Math.PI / 2);
+  const spotMat = new THREE.MeshBasicMaterial({
+    map: spotTex,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  jelly.applyDeform(spotMat, { cacheKey: 'gp-lighthouse-spot-v2', skipNormal: true });
+  const spotMesh = new THREE.Mesh(spotGeo, spotMat);
+  spotMesh.position.set(0, -1.52, -3.28);
+  spotMesh.renderOrder = 27;
+  beamPivot.add(spotMesh);
+  disposables.push(spotTex, spotGeo, spotMat);
+
+  // 同轴夜间暖光点光源：紧贴光束射出方向照亮沙滩与落点水面，确保空间方向完全一致
+  const pointLight = new THREE.PointLight('#ffb854', 4.6, 7.2, 1.3);
+  pointLight.position.set(0, -0.55, -1.65);
   beamPivot.add(pointLight);
 
   return {
     root,
     beamPivot,
     beamMesh,
-    beamMat,
+    spotMesh,
+    spotMat,
+    beamUniforms,
     bulbMat,
     pointLight,
     baseWorldPos: new THREE.Vector3(x, baseY + 0.85, z),
@@ -342,7 +474,6 @@ function buildLighthouse(mats, jelly, disposables) {
 function buildCrab(mats, jelly, disposables) {
   const root = new THREE.Group();
 
-  // 圆润红橘背壳与浅橙腹壳
   const shellGeo = new THREE.SphereGeometry(0.115, 14, 10);
   shellGeo.scale(1.22, 0.56, 0.92);
   const shell = new THREE.Mesh(shellGeo, mats.crabShell);
@@ -359,7 +490,6 @@ function buildCrab(mats, jelly, disposables) {
   root.add(belly);
   disposables.push(bellyGeo);
 
-  // 一对柄眼（瞳孔用深灰紫 #1d1d24，杜绝纯黑）
   const stalkGeo = new THREE.CylinderGeometry(0.01, 0.012, 0.055, 6);
   const eyeGeo = new THREE.SphereGeometry(0.02, 8, 8);
   disposables.push(stalkGeo, eyeGeo);
@@ -372,7 +502,6 @@ function buildCrab(mats, jelly, disposables) {
     root.add(pupil);
   }
 
-  // 两只可举起挥舞的大钳子
   const clawGeo = new THREE.SphereGeometry(0.046, 10, 8);
   clawGeo.scale(1.2, 0.82, 0.88);
   const armGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.08, 6);
@@ -395,25 +524,30 @@ function buildCrab(mats, jelly, disposables) {
     claws.push(pivot);
   }
 
-  // 6 条细腿分为 A/B 三足步态两组交替迈动
-  const legGeo = new THREE.CylinderGeometry(0.008, 0.006, 0.11, 5);
-  disposables.push(legGeo);
-  const legsA = new THREE.Group();
-  const legsB = new THREE.Group();
-  root.add(legsA, legsB);
-
+  // 6 条细腿按 A/B 交替三足步态合并为 2 份静态网格，压缩 DrawCall
+  const legTemp = new THREE.CylinderGeometry(0.008, 0.006, 0.11, 5);
+  const partsA = [];
+  const partsB = [];
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       const zOff = (i - 1) * 0.052;
-      const leg = new THREE.Mesh(legGeo, mats.crabBelly);
-      leg.position.set(side * 0.145, 0.04, zOff);
-      leg.rotation.z = side * 0.72;
+      const m4 = new THREE.Matrix4().compose(
+        new THREE.Vector3(side * 0.145, 0.04, zOff),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, side * 0.72)),
+        new THREE.Vector3(1, 1, 1),
+      );
       const useA = (i + (side > 0 ? 1 : 0)) % 2 === 0;
-      (useA ? legsA : legsB).add(leg);
+      (useA ? partsA : partsB).push({ geo: legTemp, matrix: m4 });
     }
   }
+  legTemp.dispose();
+  const legsAGeo = mergeStaticGeometries(partsA);
+  const legsBGeo = mergeStaticGeometries(partsB);
+  const legsA = new THREE.Mesh(legsAGeo, mats.crabBelly);
+  const legsB = new THREE.Mesh(legsBGeo, mats.crabBelly);
+  root.add(legsA, legsB);
+  disposables.push(legsAGeo, legsBGeo);
 
-  // 吐泡小水泡
   const puffGeo = new THREE.SphereGeometry(0.022, 8, 6);
   const puffMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
@@ -431,28 +565,46 @@ function buildCrab(mats, jelly, disposables) {
   return { root, claws, legsA, legsB, puff };
 }
 
-// 构建 3 条微型热带霓虹小鱼（含独立摆动尾鳍）
+// 构建 6 条大号高饱和热带霓虹小鱼（transparent 队列排在果冻透射之后，不被冻体染成泥褐或黑影）
 function buildNeonFish(colorHex, matsBase, jelly, disposables) {
   const root = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshBasicMaterial({
     color: colorHex,
-    emissive: colorHex,
-    emissiveIntensity: 0.85,
-    roughness: 0.22,
-    metalness: 0.05,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    toneMapped: false,
   });
-  jelly.applyDeform(mat, { cacheKey: `gp-neon-fish-${colorHex}` });
+  jelly.applyDeform(mat, { cacheKey: `gp-neon-fish-v5-${colorHex}`, skipNormal: true });
   disposables.push(mat);
 
+  const finMat = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    toneMapped: false,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  jelly.applyDeform(finMat, { cacheKey: `gp-neon-fish-fin-v5-${colorHex}`, skipNormal: true });
+  disposables.push(finMat);
+
   const body = new THREE.Mesh(matsBase.fishBodyGeo, mat);
-  body.scale.set(0.74, 0.96, 2.05);
+  body.scale.set(1.45, 2.05, 4.1);
+  body.renderOrder = 24;
   root.add(body);
 
+  const dorsal = new THREE.Mesh(matsBase.fishTailGeo, finMat);
+  dorsal.scale.set(0.7, 1.5, 1.6);
+  dorsal.position.set(0, 0.11, -0.02);
+  dorsal.renderOrder = 24;
+  root.add(dorsal);
+
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0, -0.11);
+  tailPivot.position.set(0, 0, -0.22);
   const tail = new THREE.Mesh(matsBase.fishTailGeo, mat);
-  tail.scale.setScalar(1.3);
-  tail.position.set(0, 0, -0.05);
+  tail.scale.setScalar(2.45);
+  tail.position.set(0, 0, -0.08);
+  tail.renderOrder = 24;
   tailPivot.add(tail);
   root.add(tailPivot);
 
@@ -466,6 +618,22 @@ export function createIslandWorld(scene, jelly, lagoon) {
   worldGroup.name = 'island-world';
   scene.add(worldGroup);
 
+  const strataUniforms = {
+    uStrataEmissive: { value: 0.16 },
+  };
+  const strataMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.86,
+    metalness: 0.0,
+  });
+  jelly.applyDeform(strataMat, {
+    cacheKey: 'gp-strata-emissive-v2',
+    extraUniforms: strataUniforms,
+    fragCommon: `uniform float uStrataEmissive;`,
+    fragBeforeEmissive: `totalEmissiveRadiance += diffuseColor.rgb * uStrataEmissive;`,
+  });
+  disposables.push(strataMat);
+
   const makeStdMat = (opts, cacheKey) => {
     const m = new THREE.MeshStandardMaterial(opts);
     jelly.applyDeform(m, { cacheKey });
@@ -474,19 +642,19 @@ export function createIslandWorld(scene, jelly, lagoon) {
   };
 
   const mats = {
-    strata: makeStdMat({ vertexColors: true, roughness: 0.88, metalness: 0.0 }, 'gp-strata-v1'),
-    basalt: makeStdMat({ color: '#2f343e', roughness: 0.92, metalness: 0.0 }, 'gp-basalt-v1'),
+    strata: strataMat,
+    basalt: makeStdMat({ color: '#424756', roughness: 0.9, metalness: 0.0 }, 'gp-basalt-v1'),
     reef: makeStdMat({ color: '#c47b52', roughness: 0.86, metalness: 0.0 }, 'gp-reef-v1'),
     reefAlt: makeStdMat({ color: '#a86240', roughness: 0.88, metalness: 0.0 }, 'gp-reef-alt-v1'),
     trunkLight: makeStdMat({ color: '#a8733d', roughness: 0.82 }, 'gp-palm-trunk-a-v1'),
     trunkDark: makeStdMat({ color: '#865327', roughness: 0.86 }, 'gp-palm-trunk-b-v1'),
     leafBright: makeStdMat({ color: '#4bc068', roughness: 0.62, side: THREE.DoubleSide }, 'gp-palm-leaf-a-v1'),
     leafDeep: makeStdMat({ color: '#2f8f4e', roughness: 0.66, side: THREE.DoubleSide }, 'gp-palm-leaf-b-v1'),
-    coconut: makeStdMat({ color: '#6b4324', roughness: 0.72 }, 'gp-coconut-v1'),
+    coconut: makeStdMat({ color: '#7a4b2a', roughness: 0.72 }, 'gp-coconut-v1'),
     stone: makeStdMat({ color: '#8e7d6c', roughness: 0.88 }, 'gp-lh-stone-v1'),
     towerWhite: makeStdMat({ color: '#fbf6ee', roughness: 0.42 }, 'gp-lh-white-v1'),
     towerRed: makeStdMat({ color: '#e8463c', roughness: 0.42 }, 'gp-lh-red-v1'),
-    darkMetal: makeStdMat({ color: '#39404b', roughness: 0.5, metalness: 0.25 }, 'gp-lh-metal-v1'),
+    darkMetal: makeStdMat({ color: '#5c6676', roughness: 0.46, metalness: 0.22 }, 'gp-lh-metal-v1'),
     brass: makeStdMat({ color: '#e3b859', roughness: 0.3, metalness: 0.5 }, 'gp-lh-brass-v1'),
     oak: makeStdMat({ color: '#c69056', roughness: 0.78 }, 'gp-pier-oak-v1'),
     oakDark: makeStdMat({ color: '#8d5f36', roughness: 0.84 }, 'gp-pier-piling-v1'),
@@ -495,14 +663,14 @@ export function createIslandWorld(scene, jelly, lagoon) {
     crabShell: makeStdMat({ color: '#ff5a3c', roughness: 0.34 }, 'gp-crab-shell-v1'),
     crabBelly: makeStdMat({ color: '#ff9a4a', roughness: 0.46 }, 'gp-crab-belly-v1'),
     crabEye: makeStdMat({ color: '#1d1d24', roughness: 0.2 }, 'gp-crab-eye-v1'),
-    pebble: makeStdMat({ color: '#ffffff', roughness: 0.55 }, 'gp-pebble-inst-v1'),
+    pebble: makeStdMat({ color: '#ffffff', roughness: 0.48 }, 'gp-pebble-inst-v1'),
     seagrass: makeStdMat({ color: '#47b46a', roughness: 0.68, side: THREE.DoubleSide }, 'gp-seagrass-inst-v1'),
-    coral: makeStdMat({ color: '#ffffff', roughness: 0.52 }, 'gp-coral-inst-v1'),
+    coral: makeStdMat({ color: '#ffffff', roughness: 0.48 }, 'gp-coral-inst-v1'),
     shell: makeStdMat({ color: '#fff0dc', roughness: 0.42 }, 'gp-shell-inst-v1'),
   };
 
-  // 1. 剖面地质四壁与玄武岩底封板
-  const skirtGeo = createCrossSectionSkirt();
+  // 1. 剖面地质四壁（贴紧果冻内壁仅 0.07）、独立高亮层间线与暖灰底封板
+  const { skirtGeo, seamGeo } = createCrossSectionSkirt();
   const skirtMesh = new THREE.Mesh(skirtGeo, mats.strata);
   skirtMesh.castShadow = true;
   skirtMesh.receiveShadow = true;
@@ -510,16 +678,28 @@ export function createIslandWorld(scene, jelly, lagoon) {
   worldGroup.add(skirtMesh);
   disposables.push(skirtGeo);
 
-  const bottomGeo = new THREE.PlaneGeometry(INNER_HALF * 1.92, INNER_HALF * 1.92);
+  const seamMat = new THREE.MeshBasicMaterial({
+    color: '#fff8e6',
+    transparent: true,
+    opacity: 0.72,
+    toneMapped: false,
+    depthWrite: false,
+  });
+  jelly.applyDeform(seamMat, { cacheKey: 'gp-strata-seam-v1', skipNormal: true });
+  const seamMesh = new THREE.Mesh(seamGeo, seamMat);
+  seamMesh.renderOrder = 21;
+  worldGroup.add(seamMesh);
+  disposables.push(seamGeo, seamMat);
+
+  const bottomGeo = new THREE.PlaneGeometry(INNER_HALF * 1.72, INNER_HALF * 1.72);
   bottomGeo.rotateX(Math.PI / 2);
   const bottomMesh = new THREE.Mesh(bottomGeo, mats.basalt);
-  bottomMesh.position.y = 0.04;
+  bottomMesh.position.y = 0.14;
   worldGroup.add(bottomMesh);
   disposables.push(bottomGeo);
 
-  // 2. 层叠暖色礁石簇（灯塔高地与浅滩岸边）
-  const rockGeo = new THREE.DodecahedronGeometry(0.24, 0);
-  disposables.push(rockGeo);
+  // 2. 层叠暖色礁石簇（按双材质合并为 2 个静态网格大幅压降 DrawCall）
+  const rockTemp = new THREE.DodecahedronGeometry(0.24, 0);
   const rockPlacements = [
     [-2.18, -1.95, 1.35, 0.72, 1.1],
     [-1.42, -2.18, 1.15, 0.62, 1.0],
@@ -532,22 +712,31 @@ export function createIslandWorld(scene, jelly, lagoon) {
     [1.75, 0.65, 0.78, 0.42, 0.76],
     [-0.45, 1.85, 0.74, 0.38, 0.68],
   ];
+  const rockPartsA = [];
+  const rockPartsB = [];
   rockPlacements.forEach(([rx, rz, sx, sy, sz], idx) => {
-    const m = new THREE.Mesh(rockGeo, idx % 2 === 0 ? mats.reef : mats.reefAlt);
-    m.position.set(rx, getSeabedHeight(rx, rz) - 0.04, rz);
-    m.scale.set(sx, sy, sz);
-    m.rotation.set(idx * 0.4, idx * 1.1, idx * 0.2);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.customDepthMaterial = jelly.sharedDepthMaterial;
-    worldGroup.add(m);
+    const m4 = new THREE.Matrix4().compose(
+      new THREE.Vector3(rx, getSeabedHeight(rx, rz) - 0.04, rz),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(idx * 0.4, idx * 1.1, idx * 0.2)),
+      new THREE.Vector3(sx, sy, sz),
+    );
+    (idx % 2 === 0 ? rockPartsA : rockPartsB).push({ geo: rockTemp, matrix: m4 });
   });
+  rockTemp.dispose();
+  for (const [parts, mat] of [[rockPartsA, mats.reef], [rockPartsB, mats.reefAlt]]) {
+    const rg = mergeStaticGeometries(parts);
+    const rm = new THREE.Mesh(rg, mat);
+    rm.receiveShadow = true;
+    worldGroup.add(rm);
+    disposables.push(rg);
+  }
 
   // 3. 海底彩色卵石（48 颗 InstancedMesh）
-  const pebbleGeo = new THREE.IcosahedronGeometry(0.055, 1);
+  const pebbleGeo = new THREE.IcosahedronGeometry(0.068, 1);
   disposables.push(pebbleGeo);
   const PEBBLE_COUNT = 48;
   const pebbleInst = new THREE.InstancedMesh(pebbleGeo, mats.pebble, PEBBLE_COUNT);
+  disposables.push(pebbleInst);
   const pebblePalette = ['#ff8fa3', '#7fd6ff', '#ffd36b', '#b49cff', '#f6e7d4', '#8de4af'];
   const dummy = new THREE.Object3D();
   const tmpCol = new THREE.Color();
@@ -557,12 +746,12 @@ export function createIslandWorld(scene, jelly, lagoon) {
     const r1 = s - Math.floor(s);
     const s2 = Math.sin((attempt + 17) * 78.233) * 24634.6345;
     const r2 = s2 - Math.floor(s2);
-    const px = THREE.MathUtils.lerp(-2.5, 2.5, r1);
-    const pz = THREE.MathUtils.lerp(-2.5, 2.5, r2);
+    const px = THREE.MathUtils.lerp(-2.55, 2.55, r1);
+    const pz = THREE.MathUtils.lerp(-2.55, 2.55, r2);
     const bedY = getSeabedHeight(px, pz);
     if (!isInsideInner(px, pz, 0.14) || bedY > 2.02) continue;
-    const sc = 0.68 + ((pIdx * 37) % 10) * 0.075;
-    dummy.position.set(px, bedY + 0.015, pz);
+    const sc = 0.78 + ((pIdx * 37) % 10) * 0.08;
+    dummy.position.set(px, bedY + 0.02, pz);
     dummy.rotation.set(r1 * 2, r2 * 6, r1);
     dummy.scale.set(sc * 1.2, sc * 0.56, sc);
     dummy.updateMatrix();
@@ -582,6 +771,7 @@ export function createIslandWorld(scene, jelly, lagoon) {
   disposables.push(grassGeo);
   const GRASS_COUNT = 36;
   const grassInst = new THREE.InstancedMesh(grassGeo, mats.seagrass, GRASS_COUNT);
+  disposables.push(grassInst);
   const grassData = [];
   for (let attempt = 0; attempt < 260 && grassData.length < GRASS_COUNT; attempt++) {
     const r1 = Math.abs(Math.sin(attempt * 31.7 + 1.1));
@@ -595,7 +785,7 @@ export function createIslandWorld(scene, jelly, lagoon) {
       y: bedY - 0.02,
       z: gz,
       yaw: r1 * Math.PI * 2,
-      scaleY: 0.72 + (r2 * 0.55),
+      scaleY: 0.72 + r2 * 0.55,
       phase: attempt * 0.7,
     });
   }
@@ -603,14 +793,15 @@ export function createIslandWorld(scene, jelly, lagoon) {
   worldGroup.add(grassInst);
 
   // 5. 海底珊瑚簇（7 组）与贝壳（12 枚）
-  const coralGeo = new THREE.ConeGeometry(0.055, 0.22, 6);
-  coralGeo.translate(0, 0.11, 0);
+  const coralGeo = new THREE.ConeGeometry(0.06, 0.24, 6);
+  coralGeo.translate(0, 0.12, 0);
   disposables.push(coralGeo);
   const coralSpots = [
     [-1.4, 1.35], [-0.4, 2.05], [1.45, 1.75], [2.15, 0.55], [2.05, -0.95], [1.65, -1.85], [-2.05, 0.95],
   ];
   const coralPalette = ['#ff7383', '#ff9b6a', '#e882cc'];
   const coralInst = new THREE.InstancedMesh(coralGeo, mats.coral, coralSpots.length * 4);
+  disposables.push(coralInst);
   let ci = 0;
   coralSpots.forEach(([cx, cz], sIdx) => {
     const cy = getSeabedHeight(cx, cz);
@@ -618,7 +809,7 @@ export function createIslandWorld(scene, jelly, lagoon) {
       const ang = (b / 4) * Math.PI * 2 + sIdx;
       dummy.position.set(cx + Math.cos(ang) * 0.05, cy - 0.02, cz + Math.sin(ang) * 0.05);
       dummy.rotation.set(Math.sin(ang) * 0.38, ang, Math.cos(ang) * 0.38);
-      dummy.scale.setScalar(0.75 + (b % 3) * 0.22);
+      dummy.scale.setScalar(0.8 + (b % 3) * 0.22);
       dummy.updateMatrix();
       coralInst.setMatrixAt(ci, dummy.matrix);
       tmpCol.set(coralPalette[sIdx % coralPalette.length]);
@@ -630,7 +821,7 @@ export function createIslandWorld(scene, jelly, lagoon) {
   if (coralInst.instanceColor) coralInst.instanceColor.needsUpdate = true;
   worldGroup.add(coralInst);
 
-  const shellGeo = new THREE.SphereGeometry(0.042, 8, 6);
+  const shellGeo = new THREE.SphereGeometry(0.046, 8, 6);
   shellGeo.scale(1.25, 0.42, 1.0);
   disposables.push(shellGeo);
   const shellSpots = [
@@ -639,6 +830,7 @@ export function createIslandWorld(scene, jelly, lagoon) {
     [1.82, 1.22], [-1.62, 1.72],
   ];
   const shellInst = new THREE.InstancedMesh(shellGeo, mats.shell, shellSpots.length);
+  disposables.push(shellInst);
   shellSpots.forEach(([sx, sz], i) => {
     dummy.position.set(sx, getSeabedHeight(sx, sz) + 0.015, sz);
     dummy.rotation.set(0.12, i * 1.1, 0);
@@ -649,14 +841,20 @@ export function createIslandWorld(scene, jelly, lagoon) {
   shellInst.instanceMatrix.needsUpdate = true;
   worldGroup.add(shellInst);
 
-  // 6. 3 棵弧形棕榈树（二次延迟摆动 + 可摇落椰子）
+  // 6. 3 棵弧形棕榈树（共享羽叶与椰子几何，支持二次延迟摆动与可摇落椰子）
+  const sharedPalmGeos = {
+    frondGeo: createPalmFrondGeometry(),
+    cocoGeo: new THREE.SphereGeometry(0.078, 10, 8),
+  };
+  disposables.push(sharedPalmGeos.frondGeo, sharedPalmGeos.cocoGeo);
+
   const palmSpecs = [
     { x: -0.68, z: -0.82, height: 1.56, leanX: 0.28, leanZ: 0.24, yawOffset: 0.2, frondScale: 1.05 },
     { x: 0.36, z: -1.55, height: 1.36, leanX: 0.24, leanZ: -0.1, yawOffset: 1.1, frondScale: 0.94 },
     { x: -1.55, z: -0.45, height: 1.18, leanX: -0.18, leanZ: 0.26, yawOffset: 2.0, frondScale: 0.86 },
   ];
   const palms = palmSpecs.map((spec) => {
-    const p = buildPalmTree(spec, mats, jelly, disposables);
+    const p = buildPalmTree(spec, sharedPalmGeos, mats, jelly, disposables);
     worldGroup.add(p.root);
     return p;
   });
@@ -671,40 +869,44 @@ export function createIslandWorld(scene, jelly, lagoon) {
     return lighthouseManual !== null ? lighthouseManual : lighthouseAuto;
   }
 
-  // 8. 迷你木质小栈桥、遮阳伞与沙滩椅
+  // 8. 迷你木质小栈桥、遮阳伞与沙滩椅（静态木件与伞面按材质合批为 4 个网格）
   const pierGroup = new THREE.Group();
-  const plankGeo = new THREE.BoxGeometry(0.48, 0.045, 0.165);
-  const railSideGeo = new THREE.BoxGeometry(0.04, 0.05, 1.96);
-  const pilingGeo = new THREE.CylinderGeometry(0.036, 0.04, 1.25, 8);
-  disposables.push(plankGeo, railSideGeo, pilingGeo);
+  const plankTemp = new THREE.BoxGeometry(0.48, 0.045, 0.165);
+  const railSideTemp = new THREE.BoxGeometry(0.04, 0.05, 1.96);
+  const pilingTemp = new THREE.CylinderGeometry(0.036, 0.04, 1.25, 8);
 
   const pierX = 0.32;
   const pierY = 2.41;
+  const oakParts = [];
   for (let i = 0; i < 10; i++) {
-    const plank = new THREE.Mesh(plankGeo, mats.oak);
-    plank.position.set(pierX, pierY, -0.44 + i * 0.195);
-    plank.castShadow = true;
-    plank.receiveShadow = true;
-    plank.customDepthMaterial = jelly.sharedDepthMaterial;
-    pierGroup.add(plank);
+    oakParts.push({ geo: plankTemp, matrix: new THREE.Matrix4().makeTranslation(pierX, pierY, -0.44 + i * 0.195) });
   }
+  const darkWoodParts = [];
   for (const sx of [-0.21, 0.21]) {
-    const beam = new THREE.Mesh(railSideGeo, mats.oakDark);
-    beam.position.set(pierX + sx, pierY - 0.032, 0.44);
-    pierGroup.add(beam);
+    darkWoodParts.push({ geo: railSideTemp, matrix: new THREE.Matrix4().makeTranslation(pierX + sx, pierY - 0.032, 0.44) });
   }
   for (const pz of [-0.15, 0.54, 1.24]) {
     for (const sx of [-0.19, 0.19]) {
-      const post = new THREE.Mesh(pilingGeo, mats.oakDark);
-      post.position.set(pierX + sx, pierY - 0.54, pz);
-      post.castShadow = true;
-      post.customDepthMaterial = jelly.sharedDepthMaterial;
-      pierGroup.add(post);
+      darkWoodParts.push({ geo: pilingTemp, matrix: new THREE.Matrix4().makeTranslation(pierX + sx, pierY - 0.54, pz) });
     }
   }
+  plankTemp.dispose();
+  railSideTemp.dispose();
+  pilingTemp.dispose();
+
+  const pierPlanksGeo = mergeStaticGeometries(oakParts);
+  const pierPlanksMesh = new THREE.Mesh(pierPlanksGeo, mats.oak);
+  pierPlanksMesh.castShadow = true;
+  pierPlanksMesh.receiveShadow = true;
+  pierPlanksMesh.customDepthMaterial = jelly.sharedDepthMaterial;
+  pierGroup.add(pierPlanksMesh);
+
+  const pierBaseGeo = mergeStaticGeometries(darkWoodParts);
+  const pierBaseMesh = new THREE.Mesh(pierBaseGeo, mats.oakDark);
+  pierGroup.add(pierBaseMesh);
+  disposables.push(pierPlanksGeo, pierBaseGeo);
   worldGroup.add(pierGroup);
 
-  // 遮阳伞与沙滩椅
   const umbGroup = new THREE.Group();
   const umbX = 0.72;
   const umbZ = -0.82;
@@ -713,20 +915,28 @@ export function createIslandWorld(scene, jelly, lagoon) {
   const poleGeo = new THREE.CylinderGeometry(0.016, 0.018, 0.78, 8);
   const pole = new THREE.Mesh(poleGeo, mats.oak);
   pole.position.y = 0.39;
-  pole.castShadow = true;
-  pole.customDepthMaterial = jelly.sharedDepthMaterial;
   umbGroup.add(pole);
   disposables.push(poleGeo);
 
+  const umbAccentParts = [];
+  const umbWhiteParts = [];
+  const umbTemps = [];
+  const topTrans = new THREE.Matrix4().makeTranslation(0, 0.74, 0);
   for (let i = 0; i < 8; i++) {
-    const segGeo = new THREE.ConeGeometry(0.38, 0.15, 2, 1, true, (i / 8) * Math.PI * 2, Math.PI * 2 / 8);
-    const seg = new THREE.Mesh(segGeo, i % 2 === 0 ? mats.umbAccent : mats.umbWhite);
-    seg.position.y = 0.74;
-    seg.castShadow = true;
-    seg.customDepthMaterial = jelly.sharedDepthMaterial;
-    umbGroup.add(seg);
-    disposables.push(segGeo);
+    const segGeo = new THREE.ConeGeometry(0.38, 0.15, 2, 1, true, (i / 8) * Math.PI * 2, (Math.PI * 2) / 8);
+    umbTemps.push(segGeo);
+    (i % 2 === 0 ? umbAccentParts : umbWhiteParts).push({ geo: segGeo, matrix: topTrans });
   }
+  const umbAccentGeo = mergeStaticGeometries(umbAccentParts);
+  const umbWhiteGeo = mergeStaticGeometries(umbWhiteParts);
+  for (const g of umbTemps) g.dispose();
+
+  const umbAccentMesh = new THREE.Mesh(umbAccentGeo, mats.umbAccent);
+  umbAccentMesh.castShadow = true;
+  umbAccentMesh.customDepthMaterial = jelly.sharedDepthMaterial;
+  const umbWhiteMesh = new THREE.Mesh(umbWhiteGeo, mats.umbWhite);
+  umbGroup.add(umbAccentMesh, umbWhiteMesh);
+  disposables.push(umbAccentGeo, umbWhiteGeo);
   worldGroup.add(umbGroup);
 
   const chairGroup = new THREE.Group();
@@ -747,7 +957,7 @@ export function createIslandWorld(scene, jelly, lagoon) {
   worldGroup.add(chairGroup);
   disposables.push(seatGeo, backGeo);
 
-  // 9. 潮汐小螃蟹与状态机（打盹吐泡 → 受惊跳起举钳绕岛半圈逃窜 → 短暂藏匿再露面）
+  // 9. 潮汐小螃蟹与状态机
   const crab = buildCrab(mats, jelly, disposables);
   crab.root.scale.setScalar(1.28);
   worldGroup.add(crab.root);
@@ -773,46 +983,58 @@ export function createIslandWorld(scene, jelly, lagoon) {
     const [cx, cz] = getCrabBeachXZ(crabState.angle);
     const cy = getSeabedHeight(cx, cz);
     crab.root.position.set(cx, cy + crabState.hopY + Math.sin(time * 3.2) * 0.005, cz);
-    // 螃蟹横向移动，身体朝向海湾外侧
     crab.root.rotation.y = Math.atan2(cx + 0.38, cz + 0.42);
     crabState.worldPos.set(cx, cy + 0.1 + crabState.hopY, cz);
   }
   updateCrabTransform(0);
 
-  // 10. 3 条避障热带霓虹小鱼
+  // 10. 6 条贴近前/右透光壁巡游的避障热带霓虹小鱼
   const fishBodyGeo = new THREE.SphereGeometry(0.056, 10, 8);
   const fishTailGeo = new THREE.ConeGeometry(0.044, 0.085, 4);
   fishTailGeo.rotateX(Math.PI / 2);
   disposables.push(fishBodyGeo, fishTailGeo);
 
-  const fishColors = ['#ff4fd8', '#3dfcff', '#ffe14d'];
+  // 按风味自动匹配高对比互补霓虹鱼色板，确保 5 套风味下小鱼均如荧光宝石般鲜明
+  const fishFlavorPalettes = {
+    lagoon: ['#ff3b9a', '#ffe338', '#ff6e38', '#c76bff', '#42f8ff', '#ff4fa3'],
+    raspberry: ['#00f5ff', '#ffe438', '#4eff8a', '#4fa3ff', '#00f0ff', '#fff066'],
+    matcha: ['#ff2e9e', '#00f5ff', '#ff5e4d', '#d16bff', '#00e5ff', '#ff3ba8'],
+    peach: ['#00f5ff', '#4d9bff', '#6dff6e', '#c966ff', '#00e8ff', '#ffe84d'],
+    bioluminescence: ['#78ffff', '#ff5cc8', '#ffe852', '#52ff9c', '#88ffff', '#ff70e0'],
+  };
+  let appliedFishFlavorId = '';
+
+  const fishColors = fishFlavorPalettes.lagoon;
+  const fishStarts = [
+    [-1.15, 1.88, 2.72],
+    [0.35, 1.84, 2.74],
+    [1.68, 1.86, 2.66],
+    [2.72, 1.84, 0.92],
+    [2.72, 1.86, -0.68],
+    [-0.25, 1.86, 2.68],
+  ];
   const fishList = fishColors.map((col, idx) => {
     const model = buildNeonFish(col, { fishBodyGeo, fishTailGeo }, jelly, disposables);
     worldGroup.add(model.root);
-    const startPositions = [
-      [0.15, 1.72, 1.55],
-      [1.75, 1.68, 0.85],
-      [1.82, 1.74, -0.75],
-    ];
-    const [fx, fy, fz] = startPositions[idx];
+    const [fx, fy, fz] = fishStarts[idx];
     return {
       ...model,
       x: fx,
       y: fy,
       z: fz,
-      vx: Math.cos(idx * 2.1) * 0.55,
-      vz: Math.sin(idx * 2.1) * 0.55,
-      phase: idx * 2.3,
+      vx: Math.cos(idx * 1.15) * 0.58,
+      vz: Math.sin(idx * 1.15) * 0.58,
+      phase: idx * 1.7,
     };
   });
 
-  // 射线交互轻量化隐形碰撞代理（每帧同步世界软体形变位置，保证晃动中依旧指哪打哪）
+  // 射线交互隐形碰撞代理（每帧按共享形变同步世界坐标）
   const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
   const proxyGeo = new THREE.SphereGeometry(1, 8, 6);
   disposables.push(proxyMat, proxyGeo);
 
   const crabProxy = new THREE.Mesh(proxyGeo, proxyMat);
-  crabProxy.scale.setScalar(0.32);
+  crabProxy.scale.setScalar(0.34);
   crabProxy.userData = { propType: 'crab' };
   scene.add(crabProxy);
 
@@ -882,17 +1104,18 @@ export function createIslandWorld(scene, jelly, lagoon) {
     return lighthouseManual;
   }
 
-  function setLighthouseAuto(on) {
-    lighthouseAuto = Boolean(on);
-  }
-
   function reset() {
     lighthouseManual = null;
     crabState.mode = 'idle';
-    crabState.angle = 0.42;
+    crabState.angle = 1.48;
+    crabState.targetAngle = 1.48;
     crabState.hopY = 0;
     crabState.hopVel = 0;
     crabState.timer = 0;
+    crabState.bubbleAge = -1;
+    crab.puff.visible = false;
+    crab.root.scale.setScalar(1.28);
+    updateCrabTransform(0);
     for (const p of palms) {
       p.lagX = 0;
       p.lagZ = 0;
@@ -910,10 +1133,26 @@ export function createIslandWorld(scene, jelly, lagoon) {
   function update(dt, jellyState, obstacles = [], flavorCurrent = null) {
     const time = jellyState.time;
 
-    // 同步遮阳伞主题强调色与灯塔自动夜灯
+    // 同步遮阳伞强调色、地质自发光、互补霓虹鱼色板与日夜灯塔自动接管
     if (flavorCurrent) {
       mats.umbAccent.color.set(flavorCurrent.swatch);
-      lighthouseAuto = flavorCurrent.biolumStrength > 0.45;
+      strataUniforms.uStrataEmissive.value = flavorCurrent.strataEmissive;
+      if (appliedFishFlavorId !== flavorCurrent.id) {
+        appliedFishFlavorId = flavorCurrent.id;
+        const pal = fishFlavorPalettes[flavorCurrent.id] || fishFlavorPalettes.lagoon;
+        for (let i = 0; i < fishList.length; i++) {
+          fishList[i].mat.color.set(pal[i % pal.length]);
+        }
+      }
+      const nextAuto = flavorCurrent.biolumStrength > 0.45;
+      if (nextAuto !== lighthouseAuto) {
+        lighthouseAuto = nextAuto;
+        lighthouseManual = null;
+        if (nextAuto) {
+          // 切入深夜态时从开阔泻湖正面起扫，保证首帧暖金光柱与落点正对前景水面
+          lighthouse.beamPivot.rotation.y = -2.75;
+        }
+      }
     }
 
     // 1. 海草柔波摆动
@@ -963,18 +1202,20 @@ export function createIslandWorld(scene, jelly, lagoon) {
       }
     }
 
-    // 3. 灯塔旋转体积暖光束
+    // 3. 灯塔旋转暖金光束、水面光斑与局部暖光池
     const beamOn = isLighthouseOn();
     lighthouse.beamMesh.visible = beamOn;
+    lighthouse.spotMesh.visible = beamOn;
     lighthouse.pointLight.visible = beamOn;
     if (beamOn) {
-      lighthouse.beamPivot.rotation.y += dt * 0.68;
+      lighthouse.beamPivot.rotation.y += dt * 0.42;
       const nightBoost = flavorCurrent ? flavorCurrent.biolumStrength : 0;
-      lighthouse.beamMat.opacity = 0.16 + nightBoost * 0.22;
-      lighthouse.pointLight.intensity = 1.5 + nightBoost * 2.5;
-      lighthouse.bulbMat.color.set('#ffe5a8');
+      lighthouse.beamUniforms.uOpacity.value = 0.22 + nightBoost * 0.38;
+      lighthouse.spotMat.opacity = 0.25 + nightBoost * 0.68;
+      lighthouse.pointLight.intensity = 1.8 + nightBoost * 4.2;
+      lighthouse.bulbMat.color.copy(BULB_ON_COLOR);
     } else {
-      lighthouse.bulbMat.color.set('#d8cbb6');
+      lighthouse.bulbMat.color.copy(BULB_OFF_COLOR);
     }
 
     // 4. 小螃蟹吐泡、受惊跳起举钳逃窜与藏匿恢复
@@ -988,7 +1229,6 @@ export function createIslandWorld(scene, jelly, lagoon) {
       crabState.timer -= dt;
       const dir = Math.sign(crabState.targetAngle - crabState.angle) || 1;
       crabState.angle += dir * dt * 2.25;
-      // 举起双钳高速交替迈腿
       const runCycle = Math.sin(time * 32);
       crab.claws[0].rotation.x = -0.95 + Math.sin(time * 22) * 0.25;
       crab.claws[1].rotation.x = -0.95 - Math.sin(time * 22) * 0.25;
@@ -1015,7 +1255,6 @@ export function createIslandWorld(scene, jelly, lagoon) {
       crab.claws[0].rotation.x = Math.sin(time * 2.1) * 0.14;
       crab.claws[1].rotation.x = Math.cos(time * 2.1) * 0.14;
 
-      // 静止时偶尔吐一颗透明上升小水泡
       crabState.bubbleTimer -= dt;
       if (crabState.bubbleTimer <= 0 && crabState.bubbleAge < 0) {
         crabState.bubbleAge = 0;
@@ -1037,14 +1276,13 @@ export function createIslandWorld(scene, jelly, lagoon) {
     }
     updateCrabTransform(time);
 
-    // 5. 3 条霓虹小鱼在 L 型深水泻湖游弋并避开岸壁、彼此与投掷入水石子
+    // 5. 6 条霓虹小鱼在 L 型泻湖贴近前壁与右壁深水区群游避障
     const tide = lagoon.getTideLevel();
     for (let i = 0; i < fishList.length; i++) {
       const f = fishList[i];
-      let ax = Math.cos(time * 0.7 + f.phase) * 0.35;
+      let ax = Math.cos(time * 0.72 + f.phase) * 0.35;
       let az = Math.sin(time * 0.85 + f.phase) * 0.35;
 
-      // 避开投掷进水中的椰子与鹅卵石
       for (let j = 0; j < obstacles.length; j++) {
         const o = obstacles[j];
         const dx = f.x - o.x;
@@ -1057,24 +1295,22 @@ export function createIslandWorld(scene, jelly, lagoon) {
         }
       }
 
-      // 鱼群温和分离防止重叠
       for (let j = 0; j < fishList.length; j++) {
         if (i === j) continue;
         const o = fishList[j];
         const dx = f.x - o.x;
         const dz = f.z - o.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 0.42 && dist > 0.001) {
-          ax += (dx / dist) * 1.4;
-          az += (dz / dist) * 1.4;
+        if (dist < 0.45 && dist > 0.001) {
+          ax += (dx / dist) * 1.5;
+          az += (dz / dist) * 1.5;
         }
       }
 
-      // 前瞻探测水域掩码，平滑转向留在 L 型泻湖深水通道内
       const lookX = f.x + f.vx * 0.55;
       const lookZ = f.z + f.vz * 0.55;
       if (!isWaterAtXZ(lookX, lookZ, tide) || getSeabedHeight(lookX, lookZ) > tide - 0.22) {
-        // 朝向 L 型深水弯道中心 (1.55, 1.35) 拉回
+        // 朝向 L 型深水弯道中心 (1.45, 1.25) 平滑拉回
         const toDeepX = 1.45 - f.x;
         const toDeepZ = 1.25 - f.z;
         const dl = Math.hypot(toDeepX, toDeepZ) || 1;
@@ -1085,12 +1321,12 @@ export function createIslandWorld(scene, jelly, lagoon) {
       f.vx += ax * dt;
       f.vz += az * dt;
       const spd = Math.hypot(f.vx, f.vz) || 0.01;
-      const targetSpd = THREE.MathUtils.clamp(spd, 0.42, 0.92);
+      const targetSpd = THREE.MathUtils.clamp(spd, 0.44, 0.94);
       f.vx = (f.vx / spd) * targetSpd;
       f.vz = (f.vz / spd) * targetSpd;
 
-      const nx = THREE.MathUtils.clamp(f.x + f.vx * dt, -2.35, 2.38);
-      const nz = THREE.MathUtils.clamp(f.z + f.vz * dt, -2.35, 2.38);
+      const nx = THREE.MathUtils.clamp(f.x + f.vx * dt, -2.76, 2.78);
+      const nz = THREE.MathUtils.clamp(f.z + f.vz * dt, -2.76, 2.78);
       if (isWaterAtXZ(nx, nz, tide) && getSeabedHeight(nx, nz) < tide - 0.14) {
         f.x = nx;
         f.z = nz;
@@ -1100,7 +1336,11 @@ export function createIslandWorld(scene, jelly, lagoon) {
       }
 
       const bed = getSeabedHeight(f.x, f.z);
-      const safeY = THREE.MathUtils.clamp(bed + 0.24 + Math.sin(time * 2.1 + f.phase) * 0.05, bed + 0.14, tide - 0.14);
+      const safeY = THREE.MathUtils.clamp(
+        bed + 0.36 + Math.sin(time * 2.1 + f.phase) * 0.05,
+        bed + 0.18,
+        tide - 0.14,
+      );
       f.y += (safeY - f.y) * (1 - Math.exp(-5 * dt));
 
       f.root.position.set(f.x, f.y, f.z);
@@ -1121,7 +1361,6 @@ export function createIslandWorld(scene, jelly, lagoon) {
     pokeCrab,
     shakePalm,
     toggleLighthouse,
-    setLighthouseAuto,
     isLighthouseOn,
     reset,
     update,

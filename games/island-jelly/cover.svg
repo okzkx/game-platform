@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280" width="480" height="280">
   <defs>
-    <radialGradient id="paperBg" cx="50%" cy="54%" r="68%">
+    <radialGradient id="paperBg" cx="52%" cy="54%" r="68%">
       <stop offset="0%" stop-color="#fbf9f4" />
       <stop offset="100%" stop-color="#edeae3" />
     </radialGradient>
@@ -10,12 +10,12 @@
       <stop offset="100%" stop-color="#29d3c9" stop-opacity="0.82" />
     </linearGradient>
     <linearGradient id="leftWall" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#68e3da" stop-opacity="0.82" />
-      <stop offset="100%" stop-color="#22aaa3" stop-opacity="0.9" />
+      <stop offset="0%" stop-color="#68e3da" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#22aaa3" stop-opacity="0.84" />
     </linearGradient>
     <linearGradient id="rightWall" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#9cf2eb" stop-opacity="0.76" />
-      <stop offset="100%" stop-color="#2bc2b8" stop-opacity="0.88" />
+      <stop offset="0%" stop-color="#9cf2eb" stop-opacity="0.68" />
+      <stop offset="100%" stop-color="#2bc2b8" stop-opacity="0.82" />
     </linearGradient>
     <linearGradient id="sandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#f6dca5" />
@@ -35,72 +35,103 @@
   <rect width="480" height="280" fill="url(#paperBg)" />
 
   <!-- 果冻染色接触软阴影 -->
-  <ellipse cx="290" cy="246" rx="142" ry="21" fill="#29d3c9" opacity="0.28" filter="url(#glowShadow)" />
-  <ellipse cx="290" cy="243" rx="108" ry="14" fill="#2a8f8a" opacity="0.16" filter="url(#glowShadow)" />
+  <ellipse cx="294" cy="244" rx="154" ry="23" fill="#29d3c9" opacity="0.28" filter="url(#glowShadow)" />
+  <ellipse cx="294" cy="241" rx="116" ry="15" fill="#2a8f8a" opacity="0.16" filter="url(#glowShadow)" />
 
-  <!-- 等距圆角果冻方块与三层地质剖面 -->
-  <g transform="translate(22, 10)">
+  <!-- 等距圆角果冻方块与三层地质剖面（整体放大 1.1x 并均衡布局） -->
+  <g transform="translate(292, 166) scale(1.1) translate(-266, -166)">
     <path d="M150 150 Q150 144 157 141 L260 94 Q266 91 272 94 L375 141 Q382 144 382 150 L266 202 Z" fill="url(#topGrad)" />
     <path d="M150 150 L266 202 L266 237 Q266 242 260 239 L157 192 Q150 189 150 183 Z" fill="url(#leftWall)" />
     <path d="M382 150 L266 202 L266 237 Q266 242 272 239 L375 192 Q382 189 382 183 Z" fill="url(#rightWall)" />
 
     <!-- 左侧剖面三层岩层带 -->
-    <g clip-path="url(#strataLeft)" opacity="0.62">
-      <path d="M154 176 L266 226 L266 238 L154 188 Z" fill="#2b2f38" />
-      <path d="M154 166 L266 216 L266 226 L154 176 Z" fill="#c86b42" />
-      <path d="M154 157 L266 207 L266 216 L154 166 Z" fill="#ebc27a" />
+    <g clip-path="url(#strataLeft)" opacity="0.76">
+      <path d="M154 176 L266 226 L266 238 L154 188 Z" fill="#474c5a" />
+      <path d="M154 166 L266 216 L266 226 L154 176 Z" fill="#cf7d52" />
+      <path d="M154 157 L266 207 L266 216 L154 166 Z" fill="#eed092" />
+      <path d="M154 176 L266 226 M154 166 L266 216" stroke="#fff6e0" stroke-width="1.2" opacity="0.7" />
     </g>
     <!-- 右侧剖面三层岩层带 -->
-    <g clip-path="url(#strataRight)" opacity="0.54">
-      <path d="M378 176 L266 226 L266 238 L378 188 Z" fill="#323742" />
-      <path d="M378 166 L266 216 L266 226 L378 176 Z" fill="#d88255" />
-      <path d="M378 157 L266 207 L266 216 L378 166 Z" fill="#f0ca84" />
+    <g clip-path="url(#strataRight)" opacity="0.68">
+      <path d="M378 176 L266 226 L266 238 L378 188 Z" fill="#525868" />
+      <path d="M378 166 L266 216 L266 226 L378 176 Z" fill="#df9164" />
+      <path d="M378 157 L266 207 L266 216 L378 166 Z" fill="#f3d69c" />
+      <path d="M378 176 L266 226 M378 166 L266 216" stroke="#fff6e0" stroke-width="1.2" opacity="0.6" />
     </g>
 
     <!-- L 型泻湖焦散涟漪 -->
-    <ellipse cx="294" cy="164" rx="34" ry="13" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.52" />
-    <ellipse cx="294" cy="164" rx="18" ry="7" fill="none" stroke="#ffffff" stroke-width="1.6" opacity="0.68" />
+    <ellipse cx="298" cy="166" rx="34" ry="13" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.58" />
+    <ellipse cx="298" cy="166" rx="18" ry="7" fill="none" stroke="#ffffff" stroke-width="1.6" opacity="0.75" />
 
     <!-- 热带金沙岛冠 -->
-    <ellipse cx="238" cy="138" rx="54" ry="24" fill="url(#sandGrad)" />
-    <path d="M242 152 L276 168 L266 174 L232 158 Z" fill="#c69056" />
+    <ellipse cx="242" cy="138" rx="56" ry="25" fill="url(#sandGrad)" />
 
-    <!-- 红白条纹灯塔 -->
-    <g transform="translate(198, 66)">
+    <!-- 分段木板小栈桥 -->
+    <g fill="#c69056" stroke="#8d5f36" stroke-width="0.8">
+      <polygon points="246,153 258,158 251,163 239,158" />
+      <polygon points="259,159 271,164 264,169 252,164" />
+      <polygon points="272,165 284,170 277,175 265,170" />
+    </g>
+
+    <!-- 三棵弯曲热带棕榈树与红白灯塔（与实机 3D 岛屿资产完全一致） -->
+    <path d="M204 134 Q197 115 186 106" stroke="#9b6636" stroke-width="4" fill="none" stroke-linecap="round" />
+    <g stroke="#4bc068" stroke-width="3.4" fill="none" stroke-linecap="round">
+      <path d="M186 106 Q172 101 164 112" />
+      <path d="M186 106 Q197 97 208 108" />
+      <path d="M186 106 Q184 92 197 93" />
+    </g>
+
+    <!-- 红白条纹灯塔（坐稳于沙滩高地内） -->
+    <g transform="translate(208, 72)">
+      <ellipse cx="18" cy="56" rx="12" ry="4" fill="#8e7d6c" opacity="0.75" />
       <polygon points="8,56 13,16 23,16 28,56" fill="#fbf6ee" />
       <polygon points="9.4,44 26.6,44 25.4,35 10.6,35" fill="#e8463c" />
       <polygon points="11.8,26 24.2,26 23.2,18 12.8,18" fill="#e8463c" />
-      <rect x="9" y="14" width="18" height="3" rx="1.5" fill="#39404b" />
-      <rect x="13" y="8" width="10" height="6" fill="#ffdf9a" opacity="0.88" />
+      <rect x="9" y="14" width="18" height="3" rx="1.5" fill="#5c6676" />
+      <rect x="13" y="8" width="10" height="6" fill="#ffdf9a" opacity="0.92" />
       <polygon points="10,9 26,9 18,0" fill="#e8463c" />
     </g>
 
-    <!-- 两棵弯曲热带棕榈树 -->
-    <path d="M244 138 Q250 112 264 98" stroke="#8e5a2d" stroke-width="5.2" fill="none" stroke-linecap="round" />
-    <g stroke="#39a75a" stroke-width="4.2" fill="none" stroke-linecap="round">
+    <!-- 右后方第三棵棕榈树 -->
+    <path d="M274 134 Q280 116 292 107" stroke="#9b6636" stroke-width="3.8" fill="none" stroke-linecap="round" />
+    <g stroke="#4bc068" stroke-width="3.2" fill="none" stroke-linecap="round">
+      <path d="M292 107 Q278 100 269 109" />
+      <path d="M292 107 Q305 101 314 111" />
+      <path d="M292 107 Q295 94 306 96" />
+    </g>
+
+    <!-- 前景弯曲热带棕榈树与椰子 -->
+    <path d="M244 138 Q250 112 264 98" stroke="#8e5a2d" stroke-width="5" fill="none" stroke-linecap="round" />
+    <g stroke="#39a75a" stroke-width="4" fill="none" stroke-linecap="round">
       <path d="M264 98 Q246 89 233 102" />
       <path d="M264 98 Q281 88 294 103" />
       <path d="M264 98 Q266 80 282 83" />
       <path d="M264 98 Q252 82 242 87" />
     </g>
-    <circle cx="261" cy="103" r="3.2" fill="#6b4324" />
-    <circle cx="267" cy="103" r="3.2" fill="#6b4324" />
+    <circle cx="261" cy="103" r="3.2" fill="#7a4b2a" />
+    <circle cx="267" cy="103" r="3.2" fill="#7a4b2a" />
 
-    <path d="M214 142 Q208 122 197 113" stroke="#9b6636" stroke-width="4.2" fill="none" stroke-linecap="round" />
-    <g stroke="#4bc068" stroke-width="3.6" fill="none" stroke-linecap="round">
-      <path d="M197 113 Q182 108 174 119" />
-      <path d="M197 113 Q209 104 220 115" />
-      <path d="M197 113 Q195 99 208 100" />
+    <!-- 沙滩小红螃蟹、条纹小伞与水下霓虹小鱼 -->
+    <g transform="translate(230, 149)">
+      <ellipse cx="0" cy="0" rx="5.2" ry="3.4" fill="#ff5a3c" />
+      <circle cx="-2" cy="-4.5" r="1.3" fill="#1d1d24" />
+      <circle cx="2" cy="-4.5" r="1.3" fill="#1d1d24" />
+    </g>
+    <path d="M276 142 A14 10 0 0 1 298 142 Z" fill="#29d3c9" />
+    <path d="M282 142 A8 10 0 0 1 292 142 Z" fill="#fffaf0" />
+    <line x1="287" y1="142" x2="287" y2="152" stroke="#8e5a2d" stroke-width="1.8" />
+    <g fill="#ff2e93" opacity="0.92">
+      <ellipse cx="215" cy="186" rx="5.5" ry="2.6" />
+      <polygon points="209,186 204,182.5 204,189.5" />
+    </g>
+    <g fill="#ffe033" opacity="0.92">
+      <ellipse cx="315" cy="182" rx="5.5" ry="2.6" />
+      <polygon points="321,182 326,178.5 326,185.5" />
     </g>
 
-    <!-- 沙滩小红螃蟹与条纹小伞 -->
-    <circle cx="236" cy="149" r="4.5" fill="#ff5a3c" />
-    <path d="M276 130 A14 10 0 0 1 298 130 Z" fill="#29d3c9" />
-    <path d="M282 130 A8 10 0 0 1 292 130 Z" fill="#fffaf0" />
-
     <!-- 果冻左上棱边通透白色长高光与轮廓线 -->
-    <path d="M159 144 L262 97" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" opacity="0.86" />
-    <path d="M154 152 L266 202 L378 152" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.55" />
+    <path d="M159 144 L262 97" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" opacity="0.88" />
+    <path d="M154 152 L266 202 L378 152" fill="none" stroke="#ffffff" stroke-width="1.4" opacity="0.55" />
   </g>
 
   <text x="24" y="48" font-family="Georgia, serif" font-size="26" font-weight="600" letter-spacing="-0.3" fill="#2b2a26">Island Jelly</text>

@@ -256,8 +256,8 @@ body {
 
 .swatch-btn.is-active {
   transform: scale(1.1);
-  border-color: var(--text-main);
-  box-shadow: 0 0 0 3px var(--glass-bg), 0 0 0 5px var(--swatch-color);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px var(--glass-bg), 0 0 0 5.5px var(--swatch-ring, var(--swatch-color));
 }
 
 /* 4 组精细物理与光学滑块 */
@@ -378,10 +378,12 @@ html[data-jelly-dark="true"] .slider-item input[type="range"]::-webkit-slider-th
   .title-block {
     top: 14px;
     left: 14px;
+    max-width: calc(100vw - 84px);
   }
 
   .hint-line {
-    display: none;
+    max-width: calc(100vw - 28px);
+    white-space: normal;
   }
 
   .studio-panel {
