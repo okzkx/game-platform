@@ -4,8 +4,8 @@ kind: step
 id: 7
 title: 果冻海屿（Island Jelly）
 milestone: M7
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 按双总监（Carbon 技术 + Claude Opus 5.5 美术）四段流程打造纯 Web Three.js 离线 3D 治愈微缩沙盒《果冻海屿》，落地软体果冻弹簧物理、64×64 浅水波浪、热带微缩生态与智能分区射线互动、5 套风味三主题 HUD 与治愈声景，并经双总监审修与真机连拍终验
 updated_at: "2026-12-26"
 docs:
