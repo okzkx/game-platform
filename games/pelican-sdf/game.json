@@ -1,0 +1,22 @@
+{
+  "id": "pelican-sdf",
+  "designOriginId": "design_769e636dc9655c79",
+  "name": "纯着色器鹈鹕",
+  "subtitle": "PelicanSdf · 零网格纯原生 WebGL2 GLSL 光线步进与解析 IK 雕塑",
+  "description": "彻底禁用 Three.js 与任何三角形网格，仅凭原生 WebGL2 绘制 1 个全屏大三角形，在 Fragment Shader 中以 9 项 SDF 数学原语、128 步包围球提前剪枝、余弦定理 GLSL 解析 2-Bone IK 与次表面透光 SSS 实时 60 FPS 雕刻出 360° 零穿模的夕阳骑车鹈鹕。",
+  "category": "3D 创意",
+  "tags": ["WebGL2", "GLSL", "SDF光线步进", "零网格", "解析IK", "离线可玩"],
+  "engine": "WebGL2",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "version": "1.0.0",
+  "author": "Game Platform Studio",
+  "accentColor": "#2ea89b",
+  "controls": [
+    { "key": "鼠标拖拽 / 单指", "action": "360° 全向环绕检视纯数学雕塑" },
+    { "key": "滚轮 / 双指 / +-", "action": "无级缩放至脚踏 IK 与鸟喙 SSS 微距特写" },
+    { "key": "1 / 2 / 3 / 4", "action": "一键切换成片 / 法线 / 等高线 / 步进热力图" },
+    { "key": "Space", "action": "定格或恢复动画（定格期仍可 360° 旋镜切视图）" },
+    { "key": "方向键 / R", "action": "键盘微调机位与一键平滑复位默认 3/4 视角" }
+  ]
+}
