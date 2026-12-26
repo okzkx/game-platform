@@ -1,12 +1,14 @@
-// L4 应用编排根：组装棚拍舞台、软体果冻、64×64 浅水与热带微缩生态世界
+// L4 应用编排根：组装棚拍舞台、软体果冻、64×64 浅水、微缩生态与分区射线交互
 
 import { createFlavorController } from './src/flavors.js';
+import { createInteraction } from './src/interaction.js';
 import { createIslandWorld } from './src/islandWorld.js';
 import { createJellySystem } from './src/jellyPhysics.js';
 import { createLagoonWater } from './src/lagoonWater.js';
 import { createStage } from './src/stage.js';
 
 const container = document.getElementById('canvas-wrap');
+const hintLine = document.getElementById('hint-line');
 const sdk = window.GamePlatform;
 
 const flavors = createFlavorController();
@@ -14,6 +16,17 @@ const stage = createStage(container);
 const jelly = createJellySystem(stage.scene);
 const lagoon = createLagoonWater(stage.scene, jelly);
 const world = createIslandWorld(stage.scene, jelly, lagoon);
+
+let hintFadeTimer = 0;
+const interaction = createInteraction(stage.renderer.domElement, stage, jelly, lagoon, world, {
+  onFirstInteract() {
+    if (hintLine && !hintFadeTimer) {
+      hintFadeTimer = window.setTimeout(() => {
+        hintLine.style.opacity = '0';
+      }, 4200);
+    }
+  },
+});
 
 let paused = false;
 let rafId = 0;
@@ -43,8 +56,9 @@ function frame(now) {
   stage.applyFlavorVisuals(flavors.current);
   jelly.applyFlavor(flavors.current);
   jelly.update(dt, flavors.params.firmness, flavors.params.damping);
+  interaction.update(dt, jelly.state);
   lagoon.update(dt, jelly.state, flavors.current);
-  world.update(dt, jelly.state, [], flavors.current);
+  world.update(dt, jelly.state, interaction.getFloatingObstacles(), flavors.current);
   stage.orbitCamera.update(dt);
 
   stage.renderer.render(stage.scene, stage.camera);
@@ -89,6 +103,7 @@ sdk?.onRestart?.(() => {
   jelly.reset();
   lagoon.reset();
   world.reset();
+  interaction.reset();
   stage.orbitCamera.resetView();
 });
 
