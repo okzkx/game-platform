@@ -1,9 +1,8 @@
 /**
- * L4 只读安全 8 视角验图挂钩（仅当 URL 携带 ?autotest=1 时加载挂载）
- * 职责边界：正常游玩不挂载、零侵入；为 8.4 双总监 8 视角看图审核提供确定性场景摆位与状态快照。
+ * L4 只读安全多视角验图挂钩（静态导入，仅当 URL 携带 ?autotest=1 时挂载）
+ * 职责边界：正常游玩不挂载、零侵入；为多视角自动化验收提供确定性摆位与状态快照。
  */
-
-const FIXED_DT = 1 / 120;
+import { FIXED_DT } from './kartPhysics.js';
 
 export function installAutotestHook(ctx) {
   const presets = [
@@ -18,19 +17,21 @@ export function installAutotestHook(ctx) {
   ];
 
   function applyPreset(id) {
-    const { physics, trackWorld, garage, items, vfx, ai, stage, hud, setRuntime } = ctx;
+    const { physics, trackWorld, items, vfx, ai, stage, hud, setRuntime } = ctx;
     const inputs = ctx.inputs;
+    setRuntime({ inputOverride: null });
+    hud.clearToast();
 
     if (id === 'v1_showcase_garage') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 0, mode: 'showcase', paused: false, garageYaw: -2.42, theme: 'light' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 0, paused: false, garageYaw: -2.42, theme: 'light' });
       ctx.enterShowcase();
-      ctx.stepSim(90, true);
+      ctx.stepSim(120, true);
       ctx.renderNow(true);
       return getSnapshot();
     }
 
     if (id === 'v2_grid_countdown') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 0, mode: 'countdown', paused: false, theme: 'light' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 0, paused: false, theme: 'light' });
       ctx.beginRaceCountdown();
       ctx.setCountdownT(2.15);
       physics.stepCountdown(0.05, 2.15, true);
@@ -40,32 +41,33 @@ export function installAutotestHook(ctx) {
     }
 
     if (id === 'v3_palm_drift') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 0, mode: 'racing', paused: false, camViewIndex: 0, theme: 'light' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 0, paused: false, camViewIndex: 0, theme: 'light' });
       ctx.startDirectRacing('palm_cove');
-      physics.placeKartAt(0, trackWorld, 0.165, -0.5, 50);
-      // 连续小跳 + 右拐三段漂移 3.3s 触发炫目紫火火花弧 + 胎痕
-      for (let i = 0; i < 400; i++) {
-        ai.computeInputs(FIXED_DT, physics, trackWorld, items, vfx, inputs, false);
+      // 摆位于棕榈海湾 12° 侧倾弯道中央偏外侧，启动左漂并反打稳住中线直至 3 级紫火蓄满，保持按住漂移键确保实时连拍双帧均处于活跃紫火漂移态
+      physics.placeKartAt(0, trackWorld, 0.145, 5.2, 50);
+      for (let i = 0; i < 425; i++) {
+        ai.computeInputs(FIXED_DT, physics, trackWorld, items.getActiveBananas(), inputs, false);
         inputs[0].throttle = 1;
-        inputs[0].steer = i < 14 ? 0 : 0.92;
+        inputs[0].steer = i < 12 ? 0 : i < 72 ? -0.65 : 0.92;
         inputs[0].drift = i >= 10;
         physics.stepFixed(FIXED_DT, trackWorld, inputs, true);
         vfx.update(FIXED_DT, i * FIXED_DT, physics.karts, stage.camera);
       }
+      setRuntime({ inputOverride: { throttle: 1, steer: 0.92, drift: true } });
       ctx.renderNow(true);
       return getSnapshot();
     }
 
     if (id === 'v4_boardwalk_tunnel') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 1, mode: 'racing', paused: false, camViewIndex: 0, theme: 'warm_beige' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 1, paused: false, camViewIndex: 0, theme: 'warm_beige' });
       ctx.startDirectRacing('palm_cove');
-      // 精准摆位于木栈道跳台腾空瞬间（前方可见火山霓虹隧道入口）
-      physics.placeKartAt(0, trackWorld, 0.422, 0.0, 52);
-      for (let i = 0; i < 44; i++) {
-        ai.computeInputs(FIXED_DT, physics, trackWorld, items, vfx, inputs, false);
+      // 精准摆位于木栈道起跳坡腾空初段（下方保留木板起跳台与黄黑坡缘，中景车体清晰腾空离地见悬空影，前方直指火山熔岩隧道）
+      physics.placeKartAt(0, trackWorld, 0.398, 0.0, 50);
+      for (let i = 0; i < 52; i++) {
+        ai.computeInputs(FIXED_DT, physics, trackWorld, items.getActiveBananas(), inputs, false);
         inputs[0].throttle = 1;
         inputs[0].steer = 0;
-        inputs[0].drift = i === 18;
+        inputs[0].drift = false;
         physics.stepFixed(FIXED_DT, trackWorld, inputs, true);
         vfx.update(FIXED_DT, i * FIXED_DT, physics.karts, stage.camera);
       }
@@ -74,17 +76,17 @@ export function installAutotestHook(ctx) {
     }
 
     if (id === 'v5_neon_skyline') {
-      setRuntime({ trackId: 'neon_skyline', archIdx: 3, mode: 'racing', paused: false, camViewIndex: 0, theme: 'dark' });
+      setRuntime({ trackId: 'neon_skyline', archIdx: 3, paused: false, camViewIndex: 0, theme: 'dark' });
       ctx.startDirectRacing('neon_skyline');
-      physics.placeKartAt(0, trackWorld, 0.03, -0.8, 52);
-      physics.placeKartAt(1, trackWorld, 0.055, 2.2, 48);
-      physics.placeKartAt(2, trackWorld, 0.072, -2.5, 48);
+      physics.placeKartAt(0, trackWorld, 0.025, -0.5, 52);
+      physics.placeKartAt(1, trackWorld, 0.052, 2.2, 48);
+      physics.placeKartAt(2, trackWorld, 0.070, -2.5, 48);
       physics.karts[0].boostTimer = 0.9;
       physics.karts[0].boostPower = 0.32;
       for (let i = 0; i < 25; i++) {
-        ai.computeInputs(FIXED_DT, physics, trackWorld, items, vfx, inputs, false);
+        ai.computeInputs(FIXED_DT, physics, trackWorld, items.getActiveBananas(), inputs, false);
         inputs[0].throttle = 1;
-        inputs[0].steer = 0.2;
+        inputs[0].steer = 0.15;
         inputs[0].drift = false;
         physics.stepFixed(FIXED_DT, trackWorld, inputs, true);
         vfx.update(FIXED_DT, i * FIXED_DT, physics.karts, stage.camera);
@@ -94,22 +96,24 @@ export function installAutotestHook(ctx) {
     }
 
     if (id === 'v6_climax_items') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 0, mode: 'racing', paused: false, camViewIndex: 0, theme: 'light' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 0, paused: false, camViewIndex: 0, theme: 'light' });
       ctx.startDirectRacing('palm_cove');
-      physics.placeKartAt(0, trackWorld, 0.04, 0.0, 54);
-      physics.placeKartAt(1, trackWorld, 0.064, -2.0, 32);
-      physics.placeKartAt(2, trackWorld, 0.072, 2.4, 32);
+      // 玩家无敌星彩虹轮廓居前景偏左，红龟壳稳驻前方 8m 中央偏右带红拖尾，前方 13–15m 两台闪电缩小迷你车顶悬紫灰乌云 + #FFE14D 亮黄闪电光晕 + 锁定红环 + 0.1s 轻微全图冷白闪
+      physics.placeKartAt(0, trackWorld, 0.022, -1.9, 42);
+      physics.placeKartAt(1, trackWorld, 0.045, 2.5, 26);
+      physics.placeKartAt(2, trackWorld, 0.047, -3.5, 26);
+      for (let k = 3; k < 8; k++) {
+        physics.placeKartAt(k, trackWorld, 0.25 + k * 0.04, 0, 44);
+      }
       physics.karts[0].rank = 4;
       physics.karts[1].rank = 1;
       physics.karts[2].rank = 2;
-      // 同步展示无敌星流动彩虹 + 前方迷你闪电缩小车 + 红龟壳追踪锁敌
-      physics.karts[0].heldItem = 'lightning';
-      items.tryUseItem(0, physics, trackWorld, vfx);
+
       physics.karts[0].heldItem = 'star';
       items.tryUseItem(0, physics, trackWorld, vfx);
       physics.karts[0].heldItem = 'red_shell';
       items.tryUseItem(0, physics, trackWorld, vfx);
-      for (let i = 0; i < 36; i++) {
+      for (let i = 0; i < 14; i++) {
         inputs[0].throttle = 1;
         inputs[0].steer = 0;
         inputs[0].drift = false;
@@ -117,32 +121,50 @@ export function installAutotestHook(ctx) {
         items.stepFixed(FIXED_DT, i * FIXED_DT, physics, trackWorld, vfx);
         vfx.update(FIXED_DT, i * FIXED_DT, physics.karts, stage.camera);
       }
+      // 紧邻截帧前触发全图闪电，确保轻盈冷白全屏闪电闪光（alpha≈0.22）与高能 #FFE14D 闪电击顶同步呈现
+      physics.karts[0].heldItem = 'lightning';
+      items.tryUseItem(0, physics, trackWorld, vfx);
+      for (let i = 0; i < 8; i++) {
+        inputs[0].throttle = 1;
+        inputs[0].steer = 0;
+        inputs[0].drift = false;
+        physics.stepFixed(FIXED_DT, trackWorld, inputs, true);
+        items.stepFixed(FIXED_DT, (14 + i) * FIXED_DT, physics, trackWorld, vfx);
+        vfx.update(FIXED_DT, (14 + i) * FIXED_DT, physics.karts, stage.camera);
+      }
+      hud.showToast('⭐ 无敌星 × ⚡ 全图闪电 × 追踪红壳！');
+      setRuntime({ paused: true });
       ctx.renderNow(true);
       return getSnapshot();
     }
 
     if (id === 'v7_podium_reset') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 0, mode: 'racing', paused: false, theme: 'light' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 0, paused: false, theme: 'light' });
       ctx.startDirectRacing('palm_cove');
-      physics.placeKartAt(0, trackWorld, 0.01, 0, 28);
+      physics.placeKartAt(0, trackWorld, 0.01, 0, 26);
       physics.karts[0].completedLaps = 3;
       physics.karts[0].finished = true;
       physics.karts[0].finishOrder = 1;
       physics.karts[0].finishTimeMs = 112450;
-      physics.karts[0].rank = 1;
+      physics.karts[0].raceProgress = 999;
+      for (let i = 1; i < 8; i++) {
+        physics.karts[i].raceProgress = 2.92 - i * 0.14;
+      }
       ctx.triggerPodiumPreview();
-      vfx.emitConfetti(physics.karts[0].pos, 110);
-      vfx.update(0.18, 1.0, physics.karts, stage.camera);
+      const burstOrigin = physics.karts[0].pos.clone();
+      vfx.emitConfetti(burstOrigin, 360);
+      vfx.update(0.18, 0.6, physics.karts, stage.camera);
       ctx.renderNow(true);
       return getSnapshot();
     }
 
     if (id === 'v8_narrow_hud') {
-      setRuntime({ trackId: 'palm_cove', archIdx: 2, mode: 'racing', paused: false, camViewIndex: 0, theme: 'light' });
+      setRuntime({ trackId: 'palm_cove', archIdx: 2, paused: false, camViewIndex: 0, theme: 'light' });
       ctx.startDirectRacing('palm_cove');
-      physics.placeKartAt(0, trackWorld, 0.18, -1.0, 49);
+      physics.placeKartAt(0, trackWorld, 0.14, -1.0, 48);
       physics.karts[0].heldItem = 'red_shell';
-      ctx.stepSim(40, false);
+      ctx.stepSim(30, false);
+      hud.clearToast();
       ctx.renderNow(true);
       return getSnapshot();
     }
@@ -173,6 +195,7 @@ export function installAutotestHook(ctx) {
       starMix: +p.starMix.toFixed(2),
       isAirborne: p.isAirborne,
       rank: p.rank,
+      activeShells: ctx.items.getActiveShellCount(),
       drawCalls: ctx.stage.renderer.info.render.calls,
     };
   }

@@ -166,7 +166,7 @@ function createNeonAsphalt(anisotropy) {
   return {
     map: finalizeTexture(canvas, { srgb: true, anisotropy }),
     emissiveMap: finalizeTexture(emCanvas, { srgb: true, anisotropy }),
-    normalMap: buildNormalFromHeight(heights, size, 1.0, anisotropy),
+    normalMap: buildNormalFromHeight(heights, size, 0.55, anisotropy),
   };
 }
 
@@ -251,13 +251,47 @@ function createWoodRampTexture(anisotropy) {
       ctx.fill();
     }
   }
-  // 两侧红白起跳警示边
+  // 两侧黄黑斜纹起跳警示边
   for (let y = 0; y < 256; y += 32) {
-    ctx.fillStyle = (y / 32) % 2 === 0 ? '#e0433e' : '#f7f4ec';
-    ctx.fillRect(0, y, 16, 32);
-    ctx.fillRect(240, y, 16, 32);
+    ctx.fillStyle = (y / 32) % 2 === 0 ? '#f4c21b' : '#22252b';
+    ctx.fillRect(0, y, 18, 32);
+    ctx.fillRect(238, y, 18, 32);
   }
   return finalizeTexture(canvas, { srgb: true, anisotropy });
+}
+
+/** 霓虹全息赛道广告牌贴图（带边框、扫描线与 TURBO GP 霓虹字标） */
+function createHoloBillboardTexture(anisotropy) {
+  const { canvas, ctx } = makeCanvas(512, 256);
+  const grad = ctx.createLinearGradient(0, 0, 512, 256);
+  grad.addColorStop(0, '#18103c');
+  grad.addColorStop(0.5, '#2b1256');
+  grad.addColorStop(1, '#102446');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // 水平扫描线
+  ctx.fillStyle = 'rgba(45, 226, 230, 0.14)';
+  for (let y = 0; y < 256; y += 8) ctx.fillRect(0, y, 512, 2);
+
+  // 发光双色霓虹边框
+  ctx.strokeStyle = '#2de2e6';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, 492, 236);
+  ctx.strokeStyle = '#ff3898';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(22, 22, 468, 212);
+
+  // 醒目赛博字标与方向箭头
+  ctx.font = '900 72px "Segoe UI Black", "Arial Black", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('TURBO GP', 256, 110);
+  ctx.font = '800 32px "Segoe UI", sans-serif';
+  ctx.fillStyle = '#2de2e6';
+  ctx.fillText('>>> NEON SKYLINE >>>', 256, 182);
+  return finalizeTexture(canvas, { srgb: true, repeat: false, anisotropy });
 }
 
 /** 金沙近道风纹贴图 */
@@ -420,12 +454,13 @@ export function createProceduralTextures(maxAnisotropy = 8) {
     neonAsphaltMap: neonAsphalt.map,
     neonAsphaltEmissive: neonAsphalt.emissiveMap,
     neonAsphaltNormal: neonAsphalt.normalMap,
-    palmCurb: createCurbTexture(aniso, '#e0433e', '#f7f4ec'),
+    palmCurb: createCurbTexture(aniso, '#d42520', '#f7f4ec'),
     neonCurb: createCurbTexture(aniso, '#2de2e6', '#252b4a'),
     palmRail: createGuardrailTexture(aniso, false),
     neonRail: createGuardrailTexture(aniso, true),
     checker: createCheckerTexture(aniso),
     woodRamp: createWoodRampTexture(aniso),
+    holoBillboard: createHoloBillboardTexture(aniso),
     sand: createSandTexture(aniso),
     boostPad: createBoostPadTexture(aniso),
     sparkStreak: createSparkStreakTexture(),

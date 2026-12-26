@@ -89,13 +89,22 @@ body {
   pointer-events: none;
 }
 
+/* 冲刺态屏幕边缘放射状速度线（径向遮罩挖空中央 62% 视野，绝不遮挡赛车） */
 .speed-vignette {
   position: fixed;
   inset: 0;
   z-index: 6;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(circle at 50% 54%, transparent 54%, rgba(230, 251, 255, 0.24) 84%, rgba(63, 168, 255, 0.34) 100%);
+  background:
+    repeating-conic-gradient(
+      from 0deg at 50% 54%,
+      rgba(255, 255, 255, 0.42) 0deg 1.1deg,
+      transparent 1.1deg 7.5deg
+    ),
+    radial-gradient(circle at 50% 54%, transparent 56%, rgba(63, 168, 255, 0.28) 100%);
+  -webkit-mask-image: radial-gradient(circle at 50% 54%, transparent 0% 58%, #000000 84% 100%);
+  mask-image: radial-gradient(circle at 50% 54%, transparent 0% 58%, #000000 84% 100%);
   transition: opacity 0.14s ease-out;
 }
 
@@ -147,10 +156,18 @@ body {
 }
 
 .game-subtitle {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(18, 28, 56, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
   font-size: 13px;
   font-weight: 700;
   color: #ffffff;
-  text-shadow: 0 1px 6px rgba(15, 23, 52, 0.65);
+  text-shadow: 0 1px 4px rgba(10, 16, 36, 0.75);
 }
 
 .garage-dock {
@@ -421,10 +438,10 @@ body {
   border-color: var(--tk-accent);
 }
 
-/* 倒计时信号灯 */
+/* 倒计时信号灯（倒计时期间隐藏道具槽，清晰居中无重叠） */
 .countdown-banner {
   position: fixed;
-  top: 72px;
+  top: 26px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 16;
@@ -432,7 +449,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .countdown-banner[hidden] {
@@ -470,10 +487,12 @@ body {
 
 .countdown-text {
   font-family: 'Segoe UI Black', 'Arial Black', sans-serif;
-  font-size: 56px;
-  line-height: 1;
+  font-size: clamp(78px, 11vw, 128px);
+  line-height: 0.96;
   color: #ffffff;
-  text-shadow: 0 4px 0 #1f3a8a, 0 8px 20px rgba(0, 0, 0, 0.45);
+  -webkit-text-stroke: 5px #1f3a8a;
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 #1f3a8a, 0 12px 26px rgba(0, 0, 0, 0.45);
 }
 
 .countdown-tip {
@@ -588,9 +607,18 @@ body {
   border-color: var(--tk-accent);
 }
 
+.item-slot[hidden] {
+  display: none;
+}
+
 .item-icon {
-  font-size: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
   line-height: 1;
+  width: 34px;
+  height: 34px;
 }
 
 .item-name {
@@ -855,6 +883,12 @@ body {
   padding: 20px;
   background: rgba(12, 16, 26, 0.22);
   backdrop-filter: blur(4px);
+}
+
+/* 冲线结算层去除背景模糊并改暖金轻盈氛围，让满屏 3D 彩带雨与领奖台清晰透出 */
+.finish-overlay {
+  background: radial-gradient(circle at 50% 44%, rgba(255, 230, 160, 0.04) 0%, rgba(255, 190, 96, 0.16) 100%);
+  backdrop-filter: none;
 }
 
 .modal-overlay[hidden] {
