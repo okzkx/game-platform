@@ -4,8 +4,8 @@ kind: step
 id: 7
 title: 果冻海屿（Island Jelly）
 milestone: M7
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 按双总监（Carbon 技术 + Claude Opus 5.5 美术）四段流程打造纯 Web Three.js 离线 3D 治愈微缩沙盒《果冻海屿》，落地软体果冻弹簧物理、64×64 浅水波浪、热带微缩生态与智能分区射线互动、5 套风味三主题 HUD 与治愈声景，并经双总监审修与真机连拍终验
 updated_at: "2026-12-26"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 7：果冻海屿（Island Jelly）
 
-> 状态：**🚧 施工中（7.1～7.4 已全段收官，待步骤 7 整步收官合入 `main`）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官**（2026-12-26 已合入 `main`）｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 本步骤承接游戏设计构想「果冻海屿（Island Jelly）」（原记录 ID：`design_57002e46a3d782fe`，已完成 5 块核心提示词与原版 72/72 项查漏），以「技术总监 Carbon + 美术总监 Claude Opus 5.5」双总监驱动的 `game-dev` 流程，在仓库 `games/island-jelly/` 打造一款 100% 离线纯 Web Three.js 3D 治愈微缩玩具沙盒——摆放在暖纸画廊桌面、封印着热带海湾、L 型浅滩泻湖、摇曳棕榈树、亮灯灯塔与受惊横跑小螃蟹的半透明 Q 弹果冻方块。
 
@@ -42,7 +42,11 @@ docs:
 
 ## 结果
 
-尚未开工（2026-12-26 已立案）。
+已完成纯 Web Three.js 离线 3D 治愈微缩沙盒《果冻海屿（Island Jelly）》（`games/island-jelly/`，共 15 个模块与资产文件），严格落地设计构想 `design_57002e46a3d782fe` 全部 5 块核心提示词并达成全仓与双宿真机验收：
+
+1. **核心底座与微缩生态（`7.1`–`7.2`）**：由技术总监（Gemini Carbon High）与美术总监（Claude Opus 5.5 High）先行定稿蓝图与色板，落地纯 Three.js r175 零 addons 的离线 5 柔光箱 PMREM 棚拍布光、自写阻尼轨道相机、高细分圆角果冻 120Hz 二阶弹簧形变共享着色器与 64×64 L 型浅水波动方程及动态折射焦散；程序化拼装四壁三层地质剖面与独立高对比分界条、3 棵二次摆动弯曲棕榈树、红白旋转体积光束灯塔、10 板木栈桥与伞椅、6 腿交替三足步态受惊小螃蟹、6 条风味互补霓虹小鱼，以及互不抢焦点的 4 级分区射线交互与 12 颗抛椰浮力池。
+2. **五风味、三主题 HUD、治愈声景与 SDK（`7.3`）**：实现蓝柑泻湖/树莓青柠/抹茶柚子/蜜桃晚霞/深夜蓝眼泪 5 套风味 400ms 平滑过渡与平台 `light`/`dark`/`warm_beige` 三主题联动、可折叠极简编辑风 4 滑块毛玻璃 HUD、5 路零外链 Web Audio 限幅声景管线、终版 `cover.svg`/`README.md`/5 块 `design.json` 种子及 `GP_GAME_SDK v1` 全钩子闭环。
+3. **双总监审修与双宿真机终验（`7.4`）**：技术总监 Carbon 两轮 `/code-review` 终审通过；美术总监 Claude Opus 5.5 五轮 1440×900 实跑看图审核终审通过；新增零依赖静态几何合批 `mergeStaticGeometries` 将 DrawCall 由 286 压降至 178；`check:arch`、`tsc --noEmit`、`vitest`（14/14）、`cargo clippy --workspace --all-targets -- -D warnings` 零警告、`cargo test --workspace`（23/23）与 `scripts/build-release.ps1` 全绿（`game-platform.exe` 11.51 MB、`game-platform-mcp.exe` 3.1 MB、`dist-mcp/index.html` 649.2 KB）。独立桌面版真机实跑稳跑 **240 FPS（4.2 ms）**，1.8s 连拍双帧动态哈希互异，`WM_CLOSE` 于 45 ms 内 `ExitCode=0` 干净退出。
 
 ## 施工顺序
 
