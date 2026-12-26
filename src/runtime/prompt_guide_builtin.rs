@@ -1,6 +1,5 @@
 //! AI 游戏提示词开发规范内置正本：
-//! 系统提炼自《果冻海屿》初版 / V1 标本 / V2 原创跃升三代演进与 8+ 轮双总监（Carbon + Claude Opus 5.5）审修实战，
-//! 包含 8 大章节、32 条硬核规律、3 套即拷高分模板、12 项发稿自检清单及 AI 可读 Markdown 导出器。
+//! 提供 8 大章节、32 条结构化编写规律、3 套即拷高分模板、12 项发稿自检清单及完整 Markdown 导出器。
 
 use crate::model::{
     PromptChecklistItem, PromptGuideChapter, PromptGuideDoc, PromptGuideRule, PromptGuideTemplate,
@@ -10,6 +9,7 @@ use crate::model::{
 pub const PROMPT_GUIDE_SPEC_VERSION: &str = "v1.0";
 pub const PROMPT_GUIDE_UPDATED_DATE: &str = "2026-12-26";
 
+/// 构建内置 8 大提示词开发规范章节目录。
 pub fn builtin_chapters() -> Vec<PromptGuideChapter> {
     vec![
         PromptGuideChapter {
@@ -71,6 +71,7 @@ pub fn builtin_chapters() -> Vec<PromptGuideChapter> {
     ]
 }
 
+/// 构造单条只读内置提示词规律的内部便捷工厂函数。
 #[allow(clippy::too_many_arguments)]
 fn rule(
     id: &str,
@@ -106,6 +107,7 @@ fn rule(
     }
 }
 
+/// 构建内置全部 32 条结构化提示词开发规律（覆盖 8 章）。
 pub fn builtin_rules() -> Vec<PromptGuideRule> {
     vec![
         // ==================== 第 01 章：五块结构与双总监分工 ====================
@@ -606,6 +608,7 @@ pub fn builtin_rules() -> Vec<PromptGuideRule> {
     ]
 }
 
+/// 构建 3 套可直接复制到提示词工坊的标准模板块。
 pub fn builtin_templates() -> Vec<PromptGuideTemplate> {
     vec![
         PromptGuideTemplate {
@@ -695,6 +698,7 @@ pub fn builtin_templates() -> Vec<PromptGuideTemplate> {
     ]
 }
 
+/// 构建提示词发稿前 12 项必检清单。
 pub fn builtin_checklist() -> Vec<PromptChecklistItem> {
     vec![
         PromptChecklistItem {
@@ -735,7 +739,7 @@ pub fn builtin_checklist() -> Vec<PromptChecklistItem> {
         PromptChecklistItem {
             id: "chk-06".to_string(),
             index_label: "06".to_string(),
-            title: "昼夜/多氛围已分开定调（白昼去泛光、入夜有托底）".to_string(),
+            title: "昼夜与多氛围分开定调：白昼去泛光、入夜加托底".to_string(),
             detail: "白昼关闭灯具自发光避免泛白；入夜明确冷蓝托底光/轮廓光与柔光辉光层次。".to_string(),
             target_section: PromptTargetSection::Art,
         },
@@ -789,13 +793,40 @@ pub fn build_prompt_guide_doc(custom_rules: Vec<PromptGuideRule>) -> PromptGuide
     PromptGuideDoc {
         version: PROMPT_GUIDE_SPEC_VERSION.to_string(),
         updated_at: PROMPT_GUIDE_UPDATED_DATE.to_string(),
-        source_summary: "系统提炼自《果冻海屿》初版 / V1 博物标本 / V2 原创跃升三代演进与 8+ 轮双总监（Carbon + Claude Opus 5.5）审修实战，作为 game-platform 后续全部 AI 提示词游戏开发的统一规范。".to_string(),
+        source_summary: "系统提炼自《果冻海屿》初版 / V1 博物标本 / V2 原创跃升三代演进与 8+ 轮双总监（Carbon + Claude\u{00A0}Opus\u{00A0}5.5）审修实战，作为 game\u{2011}platform 后续全部 AI 提示词游戏开发的统一规范。".to_string(),
         chapters: builtin_chapters(),
         builtin_rules: builtin_rules(),
         custom_rules,
         templates: builtin_templates(),
         checklist: builtin_checklist(),
     }
+}
+
+/// 将单条规范规则以统一 Markdown 格式追加至导出缓冲区。
+fn push_rule_markdown(out: &mut String, r: &PromptGuideRule) {
+    let origin_tag = if r.builtin { "" } else { " · 自沉淀" };
+    out.push_str(&format!(
+        "### {} {} 〔{} · {}{}〕\n\n",
+        r.code,
+        r.title,
+        r.priority.label(),
+        r.target_section.label(),
+        origin_tag
+    ));
+    out.push_str(&format!("- **规律要点**：{}\n", r.summary));
+    if !r.bad_prompt.trim().is_empty() {
+        out.push_str(&format!("- **❌ 踩坑写法**：{}\n", r.bad_prompt));
+    }
+    if !r.good_prompt.trim().is_empty() {
+        out.push_str(&format!("- **✅ 高分写法**：{}\n", r.good_prompt));
+    }
+    if !r.why_it_works.trim().is_empty() {
+        out.push_str(&format!("- **底层原因**：{}\n", r.why_it_works));
+    }
+    if !r.case_evidence.trim().is_empty() {
+        out.push_str(&format!("- **实战印证**：{}\n", r.case_evidence));
+    }
+    out.push('\n');
 }
 
 /// 将完整规范（含全部内置规律、用户自定义补充规则、模板与发稿自检清单）导出为 AI 与人工均可直接消费的 Markdown 文本。
@@ -823,29 +854,7 @@ pub fn render_prompt_guide_markdown(doc: &PromptGuideDoc) -> String {
             .chain(doc.custom_rules.iter())
             .filter(|item| item.chapter_id == ch.id)
         {
-            let origin_tag = if r.builtin { "" } else { " · 自沉淀" };
-            out.push_str(&format!(
-                "### {} {} 〔{} · {}{}〕\n\n",
-                r.code,
-                r.title,
-                r.priority.label(),
-                r.target_section.label(),
-                origin_tag
-            ));
-            out.push_str(&format!("- **规律要点**：{}\n", r.summary));
-            if !r.bad_prompt.trim().is_empty() {
-                out.push_str(&format!("- **❌ 踩坑写法**：{}\n", r.bad_prompt));
-            }
-            if !r.good_prompt.trim().is_empty() {
-                out.push_str(&format!("- **✅ 高分写法**：{}\n", r.good_prompt));
-            }
-            if !r.why_it_works.trim().is_empty() {
-                out.push_str(&format!("- **底层原因**：{}\n", r.why_it_works));
-            }
-            if !r.case_evidence.trim().is_empty() {
-                out.push_str(&format!("- **实战印证**：{}\n", r.case_evidence));
-            }
-            out.push('\n');
+            push_rule_markdown(&mut out, r);
         }
     }
 
@@ -857,21 +866,7 @@ pub fn render_prompt_guide_markdown(doc: &PromptGuideDoc) -> String {
     if !orphan_custom.is_empty() {
         out.push_str("## 补充章节 · 团队自沉淀经验\n\n");
         for r in orphan_custom {
-            out.push_str(&format!(
-                "### {} {} 〔{} · {}〕\n\n",
-                r.code,
-                r.title,
-                r.priority.label(),
-                r.target_section.label()
-            ));
-            out.push_str(&format!("- **规律要点**：{}\n", r.summary));
-            if !r.bad_prompt.trim().is_empty() {
-                out.push_str(&format!("- **❌ 踩坑写法**：{}\n", r.bad_prompt));
-            }
-            if !r.good_prompt.trim().is_empty() {
-                out.push_str(&format!("- **✅ 高分写法**：{}\n", r.good_prompt));
-            }
-            out.push('\n');
+            push_rule_markdown(&mut out, r);
         }
     }
 
@@ -909,10 +904,17 @@ mod tests {
         assert_eq!(doc.templates.len(), 3);
         assert_eq!(doc.checklist.len(), 12);
 
-        let chapter_ids: HashSet<&str> = doc.chapters.iter().map(|c| c.id.as_str()).collect();
+        let chapter_ids: Vec<&str> = doc.chapters.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(chapter_ids, crate::model::PROMPT_CHAPTER_IDS);
+        let chapter_set: HashSet<&str> = chapter_ids.into_iter().collect();
         let mut rule_ids = HashSet::new();
         for r in &doc.builtin_rules {
-            assert!(chapter_ids.contains(r.chapter_id.as_str()), "无效章节：{}", r.chapter_id);
+            assert!(chapter_set.contains(r.chapter_id.as_str()), "无效章节：{}", r.chapter_id);
+            assert!(
+                crate::model::is_reserved_builtin_rule_id(&r.id),
+                "内置规则 ID 不符合保留前缀规范：{}",
+                r.id
+            );
             assert!(rule_ids.insert(r.id.as_str()), "重复规则 ID：{}", r.id);
             assert!(!r.title.trim().is_empty());
             assert!(!r.summary.trim().is_empty());
