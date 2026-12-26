@@ -173,9 +173,10 @@ function createLighthouseBeamMaterial(jellySpring) {
       varying vec3 vViewDir;
       void main() {
         if (uOpacity <= 0.002) discard;
-        float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.65) * smoothstep(1.0, 0.94, vUv.y);
-        float edgeSoft = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.70);
-        float dust = 0.88 + 0.12 * sin(vUv.y * 18.0 + vUv.x * 10.0);
+        // 轴向柔缓衰减 + 柔和边缘过渡，确保夜间旋转双光束在深蓝星夜梦幻通透
+        float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.38) * smoothstep(1.0, 0.94, vUv.y);
+        float edgeSoft = pow(clamp(abs(dot(normalize(vNormalV), normalize(vViewDir))), 0.0, 1.0), 1.32);
+        float dust = 0.88 + 0.12 * sin(vUv.y * 16.0 + vUv.x * 10.0);
         float a = axial * edgeSoft * dust * uOpacity;
         gl_FragColor = vec4(uColor * a, 0.0);
       }
@@ -707,15 +708,15 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
 
   lighthouseGroup.add(lhRedMesh, lhWhiteMesh, lhMetalMesh, lhWinMesh, lanternGlass, beaconCore, lhHaloMesh);
 
-  // 双对向旋转体积光束
+  // 双对向旋转体积光束（长度覆盖近半个切片宽，半角 8.5°）
   const beamPivot = new THREE.Group();
   beamPivot.position.y = lanternCenterY;
   lighthouseGroup.add(beamPivot);
 
   const beamMat = trackMat(createLighthouseBeamMaterial(jellySpring));
-  const beamLen = 3.25;
-  const beamRadius = Math.tan((6.5 * Math.PI) / 180) * beamLen;
-  const beamConeGeo = trackGeo(new THREE.CylinderGeometry(0.034, beamRadius, beamLen, 20, 1, true));
+  const beamLen = 3.55;
+  const beamRadius = Math.tan((8.5 * Math.PI) / 180) * beamLen;
+  const beamConeGeo = trackGeo(new THREE.CylinderGeometry(0.036, beamRadius, beamLen, 20, 1, true));
   beamConeGeo.translate(0, -beamLen * 0.5, 0);
   beamConeGeo.rotateX(Math.PI / 2);
 
@@ -1126,11 +1127,11 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
   );
   const wetWoodMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#7a6048',
+      color: '#5a726a',
       map: woodTex,
-      roughness: 0.50,
+      roughness: 0.56,
       metalness: 0.0,
-      envMapIntensity: 0.52,
+      envMapIntensity: 0.45,
     }),
   );
   const crateMat = trackMat(
@@ -2158,19 +2159,20 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
     sailWaveUniforms.uSailWind.value = windBoost;
 
     const n = snap.nightFactor;
-    lhGlowMat.emissiveIntensity = lerp(0.18, 2.45, n);
-    pierLampGlowMat.emissiveIntensity = lerp(0.14, 2.35, n);
-    boatLampMat.emissiveIntensity = lerp(0.14, 2.25, n);
+    const lampNight = smoothstep(0.18, 0.68, n);
+    // 日间关闭灯头自发光与柔光晕杜绝白天灯塔 Bloom，入夜平滑点亮暖金灯火与旋转双光束
+    lhGlowMat.emissiveIntensity = lerp(0.0, 2.35, lampNight);
+    pierLampGlowMat.emissiveIntensity = lerp(0.0, 2.25, lampNight);
+    boatLampMat.emissiveIntensity = lerp(0.0, 2.15, lampNight);
 
-    // 4 处柔光晕 Billboard 随昼夜平滑呼吸亮起
-    lhHaloMat.uniforms.uOpacity.value = lerp(0.10, 0.88, n);
-    pierHaloMat.uniforms.uOpacity.value = lerp(0.08, 0.82, n);
-    boatHaloMat.uniforms.uOpacity.value = lerp(0.06, 0.76, n);
-    poolGlowHaloMat.uniforms.uOpacity.value = lerp(0.14, 0.26, n) * (1 - snap.turbidity * 0.82);
+    lhHaloMat.uniforms.uOpacity.value = lerp(0.0, 0.90, lampNight);
+    pierHaloMat.uniforms.uOpacity.value = lerp(0.0, 0.84, lampNight);
+    boatHaloMat.uniforms.uOpacity.value = lerp(0.0, 0.78, lampNight);
+    poolGlowHaloMat.uniforms.uOpacity.value = lerp(0.12, 0.28, n) * (1 - snap.turbidity * 0.82);
 
-    // 灯塔双锥体旋转体积光束
-    beamPivot.rotation.y = elapsedSec * 0.45;
-    beamMat.uniforms.uOpacity.value = n > 0.04 ? 0.30 * n : 0;
+    // 灯塔双锥体旋转体积光束（周期约 8 秒，仅入夜渐亮）
+    beamPivot.rotation.y = elapsedSec * 0.78;
+    beamMat.uniforms.uOpacity.value = lampNight > 0.02 ? 0.48 * lampNight : 0;
 
     // 52 只异步闪烁萤火虫
     ffMat.uniforms.uCameraZoom.value = stage?.orbit?.zoom || 1.0;
@@ -2240,6 +2242,24 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
     }
   }
 
+  const boatInfo = { visible: true, worldPos: boatState.worldPos };
+
+  /** 暂停态实时同步海盗船显隐与灯具昼夜光照，确保控件无延迟响应 */
+  function syncVisibility(snap) {
+    const vis = snap.speciesVisible?.boat ?? true;
+    boatRoot.visible = vis;
+    wakeMesh.visible = vis;
+    const lampNight = smoothstep(0.18, 0.68, snap.nightFactor);
+    lhGlowMat.emissiveIntensity = lerp(0.0, 2.35, lampNight);
+    pierLampGlowMat.emissiveIntensity = lerp(0.0, 2.25, lampNight);
+    boatLampMat.emissiveIntensity = lerp(0.0, 2.15, lampNight);
+    lhHaloMat.uniforms.uOpacity.value = lerp(0.0, 0.90, lampNight);
+    pierHaloMat.uniforms.uOpacity.value = lerp(0.0, 0.84, lampNight);
+    boatHaloMat.uniforms.uOpacity.value = lerp(0.0, 0.78, lampNight);
+    beamMat.uniforms.uOpacity.value = lampNight > 0.02 ? 0.48 * lampNight : 0;
+    fireflyPoints.visible = snap.nightFactor > 0.06;
+  }
+
   return {
     baseGroup,
     crownPropsGroup,
@@ -2253,10 +2273,11 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
       scatter: scatterSeagulls,
       returnHome: returnSeagulls,
     },
-    getBoatInfo: () => ({
-      visible: boatRoot.visible,
-      worldPos: boatState.worldPos,
-    }),
+    getBoatInfo: () => {
+      boatInfo.visible = boatRoot.visible;
+      return boatInfo;
+    },
+    syncVisibility,
     randomizeBoat,
     randomizeVariants: layoutRocksAndKelp,
     triggerBoatSquish,

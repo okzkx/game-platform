@@ -93,14 +93,14 @@ export const SPECIES_META = [
   },
 ];
 
-/** 唤醒态巨型岛蟹专属博物观察小卡元数据（No.09） */
+/** 唤醒态巨型珊瑚岛蟹专属博物观察小卡元数据（No.09） */
 export const GIANT_CRAB_META = {
   id: 'giant_crab',
   index: 9,
   label: '岛蟹',
   color: '#e2573a',
-  cnName: '沉睡巨型岛蟹',
-  enName: 'Titan Island Hermit Crab',
+  cnName: '巨型珊瑚岛蟹',
+  enName: 'Titan Coral Island Crab',
   habitat: '主岛青苔山峰正下方深坑',
   note: '原来整座长满棕榈、野花与红白灯塔的小山一直坐在这位温柔巨人背上！它偶尔睁开清漆圆眼左右打量这片海，打完哈欠便又乖乖缩回深坑盖好山帽。',
 };
@@ -267,6 +267,7 @@ export function createLightingState() {
 
   function applyTheme(nextTheme, instant = false) {
     themeId = nextTheme === 'dark' || nextTheme === 'warm_beige' ? nextTheme : 'light';
+    snapshot.themeId = themeId;
     if (themeId === 'dark') {
       dayNightTarget = 0;
     } else if (dayNightTarget < 42) {
@@ -275,6 +276,7 @@ export function createLightingState() {
     settings.dayNight = Math.round(dayNightTarget);
     if (instant) {
       dayNightCurrent = dayNightTarget;
+      snapshot.dayNight = dayNightCurrent;
       warmBeigeWeight = themeId === 'warm_beige' ? 1 : 0;
     }
   }
@@ -290,7 +292,7 @@ export function createLightingState() {
     turbidity = clamp(val, 0, 1);
   }
 
-  function update(dt) {
+  function update(dt, simDt = dt) {
     const blend = 1 - Math.exp(-dt * 4.5);
     dayNightCurrent = lerp(dayNightCurrent, dayNightTarget, blend);
     if (Math.abs(dayNightCurrent - dayNightTarget) < 0.05) {
@@ -299,9 +301,9 @@ export function createLightingState() {
     const targetWarm = themeId === 'warm_beige' ? 1 : 0;
     warmBeigeWeight = lerp(warmBeigeWeight, targetWarm, blend);
 
-    // 自动潮汐呼吸（周期 20 秒平滑涨落）
+    // 自动潮汐呼吸仅随仿真时间 simDt 推进，暂停定格时仍允许调光与换肤即时生效
     if (settings.autoTide) {
-      autoTidePhase += dt * ((Math.PI * 2) / 20);
+      autoTidePhase += simDt * ((Math.PI * 2) / 20);
       const wave = Math.sin(autoTidePhase) * 24;
       snapshot.effectiveTideSlider = clamp(settings.tideHeight + wave, 4, 96);
     } else {
