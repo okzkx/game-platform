@@ -13,20 +13,24 @@ use crate::cli::CliOptions;
 use crate::detector::{detect_web_game_path, detect_web_game_url, scan_parent_dir_for_games};
 use crate::logging;
 use crate::model::{
-    AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameDesignDoc, GameDesignPrompts, GameDesignSource, GameEntry, GameFilesListing,
-    GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSaveEnvelope,
-    GameSourceKind, ScreenshotEntry,
+    AddGameResult, BatchAddGamesResult, BootstrapPayload, CustomPromptRuleInput,
+    DetectedGameCandidate, GameCollection, GameDesignDoc, GameDesignPrompts, GameDesignSource,
+    GameEntry, GameFilesListing, GamePreferences, GameReadmeAssetDto, GameReadmeDto,
+    GameRegistryData, GameSaveEnvelope, GameSourceKind, PromptGuideDoc, ScreenshotEntry,
 };
 use crate::runtime::{
-    read_builtin_design_seed, read_builtin_readme, read_builtin_readme_asset,
-    scaffold_threejs_game_template, sync_builtin_games_into_registry,
+    build_prompt_guide_doc, read_builtin_design_seed, read_builtin_readme,
+    read_builtin_readme_asset, render_prompt_guide_markdown, scaffold_threejs_game_template,
+    sync_builtin_games_into_registry,
 };
 use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
 };
 use crate::storage::design::read_local_game_design_seed;
 use crate::storage::files::list_game_project_files;
+use crate::storage::prompt_guide::{
+    delete_custom_prompt_rule, load_custom_prompt_rules, upsert_custom_prompt_rule,
+};
 use crate::storage::readme::{read_game_image_asset, read_game_readme};
 use crate::storage::registry::RegistryStore;
 use crate::storage::screenshots::{
@@ -38,6 +42,7 @@ struct ServiceInner {
     registry: Mutex<GameRegistryData>,
     preferences: Mutex<GamePreferences>,
     design_lock: Mutex<()>,
+    prompt_guide_lock: Mutex<()>,
     opts: CliOptions,
     recovered_from_backup: bool,
 }
@@ -75,6 +80,7 @@ impl GamePlatformService {
                 registry: Mutex::new(reg_outcome.data),
                 preferences: Mutex::new(prefs),
                 design_lock: Mutex::new(()),
+                prompt_guide_lock: Mutex::new(()),
                 opts: opts.clone(),
                 recovered_from_backup: reg_outcome.recovered_from_backup,
             }),
@@ -766,6 +772,48 @@ impl GamePlatformService {
         self.add_game_from_path(&created.to_string_lossy(), None, None)
     }
 
+    /// 读取完整「AI 游戏提示词开发规范」（内置 8 章 32 条实战规律 + 模板 + 自检清单 + 用户私有自沉淀规则）。
+    pub fn get_prompt_guide(&self) -> Result<PromptGuideDoc> {
+        let _guard = self
+            .inner
+            .prompt_guide_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("提示词规范状态锁异常"))?;
+        let custom = load_custom_prompt_rules(self.data_dir())?;
+        Ok(build_prompt_guide_doc(custom))
+    }
+
+    /// 新增或更新一条自定义提示词开发经验规则（原子落盘至平台私有目录并支持 `.bak` 自愈）。
+    pub fn upsert_custom_prompt_rule(
+        &self,
+        input: CustomPromptRuleInput,
+    ) -> Result<PromptGuideDoc> {
+        let _guard = self
+            .inner
+            .prompt_guide_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("提示词规范状态锁异常"))?;
+        let custom = upsert_custom_prompt_rule(self.data_dir(), input)?;
+        Ok(build_prompt_guide_doc(custom))
+    }
+
+    /// 删除指定 ID 的自定义提示词规则并返回最新完整规范文档。
+    pub fn delete_custom_prompt_rule(&self, rule_id: &str) -> Result<PromptGuideDoc> {
+        let _guard = self
+            .inner
+            .prompt_guide_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("提示词规范状态锁异常"))?;
+        let custom = delete_custom_prompt_rule(self.data_dir(), rule_id)?;
+        Ok(build_prompt_guide_doc(custom))
+    }
+
+    /// 导出合并了内置正本与用户自沉淀规则的完整 Markdown 规范文本，供人工复制或 AI 直接消费。
+    pub fn export_prompt_guide_markdown(&self) -> Result<String> {
+        let doc = self.get_prompt_guide()?;
+        Ok(render_prompt_guide_markdown(&doc))
+    }
+
     fn add_candidate(
         &self,
         cand: DetectedGameCandidate,
@@ -1110,5 +1158,48 @@ mod tests {
             .unwrap();
         assert!(dedup_after_link.deduplicated);
         assert_eq!(dedup_after_link.game.id, linked.game.id);
+    }
+
+    #[test]
+    fn manages_prompt_guide_builtin_and_custom_rules_with_markdown_export() {
+        let state_dir = TempDir::new().unwrap();
+        let opts = CliOptions {
+            state_dir: Some(state_dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let svc = GamePlatformService::new(&opts).unwrap();
+
+        let initial = svc.get_prompt_guide().unwrap();
+        assert_eq!(initial.chapters.len(), 8);
+        assert_eq!(initial.builtin_rules.len(), 32);
+        assert!(initial.custom_rules.is_empty());
+
+        let after_add = svc
+            .upsert_custom_prompt_rule(CustomPromptRuleInput {
+                chapter_id: "ch3-antipatterns".to_string(),
+                title: "赛璐璐描边背面膨胀需平滑法线防断线".to_string(),
+                priority: crate::model::PromptRulePriority::Pitfall,
+                target_section: crate::model::PromptTargetSection::Art,
+                summary: "硬边模型做背面膨胀墨线前应使用平均平滑法线，避免尖角炸裂断线。".to_string(),
+                bad_prompt: "直接用 BackSide 沿顶点法线外扩做卡通描边".to_string(),
+                good_prompt: "预计算位置聚合后的平滑法线存入自定义属性，背面膨胀仅沿平滑法线外扩并随距相机线性调宽".to_string(),
+                why_it_works: "硬边拆点处相邻面法线分离，直接外扩会让棱线裂开白缝".to_string(),
+                case_evidence: "空战与卡通载具前置规则沉淀".to_string(),
+                copy_snippet: String::new(),
+                tags: vec!["描边".to_string(), "Toon".to_string()],
+                id: None,
+            })
+            .unwrap();
+        assert_eq!(after_add.custom_rules.len(), 1);
+        let added_id = after_add.custom_rules[0].id.clone();
+
+        // 重启服务仍能无损读取并完整导出到 Markdown
+        let reloaded = GamePlatformService::new(&opts).unwrap();
+        let md = reloaded.export_prompt_guide_markdown().unwrap();
+        assert!(md.contains("赛璐璐描边背面膨胀需平滑法线防断线"));
+        assert!(md.contains("自沉淀"));
+
+        let after_del = reloaded.delete_custom_prompt_rule(&added_id).unwrap();
+        assert!(after_del.custom_rules.is_empty());
     }
 }
