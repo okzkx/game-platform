@@ -82,6 +82,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
   const [navHistory, setNavHistory] = useState<{ view: MainView; gameId: string | null }[]>([]);
   const [navIndex, setNavIndex] = useState(-1);
   const navSkipPushRef = useRef(false);
+  const bootAppliedRef = useRef(false);
 
   const stageRef = useRef<GameStageHostHandle>(null);
 
@@ -111,6 +112,9 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       setRegistry(payload.registry);
       setDataDir(payload.dataDir);
       setVersion(payload.version);
+      const isInitialBoot = !bootAppliedRef.current;
+      bootAppliedRef.current = true;
+
       let nextPrefs: GamePreferences = {
         ...DEFAULT_PREFERENCES,
         ...payload.preferences,
@@ -119,6 +123,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
         nextPrefs = { ...nextPrefs, activeView: 'workbench', activeProjectTab: 'prompts' };
       }
       if (
+        isInitialBoot &&
         payload.initialView &&
         ['workbench', 'design', 'manage', 'hall', 'monitor', 'prompt_guide'].includes(
           payload.initialView,
@@ -133,18 +138,29 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       if (
         !nextPrefs.selectedGameId &&
         payload.registry.games.length > 0 &&
-        nextPrefs.activeView === 'workbench'
+        nextPrefs.activeView !== 'manage'
       ) {
         nextPrefs = { ...nextPrefs, selectedGameId: payload.registry.games[0].id };
       }
-      setPrefs(nextPrefs);
+      setPrefs((prev) =>
+        isInitialBoot
+          ? nextPrefs
+          : {
+              ...prev,
+              selectedGameId:
+                prev.selectedGameId &&
+                payload.registry.games.some((g) => g.id === prev.selectedGameId)
+                  ? prev.selectedGameId
+                  : (payload.registry.games[0]?.id ?? null),
+            },
+      );
       setPrefsLoaded(true);
 
-      if (payload.openSettingsOnBoot) {
+      if (isInitialBoot && payload.openSettingsOnBoot) {
         setSettingsSection('all');
         setSettingsOpen(true);
       }
-      if (payload.autoPlayGameId) {
+      if (isInitialBoot && payload.autoPlayGameId) {
         const target = payload.registry.games.find(
           (g) =>
             g.id === payload.autoPlayGameId ||
@@ -172,7 +188,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
           }
         }
       }
-      if (payload.recoveredFromBackup) {
+      if (isInitialBoot && payload.recoveredFromBackup) {
         notify('检测到清册损坏，已自动从 .bak 备份自愈恢复', 'info');
       }
     } catch (e) {
@@ -899,18 +915,19 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
             />
           )}
 
-          {!stageVisible && prefs.activeView === 'prompt_guide' && (
-            <PromptGuideView
-              transport={transport}
-              activeGame={selectedGame}
-              onBackToPrompts={
-                selectedGame
-                  ? () => handleOpenDesign(selectedGame)
-                  : undefined
-              }
-              onNotify={notify}
-            />
-          )}
+          {!stageVisible && prefs.activeView === 'prompt_guide' && (() => {
+            const guideTargetGame = selectedGame ?? registry.games[0] ?? null;
+            return (
+              <PromptGuideView
+                transport={transport}
+                activeGame={guideTargetGame}
+                onBackToPrompts={
+                  guideTargetGame ? () => handleOpenDesign(guideTargetGame) : undefined
+                }
+                onNotify={notify}
+              />
+            );
+          })()}
 
           {!stageVisible && prefs.activeView === 'manage' && (
             <ManageLibraryView

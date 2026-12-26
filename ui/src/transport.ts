@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import {
+  MOCK_PROMPT_CHAPTER_IDS,
   createMockPromptGuideBase,
   renderMockPromptGuideMarkdown,
 } from './promptGuideMockData';
@@ -940,6 +941,23 @@ export class MockGameTransport implements GamePlatformTransport {
     const summary = rule.summary.trim();
     if (!title) throw new Error('规则标题不能为空');
     if (!summary) throw new Error('规律要点不能为空');
+    if (rule.id && /^r\d+-\d+$/.test(rule.id.trim())) {
+      throw new Error(`内置规范规则（${rule.id.trim()}）为只读正本`);
+    }
+    const chapterId = MOCK_PROMPT_CHAPTER_IDS.has(rule.chapterId)
+      ? rule.chapterId
+      : 'ch8-verification';
+    const dedupTags: string[] = [];
+    const seenTags = new Set<string>();
+    for (const raw of rule.tags) {
+      const cleaned = raw.trim().slice(0, 32);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seenTags.has(key)) continue;
+      seenTags.add(key);
+      dedupTags.push(cleaned);
+      if (dedupTags.length >= 8) break;
+    }
     const now = Math.floor(Date.now() / 1000);
     const copySnippet =
       rule.copySnippet.trim() ||
@@ -950,7 +968,7 @@ export class MockGameTransport implements GamePlatformTransport {
     if (existingIdx >= 0) {
       this.customPromptRules[existingIdx] = {
         ...this.customPromptRules[existingIdx],
-        chapterId: rule.chapterId || 'ch8-verification',
+        chapterId,
         title,
         priority: rule.priority,
         targetSection: rule.targetSection,
@@ -960,14 +978,14 @@ export class MockGameTransport implements GamePlatformTransport {
         whyItWorks: rule.whyItWorks.trim(),
         caseEvidence: rule.caseEvidence.trim(),
         copySnippet,
-        tags: rule.tags.map((t) => t.trim()).filter(Boolean),
+        tags: dedupTags,
         builtin: false,
         updatedAt: now,
       };
     } else {
       this.customPromptRules.push({
         id: `prule_${this.customPromptRules.length + 1}_${Date.now()}`,
-        chapterId: rule.chapterId || 'ch8-verification',
+        chapterId,
         code: `C${String(this.customPromptRules.length + 1).padStart(2, '0')}`,
         title,
         priority: rule.priority,
@@ -978,7 +996,7 @@ export class MockGameTransport implements GamePlatformTransport {
         whyItWorks: rule.whyItWorks.trim(),
         caseEvidence: rule.caseEvidence.trim(),
         copySnippet,
-        tags: rule.tags.map((t) => t.trim()).filter(Boolean),
+        tags: dedupTags,
         builtin: false,
         updatedAt: now,
       });

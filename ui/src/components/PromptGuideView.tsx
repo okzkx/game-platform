@@ -1,3 +1,4 @@
+/** AI 游戏提示词开发规范专页：展示 8 章 32 条实战规律、好坏对照矩阵、12 项发稿自检清单、3 套即拷模板与私有目录自沉淀管理。 */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../clipboard';
 import type { GamePlatformTransport } from '../transport';
@@ -39,24 +40,25 @@ interface PromptGuideViewProps {
 const CHECKLIST_STORAGE_KEY = 'gp:prompt-guide:checklist:v1';
 
 const SECTION_FILTERS: readonly { id: SectionFilter; label: string }[] = [
-  { id: 'all_sections', label: '全部板块' },
+  { id: 'all_sections', label: '全部' },
   { id: 'idea', label: '00 创意' },
   { id: 'gameplay', label: '01 玩法' },
   { id: 'art', label: '02 美术' },
-  { id: 'ui_hud', label: '03 UI/HUD' },
+  { id: 'ui_hud', label: '03 UI' },
   { id: 'audio', label: '04 声景' },
   { id: 'tech', label: '05 工程' },
-  { id: 'all', label: '全局通用' },
-  { id: 'custom_only', label: '仅自沉淀' },
+  { id: 'all', label: '全局' },
+  { id: 'custom_only', label: '自沉淀' },
 ];
 
 const PRIORITY_FILTERS: readonly { id: PriorityFilter; label: string }[] = [
-  { id: 'all', label: '全部级别' },
+  { id: 'all', label: '全级别' },
   { id: 'must', label: '硬红线' },
-  { id: 'pitfall', label: '反模式避坑' },
+  { id: 'pitfall', label: '反模式' },
   { id: 'quality', label: '核心提质' },
 ];
 
+/** 从本地存储安全读取发稿前自检清单勾选记录。 */
 function loadCheckedIds(): Record<string, boolean> {
   try {
     const raw = window.localStorage.getItem(CHECKLIST_STORAGE_KEY);
@@ -68,12 +70,30 @@ function loadCheckedIds(): Record<string, boolean> {
   }
 }
 
+/** 根据规则约束级别返回对应的胶囊色系类名。 */
 function priorityToneClass(priority: PromptRulePriority): string {
   if (priority === 'must') return 'is-must';
   if (priority === 'pitfall') return 'is-pitfall';
   return 'is-quality';
 }
 
+/** 将含反引号的代码片段安全渲染为行内 `<code>` 元素，避免纯文本中出现生硬反引号。 */
+function renderInlineCode(text: string): React.ReactNode {
+  if (!text.includes('`')) return text;
+  const parts = text.split(/(`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.length >= 2 && part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code key={idx} className="gp-pg-inline-code gp-mono">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+/** 拼装单章规则的可粘贴 Markdown 摘要。 */
 function buildChapterCopyMarkdown(chapter: PromptGuideChapter, rules: PromptGuideRule[]): string {
   const lines: string[] = [
     `## 第 ${chapter.indexLabel} 章 · ${chapter.title}`,
@@ -110,42 +130,58 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
     editing: PromptGuideRule | null;
   }>({ open: false, editing: null });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>(() => loadCheckedIds());
 
+  const mountedRef = useRef(true);
+  const mutationSeqRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
 
+  /** 拉取完整提示词规范，通过序号比对防止迟到的旧读覆盖最新写操作结果。 */
   const loadGuide = useCallback(async () => {
+    const seqAtStart = mutationSeqRef.current;
     setLoading(true);
     setLoadError(null);
     try {
       const data = await transport.getPromptGuide();
+      if (!mountedRef.current || mutationSeqRef.current !== seqAtStart) return;
       setDoc(data);
     } catch (e) {
+      if (!mountedRef.current || mutationSeqRef.current !== seqAtStart) return;
       setLoadError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && mutationSeqRef.current === seqAtStart) {
+        setLoading(false);
+      }
     }
   }, [transport]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadGuide();
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
       }
     };
   }, [loadGuide]);
 
   const markCopied = useCallback((key: string) => {
+    if (!mountedRef.current) return;
     setCopiedKey(key);
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1600);
+    copyTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current) setCopiedKey(null);
+    }, 1600);
   }, []);
 
   const handleCopy = useCallback(
     async (text: string, label: string, key: string) => {
       if (!text.trim()) return;
       const ok = await copyTextToClipboard(text);
+      if (!mountedRef.current) return;
       if (ok) {
         markCopied(key);
         onNotify(`已复制「${label}」到剪贴板`, 'ok');
@@ -159,8 +195,10 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
   const handleCopyFullSpec = async () => {
     try {
       const md = await transport.exportPromptGuideMarkdown();
+      if (!mountedRef.current) return;
       await handleCopy(md, '完整 AI 游戏提示词开发规范（Markdown）', 'full-spec');
     } catch (e) {
+      if (!mountedRef.current) return;
       onNotify(`导出规范失败：${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
@@ -172,8 +210,12 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
   };
 
   const handleSaveCustomRule = async (input: CustomPromptRuleInput) => {
+    const nextSeq = ++mutationSeqRef.current;
     const next = await transport.upsertCustomPromptRule(input);
+    if (!mountedRef.current || mutationSeqRef.current !== nextSeq) return;
     setDoc(next);
+    setLoading(false);
+    setLoadError(null);
     onNotify(
       input.id ? `已更新自沉淀规则「${input.title}」` : `已将「${input.title}」沉淀进规范库`,
       'ok',
@@ -181,24 +223,37 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
   };
 
   const handleDeleteCustomRule = async (rule: PromptGuideRule) => {
+    if (deletingId) return;
+    setDeletingId(rule.id);
+    const nextSeq = ++mutationSeqRef.current;
     try {
       const next = await transport.deleteCustomPromptRule(rule.id);
+      if (!mountedRef.current || mutationSeqRef.current !== nextSeq) return;
       setDoc(next);
       setConfirmDeleteId(null);
       onNotify(`已删除自沉淀规则「${rule.title}」`, 'info');
     } catch (e) {
+      if (!mountedRef.current) return;
       onNotify(`删除失败：${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      if (mountedRef.current) setDeletingId(null);
     }
   };
 
-  const updateCheckedMap = (next: Record<string, boolean>) => {
-    setCheckedMap(next);
-    try {
-      window.localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // 忽略私有存储受限环境
-    }
-  };
+  const updateCheckedMap = useCallback(
+    (updater: Record<string, boolean> | ((prev: Record<string, boolean>) => Record<string, boolean>)) => {
+      setCheckedMap((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        try {
+          window.localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // 忽略私有存储受限环境
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const allRules = useMemo<PromptGuideRule[]>(() => {
     if (!doc) return [];
@@ -260,7 +315,10 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
   }, [filteredRules]);
 
   const hasActiveFilter =
-    sectionFilter !== 'all_sections' || priorityFilter !== 'all' || query.trim().length > 0;
+    sectionFilter !== 'all_sections' ||
+    priorityFilter !== 'all' ||
+    query.trim().length > 0 ||
+    selectedChapterId !== 'all';
 
   const resetFilters = () => {
     setSectionFilter('all_sections');
@@ -300,23 +358,28 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
   }
 
   return (
-    <div className="gp-pg-page">
-      {/* 顶部暖纸编辑风头卡：定位、统计与高频一键动作 */}
+    <div className="gp-pg-page gp-scroll-col">
+      {/* 顶部编辑风头卡（随页面自然滚出，不侵占高倍缩放正文可视高度） */}
       <section className="gp-card gp-pg-hero">
         <div className="gp-pg-hero-top">
           <div className="gp-pg-hero-copy">
             <div className="gp-detail-badges">
               <span className="gp-pill is-accent">
                 <IconBook size={11} />
-                <span>AI 游戏提示词开发规范 · {doc.version}</span>
+                <span>
+                  AI 游戏提示词开发规范 · <span className="gp-mono">{doc.version}</span>
+                </span>
               </span>
-              <span className="gp-pill gp-mono">
-                {doc.chapters.length} 章 · {doc.builtinRules.length} 条实战规律
+              <span className="gp-pill">
+                <span className="gp-mono">{doc.chapters.length}</span> 章 ·{' '}
+                <span className="gp-mono">{doc.builtinRules.length}</span> 条实战规律
               </span>
-              <span className={`gp-pill gp-mono ${doc.customRules.length > 0 ? 'is-ok' : ''}`}>
-                自沉淀 {doc.customRules.length} 条
+              <span className={`gp-pill ${doc.customRules.length > 0 ? 'is-ok' : ''}`}>
+                自沉淀 <span className="gp-mono">{doc.customRules.length}</span> 条
               </span>
-              <span className="gp-pill gp-mono">更新 {doc.updatedAt}</span>
+              <span className="gp-pg-meta-date">
+                更新 <span className="gp-mono">{doc.updatedAt}</span>
+              </span>
             </div>
             <h1 className="gp-pg-title">怎样写提示词，才能做出一款好看的游戏</h1>
             <p className="gp-pg-subtitle">{doc.sourceSummary}</p>
@@ -357,7 +420,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                 type="button"
                 className="gp-btn gp-btn-subtle"
                 onClick={onBackToPrompts}
-                title={`返回《${activeGame.name}》的 02 提示词工坊`}
+                title={`前往《${activeGame.name}》的 02 提示词工坊`}
               >
                 <IconDesign size={12} />
                 <span>返回「{activeGame.name}」工坊</span>
@@ -365,8 +428,10 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
             )}
           </div>
         </div>
+      </section>
 
-        {/* 模式切换 + 检索 + 维度筛选条 */}
+      {/* 紧凑吸顶工具栏：仅保留模式切换、检索框与单行横滚筛选胶囊，高倍缩放下零跳变零占屏 */}
+      <div className="gp-card gp-pg-sticky-bar">
         <div className="gp-pg-toolbar">
           <div className="gp-design-layout-tabs" role="tablist" aria-label="提示词规范浏览模式">
             <button
@@ -394,7 +459,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
               className={`gp-design-layout-tab ${subView === 'templates' ? 'is-active' : ''}`}
               onClick={() => setSubView('templates')}
             >
-              即拷模板与发稿自检（{checkedCount}/{checklistItems.length}）
+              即拷模板与发稿自检（<span className="gp-mono">{checkedCount}/{checklistItems.length}</span>）
             </button>
           </div>
 
@@ -405,7 +470,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                 type="text"
                 className="gp-pg-search-input"
                 aria-label="搜索提示词规范"
-                placeholder="搜关键词、反模式或案例（如 焦散 / 菲涅耳 / 气泡 / 封面 / 黏性）..."
+                placeholder="搜关键词、反模式或案例（焦散 / 菲涅耳 / 气泡 / 封面）..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -426,25 +491,29 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
 
         {subView !== 'templates' && (
           <div className="gp-pg-filter-row">
-            <div className="gp-pg-filter-group" role="group" aria-label="按目标板块筛选">
-              {SECTION_FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`gp-pg-chip ${sectionFilter === f.id ? 'is-active' : ''}`}
-                  onClick={() => setSectionFilter(f.id)}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+            <div className="gp-pg-filter-scroll">
+              <div className="gp-pg-filter-group" role="group" aria-label="按目标板块筛选">
+                {SECTION_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={sectionFilter === f.id}
+                    className={`gp-pg-chip ${sectionFilter === f.id ? 'is-active' : ''}`}
+                    onClick={() => setSectionFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
 
-            <div className="gp-pg-filter-right">
+              <span className="gp-pg-filter-sep" aria-hidden="true" />
+
               <div className="gp-pg-filter-group" role="group" aria-label="按约束级别筛选">
                 {PRIORITY_FILTERS.map((p) => (
                   <button
                     key={p.id}
                     type="button"
+                    aria-pressed={priorityFilter === p.id}
                     className={`gp-pg-chip ${priorityFilter === p.id ? 'is-active' : ''}`}
                     onClick={() => setPriorityFilter(p.id)}
                   >
@@ -452,30 +521,45 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                   </button>
                 ))}
               </div>
-              <span className="gp-settings-hint gp-mono">
-                命中 {filteredRules.length}/{allRules.length} 条
-              </span>
-              {hasActiveFilter && (
-                <button type="button" className="gp-btn gp-btn-sm gp-btn-subtle" onClick={resetFilters}>
-                  重置筛选
+            </div>
+
+            {/* 固定单槽位计数/重置控件：激活筛选时就地切换，绝不造成行折与页面跳动 */}
+            <div className="gp-pg-filter-status">
+              {hasActiveFilter ? (
+                <button
+                  type="button"
+                  className="gp-pg-reset-pill"
+                  onClick={resetFilters}
+                  title="清空当前搜索与筛选条件"
+                >
+                  <span>
+                    命中 <span className="gp-mono">{filteredRules.length}/{allRules.length}</span> · 重置筛选
+                  </span>
                 </button>
+              ) : (
+                <span className="gp-pg-count-label">
+                  命中 <span className="gp-mono">{filteredRules.length}/{allRules.length}</span> 条
+                </span>
               )}
             </div>
           </div>
         )}
-      </section>
+      </div>
 
-      {/* 模式 1：按章分栏阅读（左侧章节目录 + 右侧精编规则卡） */}
+      {/* 模式 1：按章分栏阅读（左侧吸顶两行目录 + 右侧无横溢规则流） */}
       {subView === 'chapters' && (
         <div className="gp-pg-split">
           <aside className="gp-card gp-pg-toc" aria-label="规范章节目录">
             <div className="gp-pg-toc-head">
               <span>章节目录</span>
-              <span className="gp-pill gp-mono">{doc.chapters.length} 章</span>
+              <span className="gp-pill">
+                <span className="gp-mono">{doc.chapters.length}</span> 章
+              </span>
             </div>
             <div className="gp-pg-toc-list gp-scroll-col">
               <button
                 type="button"
+                aria-current={selectedChapterId === 'all' ? 'page' : undefined}
                 className={`gp-pg-toc-item ${selectedChapterId === 'all' ? 'is-active' : ''}`}
                 onClick={() => setSelectedChapterId('all')}
               >
@@ -489,15 +573,15 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                   <button
                     key={ch.id}
                     type="button"
+                    aria-current={selectedChapterId === ch.id ? 'page' : undefined}
                     className={`gp-pg-toc-item ${selectedChapterId === ch.id ? 'is-active' : ''} ${
                       count === 0 ? 'is-dim' : ''
                     }`}
+                    title={`${ch.indexLabel} · ${ch.title}`}
                     onClick={() => setSelectedChapterId(ch.id)}
                   >
                     <span className="gp-pg-toc-idx gp-mono">{ch.indexLabel}</span>
-                    <span className="gp-pg-toc-name" title={ch.title}>
-                      {ch.title}
-                    </span>
+                    <span className="gp-pg-toc-name">{ch.title}</span>
                     <span className="gp-pg-toc-count gp-mono">{count}</span>
                   </button>
                 );
@@ -505,7 +589,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
             </div>
           </aside>
 
-          <div className="gp-pg-stream gp-scroll-col">
+          <div className="gp-pg-stream">
             {visibleChapters.length === 0 ? (
               <section className="gp-card">
                 <div className="gp-empty-inline" style={{ padding: 28 }}>
@@ -525,7 +609,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                       <div className="gp-pg-chapter-head-top">
                         <div className="gp-pg-chapter-title-row">
                           <span className="gp-design-sec-index gp-mono">{ch.indexLabel}</span>
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <h2>{ch.title}</h2>
                             <p>{ch.subtitle}</p>
                           </div>
@@ -560,10 +644,11 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                       <div className="gp-pg-rule-list">
                         {rules.map((r) => {
                           const ruleCopyKey = `rule:${r.id}`;
+                          const isDeletingThis = deletingId === r.id;
                           return (
                             <article key={r.id} className="gp-card gp-pg-rule-card">
                               <div className="gp-pg-rule-head">
-                                <div className="gp-pg-rule-title-wrap">
+                                <div className="gp-pg-rule-badges">
                                   <span className="gp-pg-rule-code gp-mono">{r.code}</span>
                                   <span className={`gp-pg-priority ${priorityToneClass(r.priority)}`}>
                                     {promptRulePriorityLabel(r.priority)}
@@ -572,7 +657,6 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                                     {promptTargetSectionLabel(r.targetSection)}
                                   </span>
                                   {!r.builtin && <span className="gp-pill is-ok">自沉淀</span>}
-                                  <h3>{r.title}</h3>
                                 </div>
 
                                 <div className="gp-pg-rule-actions">
@@ -602,7 +686,8 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                                     <>
                                       <button
                                         type="button"
-                                        className="gp-btn gp-btn-sm gp-btn-subtle"
+                                        className="gp-btn gp-btn-sm"
+                                        disabled={isDeletingThis}
                                         onClick={() =>
                                           setRuleModalState({ open: true, editing: r })
                                         }
@@ -614,13 +699,15 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                                           <button
                                             type="button"
                                             className="gp-btn gp-btn-sm gp-btn-danger"
+                                            disabled={isDeletingThis}
                                             onClick={() => void handleDeleteCustomRule(r)}
                                           >
-                                            确认删除
+                                            {isDeletingThis ? '删除中...' : '确认删除'}
                                           </button>
                                           <button
                                             type="button"
                                             className="gp-btn gp-btn-sm"
+                                            disabled={isDeletingThis}
                                             onClick={() => setConfirmDeleteId(null)}
                                           >
                                             取消
@@ -632,6 +719,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                                           className="gp-icon-btn"
                                           aria-label={`删除 ${r.title}`}
                                           title="删除该自沉淀规则"
+                                          disabled={Boolean(deletingId)}
                                           onClick={() => setConfirmDeleteId(r.id)}
                                         >
                                           <IconTrash size={12} />
@@ -642,17 +730,19 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                                 </div>
                               </div>
 
-                              <p className="gp-pg-rule-summary">{r.summary}</p>
+                              <h3 className="gp-pg-rule-title">{renderInlineCode(r.title)}</h3>
+
+                              <p className="gp-pg-rule-summary">{renderInlineCode(r.summary)}</p>
 
                               {(r.badPrompt || r.goodPrompt) && (
                                 <div className="gp-pg-diff-grid">
                                   <div className="gp-pg-diff-box is-bad">
                                     <div className="gp-pg-diff-label">✕ 踩坑写法（模糊 / 偷懒）</div>
-                                    <p>{r.badPrompt || '（未填写反例）'}</p>
+                                    <p>{renderInlineCode(r.badPrompt || '（未填写反例）')}</p>
                                   </div>
                                   <div className="gp-pg-diff-box is-good">
                                     <div className="gp-pg-diff-label">✓ 高分写法（量化 / 可验收）</div>
-                                    <p>{r.goodPrompt || '（未填写正例）'}</p>
+                                    <p>{renderInlineCode(r.goodPrompt || '（未填写正例）')}</p>
                                   </div>
                                 </div>
                               )}
@@ -662,13 +752,13 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                                   {r.whyItWorks && (
                                     <div className="gp-pg-meta-line">
                                       <strong>底层原因：</strong>
-                                      <span>{r.whyItWorks}</span>
+                                      <span>{renderInlineCode(r.whyItWorks)}</span>
                                     </div>
                                   )}
                                   {r.caseEvidence && (
                                     <div className="gp-pg-meta-line">
                                       <strong>实战印证：</strong>
-                                      <span>{r.caseEvidence}</span>
+                                      <span>{renderInlineCode(r.caseEvidence)}</span>
                                     </div>
                                   )}
                                   {r.tags.length > 0 && (
@@ -703,7 +793,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
 
       {/* 模式 2：好坏提示词速查对照矩阵 */}
       {subView === 'compare' && (
-        <div className="gp-pg-compare-scroll gp-scroll-col">
+        <div className="gp-pg-compare-wrap">
           {filteredRules.length === 0 ? (
             <section className="gp-card">
               <div className="gp-empty-inline" style={{ padding: 28 }}>
@@ -718,10 +808,10 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
               <table className="gp-pg-compare-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '22%' }}>规律与落点</th>
-                    <th style={{ width: '34%' }}>✕ 踩坑模糊写法（容易跑偏）</th>
+                    <th style={{ width: '24%' }}>规律与落点</th>
+                    <th style={{ width: '32%' }}>✕ 踩坑模糊写法（容易跑偏）</th>
                     <th style={{ width: '36%' }}>✓ 高分量化写法（直接照抄）</th>
-                    <th style={{ width: '8%' }}>复制</th>
+                    <th style={{ width: '88px' }}>复制</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -736,15 +826,18 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                               <span className={`gp-pg-priority ${priorityToneClass(r.priority)}`}>
                                 {promptRulePriorityLabel(r.priority)}
                               </span>
+                              {!r.builtin && <span className="gp-pill is-ok">自沉淀</span>}
                             </div>
-                            <strong>{r.title}</strong>
+                            <strong>{renderInlineCode(r.title)}</strong>
                             <span className="gp-settings-hint">
                               {promptTargetSectionLabel(r.targetSection)}
                             </span>
                           </div>
                         </td>
-                        <td className="gp-pg-cmp-bad">{r.badPrompt || '—'}</td>
-                        <td className="gp-pg-cmp-good">{r.goodPrompt || r.summary}</td>
+                        <td className="gp-pg-cmp-bad">{renderInlineCode(r.badPrompt || '—')}</td>
+                        <td className="gp-pg-cmp-good">
+                          {renderInlineCode(r.goodPrompt || r.summary)}
+                        </td>
                         <td>
                           <button
                             type="button"
@@ -773,7 +866,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
 
       {/* 模式 3：12 项发稿前自检清单 + 3 套即拷高分模板块 */}
       {subView === 'templates' && (
-        <div className="gp-pg-templates-scroll gp-scroll-col">
+        <div className="gp-pg-templates-wrap">
           <section className="gp-card gp-pg-checklist-card">
             <div className="gp-pg-checklist-head">
               <div>
@@ -783,8 +876,11 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                 </p>
               </div>
               <div className="gp-pg-checklist-actions">
-                <span className={`gp-pill gp-mono ${checkedCount === checklistItems.length && checklistItems.length > 0 ? 'is-ok' : 'is-accent'}`}>
-                  完成度 {checkedCount}/{checklistItems.length}（{checklistPct}%）
+                <span className={`gp-pill ${checkedCount > 0 ? 'is-ok' : ''}`}>
+                  完成度{' '}
+                  <span className="gp-mono">
+                    {checkedCount}/{checklistItems.length}（{checklistPct}%）
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -844,17 +940,18 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
                     <input
                       type="checkbox"
                       checked={checked}
-                      onChange={(e) =>
-                        updateCheckedMap({ ...checkedMap, [item.id]: e.target.checked })
-                      }
+                      onChange={(e) => {
+                        const nextChecked = e.target.checked;
+                        updateCheckedMap((prev) => ({ ...prev, [item.id]: nextChecked }));
+                      }}
                     />
                     <div className="gp-pg-check-body">
-                      <div className="gp-pg-check-top">
+                      <div className="gp-pg-check-meta">
                         <span className="gp-pg-rule-code gp-mono">{item.indexLabel}</span>
-                        <strong>{item.title}</strong>
                         <span className="gp-pill">{promptTargetSectionLabel(item.targetSection)}</span>
                       </div>
-                      <p>{item.detail}</p>
+                      <strong className="gp-pg-check-title">{renderInlineCode(item.title)}</strong>
+                      <p>{renderInlineCode(item.detail)}</p>
                     </div>
                   </label>
                 );
@@ -868,7 +965,7 @@ export const PromptGuideView: React.FC<PromptGuideViewProps> = ({
               return (
                 <article key={tpl.id} className="gp-card gp-pg-tpl-card">
                   <div className="gp-pg-tpl-head">
-                    <div>
+                    <div style={{ minWidth: 0, flex: '1 1 320px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                         <span className="gp-pill is-accent">{tpl.badge}</span>
                         <span className="gp-pill">{promptTargetSectionLabel(tpl.targetSection)}</span>

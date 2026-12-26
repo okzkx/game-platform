@@ -130,8 +130,10 @@ export interface GameFilesListing {
   files: GameFileEntry[];
 }
 
+/** 单条提示词规范的约束级别（硬红线 / 反模式避坑 / 核心提质）。 */
 export type PromptRulePriority = 'must' | 'pitfall' | 'quality';
 
+/** 提示词规范适用的设计板块落点。 */
 export type PromptTargetSection =
   | 'all'
   | 'idea'
@@ -141,6 +143,7 @@ export type PromptTargetSection =
   | 'audio'
   | 'tech';
 
+/** 规范大章节元信息。 */
 export interface PromptGuideChapter {
   id: string;
   indexLabel: string;
@@ -149,6 +152,7 @@ export interface PromptGuideChapter {
   principle: string;
 }
 
+/** 单条内置或自沉淀的提示词编写规律（含正反对比、案例印证与即拷片段）。 */
 export interface PromptGuideRule {
   id: string;
   chapterId: string;
@@ -167,6 +171,7 @@ export interface PromptGuideRule {
   updatedAt: number;
 }
 
+/** 可一键复制到提示词工坊的高价值标准模板块。 */
 export interface PromptGuideTemplate {
   id: string;
   title: string;
@@ -176,6 +181,7 @@ export interface PromptGuideTemplate {
   content: string;
 }
 
+/** 提示词发稿前自检清单项。 */
 export interface PromptChecklistItem {
   id: string;
   indexLabel: string;
@@ -184,6 +190,7 @@ export interface PromptChecklistItem {
   targetSection: PromptTargetSection;
 }
 
+/** 新增或编辑用户自沉淀规则的提交载荷。 */
 export interface CustomPromptRuleInput {
   id?: string | null;
   chapterId: string;
@@ -199,6 +206,7 @@ export interface CustomPromptRuleInput {
   tags: string[];
 }
 
+/** 完整的提示词开发规范文档（内置正本 + 自沉淀规则 + 模板 + 自检清单）。 */
 export interface PromptGuideDoc {
   version: string;
   updatedAt: string;
@@ -435,6 +443,7 @@ export function formatFileSize(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
+/** 返回提示词规范约束级别的中文展示标签。 */
 export function promptRulePriorityLabel(priority: PromptRulePriority): string {
   switch (priority) {
     case 'must':
@@ -446,6 +455,7 @@ export function promptRulePriorityLabel(priority: PromptRulePriority): string {
   }
 }
 
+/** 返回提示词规范适用板块的中文展示标签。 */
 export function promptTargetSectionLabel(section: PromptTargetSection): string {
   switch (section) {
     case 'all':

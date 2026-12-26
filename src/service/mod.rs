@@ -43,6 +43,7 @@ struct ServiceInner {
     preferences: Mutex<GamePreferences>,
     design_lock: Mutex<()>,
     prompt_guide_lock: Mutex<()>,
+    pending_launch: Mutex<Option<(Option<String>, Option<String>)>>,
     opts: CliOptions,
     recovered_from_backup: bool,
 }
@@ -81,6 +82,7 @@ impl GamePlatformService {
                 preferences: Mutex::new(prefs),
                 design_lock: Mutex::new(()),
                 prompt_guide_lock: Mutex::new(()),
+                pending_launch: Mutex::new(None),
                 opts: opts.clone(),
                 recovered_from_backup: reg_outcome.recovered_from_backup,
             }),
@@ -95,9 +97,23 @@ impl GamePlatformService {
         self.inner.store.data_dir()
     }
 
+    /// 暂存一次性的 MCP 入口视图/直达游戏目标，供紧随其后的 `bootstrap()` 消费。
+    pub fn set_pending_launch(&self, initial_view: Option<String>, game_id: Option<String>) {
+        if let Ok(mut slot) = self.inner.pending_launch.lock() {
+            *slot = Some((initial_view, game_id));
+        }
+    }
+
     pub fn bootstrap(&self) -> Result<BootstrapPayload> {
         let registry = self.list_registry()?;
         let preferences = self.get_preferences()?;
+        let pending = self
+            .inner
+            .pending_launch
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        let (pending_view, pending_game) = pending.unwrap_or((None, None));
         Ok(BootstrapPayload {
             version: env!("CARGO_PKG_VERSION").to_string(),
             data_dir: normalize_path_str(self.data_dir()),
@@ -105,8 +121,8 @@ impl GamePlatformService {
             preferences,
             recovered_from_backup: self.inner.recovered_from_backup,
             open_settings_on_boot: self.inner.opts.open_settings,
-            auto_play_game_id: self.inner.opts.auto_play_game_id.clone(),
-            initial_view: self.inner.opts.initial_view.clone(),
+            auto_play_game_id: pending_game.or_else(|| self.inner.opts.auto_play_game_id.clone()),
+            initial_view: pending_view.or_else(|| self.inner.opts.initial_view.clone()),
             asset_base_url: None,
         })
     }

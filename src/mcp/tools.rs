@@ -150,7 +150,45 @@ pub fn list_tools() -> Vec<Value> {
         tool_def("game_list_files", "只读且防越界地清点单款项目的代码、美术资产与文档文件清单", json!({ "gameId": { "type": "string" } }), &["gameId"]),
         tool_def("game_merge_design_idea", "将纯提示词构想无损合体进指定可运行游戏本体（保留最高分/存档/收藏/合集与创意提示词）", json!({ "ideaGameId": { "type": "string" }, "targetGameId": { "type": "string" } }), &["ideaGameId", "targetGameId"]),
         tool_def("game_get_prompt_guide", "读取完整「AI 游戏提示词开发规范」（内置 8 章 32 条实战规律、正反对比、3 套即拷模板、12 项自检清单与用户自沉淀补充规则）", json!({}), &[]),
-        tool_def("game_upsert_prompt_rule", "新增或更新一条用户自沉淀的 AI 游戏提示词开发经验规则（原子落盘至私有目录）", json!({ "rule": { "type": "object" } }), &["rule"]),
+        tool_def(
+            "game_upsert_prompt_rule",
+            "新增或更新一条用户自沉淀的 AI 游戏提示词开发经验规则（原子落盘至私有目录）",
+            json!({
+                "rule": {
+                    "type": "object",
+                    "description": "自沉淀提示词规范条目（同时兼容 camelCase 与 snake_case 字段名）",
+                    "properties": {
+                        "id": { "type": "string", "description": "可选：编辑已有自定义规则时传入其 ID，新增时留空" },
+                        "chapterId": {
+                            "type": "string",
+                            "enum": [
+                                "ch1-structure",
+                                "ch2-composition",
+                                "ch3-antipatterns",
+                                "ch4-color-light",
+                                "ch5-physics-pacing",
+                                "ch6-ux-assets",
+                                "ch7-engineering",
+                                "ch8-verification"
+                            ],
+                            "description": "归属规范章节 ID（默认 ch8-verification）"
+                        },
+                        "title": { "type": "string", "description": "规则标题（必填，≤160 字）" },
+                        "priority": { "type": "string", "enum": ["must", "pitfall", "quality"], "description": "约束级别：must（硬红线）| pitfall（反模式避坑）| quality（核心提质）" },
+                        "targetSection": { "type": "string", "enum": ["all", "idea", "gameplay", "art", "ui_hud", "audio", "tech"], "description": "适用提示词板块" },
+                        "summary": { "type": "string", "description": "核心规律要点（必填，≤4000 字）" },
+                        "badPrompt": { "type": "string", "description": "反例：模糊或易跑偏的踩坑写法" },
+                        "goodPrompt": { "type": "string", "description": "正例：量化、明确边界的高分写法" },
+                        "whyItWorks": { "type": "string", "description": "底层原因说明" },
+                        "caseEvidence": { "type": "string", "description": "实战案例印证来源" },
+                        "copySnippet": { "type": "string", "description": "一键复制片段（留空自动生成）" },
+                        "tags": { "type": "array", "items": { "type": "string" }, "description": "关键词标签（自动去重，最多 8 个）" }
+                    },
+                    "required": ["title", "summary"]
+                }
+            }),
+            &["rule"],
+        ),
         tool_def("game_delete_prompt_rule", "删除指定 ID 的自定义提示词开发经验规则", json!({ "ruleId": { "type": "string" } }), &["ruleId"]),
         tool_def("game_export_prompt_guide_markdown", "导出合并了内置正本与自沉淀补充规则的完整 Markdown 规范文本，供 AI 提示词游戏开发直接参考", json!({}), &[]),
     ]
@@ -166,9 +204,16 @@ pub fn dispatch_tool_call(
     match name {
         "open_game_platform" => {
             let reg = svc.list_registry().map_err(|e| e.to_string())?;
-            let initial_view = opt_str(args, "initialView", Some("initial_view"))
-                .unwrap_or_else(|| "hall".to_string());
-            let game_id = opt_str(args, "gameId", Some("game_id"));
+            let requested_view = opt_str(args, "initialView", Some("initial_view"))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let game_id = opt_str(args, "gameId", Some("game_id"))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            if requested_view.is_some() || game_id.is_some() {
+                svc.set_pending_launch(requested_view.clone(), game_id.clone());
+            }
+            let initial_view = requested_view.unwrap_or_else(|| "hall".to_string());
             Ok(json!({
                 "content": [{
                     "type": "text",

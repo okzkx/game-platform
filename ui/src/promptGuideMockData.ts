@@ -5,13 +5,25 @@ import {
   type PromptGuideRule,
 } from './types';
 
+/** 合法内置章节 ID 集合（与纯 Rust 核心保持一致）。 */
+export const MOCK_PROMPT_CHAPTER_IDS = new Set([
+  'ch1-structure',
+  'ch2-composition',
+  'ch3-antipatterns',
+  'ch4-color-light',
+  'ch5-physics-pacing',
+  'ch6-ux-assets',
+  'ch7-engineering',
+  'ch8-verification',
+]);
+
 /** 浏览器预览与单元测试专用的离线提示词规范回退数据（桌面 Tauri 与 MCP 模式直接由纯 Rust 核心提供完整 8 章 32 条正本）。 */
 export function createMockPromptGuideBase(): Omit<PromptGuideDoc, 'customRules'> {
   return {
     version: 'v1.0',
     updatedAt: '2026-12-26',
     sourceSummary:
-      '系统提炼自《果冻海屿》初版 / V1 博物标本 / V2 原创跃升三代演进与 8+ 轮双总监（Carbon + Claude Opus 5.5）审修实战，作为 game-platform 后续全部 AI 提示词游戏开发的统一规范。',
+      '系统提炼自《果冻海屿》初版 / V1 博物标本 / V2 原创跃升三代演进与 8+ 轮双总监（Carbon + Claude\u00A0Opus\u00A05.5）审修实战，作为 game-platform 后续全部 AI 提示词游戏开发的统一规范。',
     chapters: [
       {
         id: 'ch1-structure',
@@ -270,6 +282,7 @@ export function createMockPromptGuideBase(): Omit<PromptGuideDoc, 'customRules'>
   };
 }
 
+/** 将离线回退规范文档拼装为 Markdown 文本，用于 Mock 传输下的导出验证。 */
 export function renderMockPromptGuideMarkdown(doc: PromptGuideDoc): string {
   const lines: string[] = [
     '# game-platform · AI 游戏提示词开发规范（Prompt Playbook）',

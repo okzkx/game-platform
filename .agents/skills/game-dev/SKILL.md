@@ -56,7 +56,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
      - 色彩体系（主色/辅色/点缀色 HEX 比例、素描明暗层级、平台三主题切换氛围策略）；
      - 光影与材质配方（离线 `PMREMGenerator` 棚拍灯箱方案、主/辅/轮廓光方向色温、柔和阴影范围、PBR/Toon/SDF 质感与防塑料感规范）；
      - 核心主角、场景、道具的程序化多部件几何拼装方案与视觉锚点（拒绝简陋单盒敷衍，明确二次动态细节与特效节制规则）；
-     - 镜头焦段构图、轻量化 HUD 视觉层级及 `cover.svg`（480×280）封面视觉构图。
+     - 镜头焦段构图、轻量化 HUD 视觉层级及响应式 `cover.svg`（仅用 `viewBox="0 0 800 500"` + `preserveAspectRatio="xMidYMid meet"`，禁写死像素宽高，确保 `400×250` 缩略图核心焦点清晰无裁切）。
 
 3. **主 Agent 拍板融合（统筹 `04 音频与声景` 及跨板块对齐）**：收齐两份设计方案后，补齐 `04 音频与声景` 的 Web Audio 合成与动作帧同步落点，对性能预算与画面复杂度冲突点做最小折中，形成可执行施工清单；若存在需用户裁定的大方向分歧先请示，否则直接进入编码。
 
@@ -77,7 +77,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 ### 4. 双总监独立审核与自动修复闭环（`/code-review` + `/art-review`）
 
 1. **技术总监代码审核（遵循 `code-review` Skill）**：
-   - 派发 `Gemini Carbon (High)` 独立只读子 Agent（`TypeName: "research"`、`Role: "Carbon Code Reviewer"`、`Workspace: "inherit"`）对本次游戏全部源码执行五维审核（没 Bug、没遗漏、最简不冗余、分层分明、内聚解耦），重点加审：
+   - 派发 `Gemini Carbon (High)` 独立只读子 Agent（`TypeName: "research"`、`Role: "Carbon Code Reviewer"`、`Workspace: "inherit"`）对本次游戏全部源码执行六维审核（没 Bug、没遗漏、最简不冗余、分层分明、内聚解耦、规范当前态中文注释），重点加审：
      - 离线 `/__shared__/three/three.module.min.js` 加载与零 `three/addons/` 外链、零 `@tauri-apps/*` 耦合；
      - 物理步长钳位、对象池与显存释放、射线交互与轨道相机隔离、`GP_GAME_SDK v1` 全部钩子闭环与无控制台异常风险。
    - 主 Agent 逐条甄别并自动修复确认属实的 `P0–P3` 问题；若修复含 `P0/P1` 或跨模块重构，补做 1 轮 `Gemini Carbon (High)` 收口复审。

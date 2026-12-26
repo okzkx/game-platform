@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { copyTextToClipboard } from '../clipboard';
 import {
   DESIGN_SECTIONS,
   arePromptsEqual,
@@ -61,30 +62,6 @@ interface ProjectWorkbenchViewProps {
   onOpenFolder?: (path: string) => void;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
   renderRecordsTab?: () => React.ReactNode;
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // 回退至 execCommand
-    }
-  }
-  try {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(area);
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 export const ProjectWorkbenchView: React.FC<ProjectWorkbenchViewProps> = ({
@@ -308,7 +285,7 @@ export const ProjectWorkbenchView: React.FC<ProjectWorkbenchViewProps> = ({
 
   const handleCopyText = async (text: string, label: string, key = 'copy') => {
     if (!text.trim()) return;
-    const ok = await copyToClipboard(text);
+    const ok = await copyTextToClipboard(text);
     if (ok) {
       setCopiedKey(key);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
