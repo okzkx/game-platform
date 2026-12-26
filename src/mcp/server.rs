@@ -28,9 +28,13 @@ pub fn run_stdio_server(opts: &CliOptions) -> Result<()> {
 
     // 运行日志仅写 stderr（app-platform 自动汇入 MCP 日志抽屉），严禁污染 stdout 协议流
     eprintln!(
-        "[game-platform-mcp] ready v{} | data={} | assets={}",
+        "[game-platform-mcp] ready v{} | data={} | games={} | assets={}",
         env!("CARGO_PKG_VERSION"),
         svc.data_dir().display(),
+        svc.games_dir()
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "<unresolved>".to_string()),
         asset_base_url
     );
 

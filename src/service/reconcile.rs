@@ -10,7 +10,7 @@ use crate::logging;
 use crate::model::{
     GameDesignDoc, GameDesignPrompts, GameEntry, GamePreferences, GameRegistryData, GameSourceKind,
 };
-use crate::runtime::read_builtin_design_seed;
+use crate::runtime::read_builtin_design_seed_from;
 use crate::storage::design::read_local_game_design_seed;
 use crate::storage::registry::RegistryStore;
 use crate::storage::screenshots::remap_screenshots_game_id;
@@ -69,6 +69,7 @@ pub fn reconcile_design_ideas_with_builtins(
     reg: &mut GameRegistryData,
     prefs: &mut GamePreferences,
     store: &RegistryStore,
+    games_dir: Option<&Path>,
 ) -> Result<(bool, bool)> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     let mut claimed_ideas: HashSet<String> = HashSet::new();
@@ -136,7 +137,14 @@ pub fn reconcile_design_ideas_with_builtins(
     let mut reg_changed = false;
     let mut prefs_changed = false;
     for (idea_id, target_id) in pairs {
-        let merged = merge_idea_into_target_inner(reg, Some(prefs), store, &idea_id, &target_id)?;
+        let merged = merge_idea_into_target_inner(
+            reg,
+            Some(prefs),
+            store,
+            games_dir,
+            &idea_id,
+            &target_id,
+        )?;
         reg_changed = true;
         if merged.prefs_updated {
             prefs_changed = true;
@@ -160,6 +168,7 @@ pub fn merge_idea_into_target_inner(
     reg: &mut GameRegistryData,
     prefs: Option<&mut GamePreferences>,
     store: &RegistryStore,
+    games_dir: Option<&Path>,
     idea_game_id: &str,
     target_game_id: &str,
 ) -> Result<MergeOutcome> {
@@ -188,7 +197,7 @@ pub fn merge_idea_into_target_inner(
     }
 
     // 1. 无损合并设计档案（创意简报、反推技巧备注与 5 块提示词；不硬删原构想设计文件）
-    merge_design_docs(store, &idea.id, &target_snapshot)?;
+    merge_design_docs(store, games_dir, &idea.id, &target_snapshot)?;
 
     // 2. 无损合并存档与高分榜（若源构想存在记录）
     let merged_top_score = store.merge_game_saves(&idea.id, &target_snapshot.id)?;
@@ -271,6 +280,7 @@ pub fn merge_idea_into_target_inner(
 
 fn merge_design_docs(
     store: &RegistryStore,
+    games_dir: Option<&Path>,
     idea_game_id: &str,
     target: &GameEntry,
 ) -> Result<()> {
@@ -284,7 +294,9 @@ fn merge_design_docs(
 
     let target_saved = store.load_saved_game_design(&target.id)?;
     let target_seed = match target.source_kind {
-        GameSourceKind::Builtin => read_builtin_design_seed(&target.root_path, &target.id),
+        GameSourceKind::Builtin => {
+            read_builtin_design_seed_from(games_dir, &target.root_path, &target.id)
+        }
         GameSourceKind::LocalDir => read_local_game_design_seed(Path::new(&target.root_path), &target.id),
         _ => None,
     };

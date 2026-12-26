@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $cachePath = Join-Path $repoRoot 'target\.incremental-build-cache.json'
-$cacheVersion = 2
+$cacheVersion = 3
 
 function Collect-FilesRecursive([string]$BaseDir, [string[]]$ExcludeDirNames) {
   $result = New-Object System.Collections.Generic.List[string]
@@ -145,7 +145,7 @@ $coreRustHash = Compute-TreeFingerprint -RootDir $repoRoot `
     'node_modules/three/build/three.module.min.js',
     'node_modules/three/build/three.core.min.js'
   ) `
-  -RelDirs @('src', 'games', 'shared') `
+  -RelDirs @('src', 'shared') `
   -ExcludeDirs $excludeCommon
 
 $tauriShellHash = Compute-TreeFingerprint -RootDir $repoRoot `

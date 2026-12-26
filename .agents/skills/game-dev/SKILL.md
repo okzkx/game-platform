@@ -22,7 +22,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
   4. **未指定目标**：列出 `%LOCALAPPDATA%\game-platform\registry.json` 中现有的全部 `design_only`（设计构想）条目供用户选择后开工。
 - **产出落位默认规则**：
   - **来源为 `design_only` 且未指定 `builtin`（默认外置自研模式）**：优先落盘至用户指定 `out=<目录>`，未指定时默认落至 `%LOCALAPPDATA%\game-platform\custom-games\<slug>\`（不污染主仓工作树）；验收后调用 `game_link_design_source` **原位关联**到原设计构想，保留原 `game_id`、全部提示词、收藏、置顶与合集。
-  - **显式指定 `builtin` 或改造既有内置游戏**：落盘至仓库 `games\<slug>\`（同步写入 `design.json`），遵循 `AGENTS.md` 纳入离线编译与 `scripts/build-release.ps1` 构建。
+  - **显式指定 `builtin` 或改造既有内置游戏**：落盘至仓库 `games\<slug>\`（同步写入 `design.json`），平台运行时直接动态读盘热加载（点击刷新或重开画布即生效），**无需重新编译 Rust 二进制或执行 `scripts/build-release.ps1`**。
 - **平台硬约束（所有产出统一遵守）**：
   - 100% 纯 Web 零外网 CDN：Three.js 游戏通过 `<script type="importmap">` 映射 `"three": "/__shared__/three/three.module.min.js"`；因共享离线包仅含 Three.js 核心不含 `three/addons/`，轨道相机、离线 IBL（`PMREMGenerator` + 程序化棚拍盒）与特殊几何体均用纯 Three.js 自写；原生 WebGL2/SDF 作品保持零外部库。
   - 严禁在游戏代码中出现 `@tauri-apps/*` 或 `__TAURI_INTERNALS__`；`WebGLRenderer` / WebGL2 上下文须开启 `preserveDrawingBuffer: true` 以支持截图画廊。
@@ -93,7 +93,7 @@ description: 在 game-platform 项目中指定某款游戏的提示词（来自�
 1. **接入 `game-platform`**：
    - 外置原位关联模式（源于 `design_only`）：通过 `target\release\game-platform-mcp.exe` 调用 `game_link_design_source(gameId, <产出目录>)`，再调用 `game_get_design(gameId)` 回读确认原有全部 5 块核心提示词完整保留；
    - 外置新建模式（来自文件/内联提示词）：调用 `game_add_from_path(<产出目录>)` 并 `game_save_design` 同步记录全部 5 块核心提示词；
-   - `builtin` 内置模式：运行 `npm run check:arch`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`，并按需执行 `scripts/build-release.ps1` 更新离线打包产物（默认不自动 `git commit` 或推送，除非用户要求）。
+   - `builtin` 内置模式：运行 `npm run check:arch` 确认纯 Web 零耦合红线通过；因 `games/**` 已改为运行时动态资产目录，改游戏或新增游戏均**无需**重编 Rust / `scripts/build-release.ps1`，在平台点击刷新/重开画布即可直接热加载验收（默认不自动 `git commit` 或推送，除非用户要求）。
 2. **清理临时文件**：删除临时 `--state-dir`、临时无头提示文件与临时截图，确保仓库与工作区整洁。
 3. **复盘沉淀新规律（可选推荐）**：若本轮双总监审修中发现跨题材可复用的新视觉反模式或物理/工程规律，可通过 `game_upsert_prompt_rule`（或在平台「提示词规范」专页）沉淀为自沉淀规则，持续抬高后续作品首轮成图基线。
 4. **大白话交付汇报**：列明游戏产出目录与平台入库/原位关联状态、核心玩法与美术实现亮点、技术总监 Carbon 审核结论与修复项、美术总监 Claude Opus 5.5（或如实注明的实际模型）审核结论与修复项，以及实跑帧率/连拍验收证据。

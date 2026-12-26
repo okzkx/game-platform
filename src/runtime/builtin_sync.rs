@@ -1,4 +1,4 @@
-//! 内置 Three.js 小游戏清册自动同步器（新增或升级时自动同步元数据与封面，严格保留用户收藏/置顶/战绩）。
+//! 平台 `games/` 创意试玩资产清册动态同步器（新增或更新时自动同步元数据与封面，严格保留用户收藏/置顶/战绩）。
 
 use std::path::Path;
 
@@ -8,17 +8,27 @@ use crate::model::{
     GameDesignDoc, GameDesignSource, GameEntry, GameManifest, GameReadmeAssetDto, GameReadmeDto,
     GameRegistryData, GameSourceKind,
 };
-use crate::runtime::embedded::{list_builtin_game_slugs, load_builtin_game_file};
+use crate::runtime::embedded::{
+    list_builtin_game_slugs_in, load_builtin_game_file_in, resolve_builtin_games_dir,
+};
 use crate::storage::design::parse_design_seed_bytes;
 use crate::storage::readme::{bytes_to_data_url, image_mime_from_path};
 
 pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
-    let slugs = list_builtin_game_slugs();
+    let dir = resolve_builtin_games_dir(None, None);
+    sync_builtin_games_into_registry_from(reg, dir.as_deref())
+}
+
+pub fn sync_builtin_games_into_registry_from(
+    reg: &mut GameRegistryData,
+    games_dir: Option<&Path>,
+) -> bool {
+    let slugs = list_builtin_game_slugs_in(games_dir);
     let mut changed = false;
     let now = Utc::now().timestamp();
 
     for (idx, slug) in slugs.iter().enumerate() {
-        let Some(raw) = load_builtin_game_file(slug, "game.json") else {
+        let Some(raw) = load_builtin_game_file_in(games_dir, slug, "game.json") else {
             continue;
         };
         let text = String::from_utf8_lossy(&raw);
@@ -42,12 +52,13 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .or_else(|| {
-                load_builtin_game_file(slug, "cover.svg").map(|_| "cover.svg".to_string())
+                load_builtin_game_file_in(games_dir, slug, "cover.svg")
+                    .map(|_| "cover.svg".to_string())
             });
 
         let cover_data_url = cover_rel.as_deref().and_then(|rel| {
             let mime = image_mime_from_path(Path::new(rel))?;
-            let bytes = load_builtin_game_file(slug, rel)?;
+            let bytes = load_builtin_game_file_in(games_dir, slug, rel)?;
             Some(bytes_to_data_url(mime, &bytes))
         });
 
@@ -118,6 +129,9 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
                 || existing.version != version
                 || existing.controls != manifest.controls
                 || existing.subtitle != subtitle
+                || existing.description != description
+                || existing.entry_file != entry_file
+                || existing.accent_color != accent_color
                 || existing.engine_tags != engine_tags
                 || (design_origin_id.is_some() && existing.design_origin_id != design_origin_id)
             {
@@ -170,12 +184,26 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
 }
 
 pub fn read_builtin_design_seed(slug: &str, game_id: &str) -> Option<GameDesignDoc> {
-    let bytes = load_builtin_game_file(slug, "design.json")?;
+    let dir = resolve_builtin_games_dir(None, None);
+    read_builtin_design_seed_from(dir.as_deref(), slug, game_id)
+}
+
+pub fn read_builtin_design_seed_from(
+    games_dir: Option<&Path>,
+    slug: &str,
+    game_id: &str,
+) -> Option<GameDesignDoc> {
+    let bytes = load_builtin_game_file_in(games_dir, slug, "design.json")?;
     parse_design_seed_bytes(game_id, &bytes, GameDesignSource::BuiltinSeed)
 }
 
 pub fn read_builtin_readme(slug: &str) -> GameReadmeDto {
-    let Some(bytes) = load_builtin_game_file(slug, "README.md") else {
+    let dir = resolve_builtin_games_dir(None, None);
+    read_builtin_readme_from(dir.as_deref(), slug)
+}
+
+pub fn read_builtin_readme_from(games_dir: Option<&Path>, slug: &str) -> GameReadmeDto {
+    let Some(bytes) = load_builtin_game_file_in(games_dir, slug, "README.md") else {
         return GameReadmeDto::default();
     };
     let text = String::from_utf8_lossy(&bytes);
@@ -192,6 +220,15 @@ pub fn read_builtin_readme(slug: &str) -> GameReadmeDto {
 }
 
 pub fn read_builtin_readme_asset(slug: &str, relative_src: &str) -> GameReadmeAssetDto {
+    let dir = resolve_builtin_games_dir(None, None);
+    read_builtin_readme_asset_from(dir.as_deref(), slug, relative_src)
+}
+
+pub fn read_builtin_readme_asset_from(
+    games_dir: Option<&Path>,
+    slug: &str,
+    relative_src: &str,
+) -> GameReadmeAssetDto {
     let clean = relative_src
         .trim()
         .split('#')
@@ -208,7 +245,7 @@ pub fn read_builtin_readme_asset(slug: &str, relative_src: &str) -> GameReadmeAs
     let Some(mime) = image_mime_from_path(Path::new(clean)) else {
         return GameReadmeAssetDto::default();
     };
-    let Some(bytes) = load_builtin_game_file(slug, clean) else {
+    let Some(bytes) = load_builtin_game_file_in(games_dir, slug, clean) else {
         return GameReadmeAssetDto::default();
     };
     GameReadmeAssetDto {
@@ -221,6 +258,7 @@ pub fn read_builtin_readme_asset(slug: &str, relative_src: &str) -> GameReadmeAs
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use crate::cli::CliOptions;
     use crate::runtime::resolve_game_asset_request;
     use crate::service::GamePlatformService;
@@ -260,5 +298,68 @@ mod tests {
                 assert!(!html.contains("/__shared__/three/three.module.min.js"));
             }
         }
+    }
+
+    #[test]
+    fn hot_reloads_game_assets_and_discovers_new_games_on_bootstrap_without_restart() {
+        let state_tmp = TempDir::new().unwrap();
+        let games_tmp = TempDir::new().unwrap();
+
+        let alpha = games_tmp.path().join("alpha-demo");
+        fs::create_dir_all(&alpha).unwrap();
+        fs::write(
+            alpha.join("game.json"),
+            r#"{"id":"alpha-demo","name":"Alpha 试玩","subtitle":"初代版本","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        fs::write(alpha.join("index.html"), "<html><head></head><body>A</body></html>").unwrap();
+        fs::write(alpha.join("game.js"), "export const ver = 'v1';").unwrap();
+
+        let opts = CliOptions {
+            state_dir: Some(state_tmp.path().to_path_buf()),
+            games_dir: Some(games_tmp.path().to_path_buf()),
+            ..Default::default()
+        };
+        let svc = GamePlatformService::new(&opts).unwrap();
+
+        // 1. 初始加载仅含 alpha-demo
+        let reg1 = svc.list_registry().unwrap();
+        assert_eq!(reg1.games.len(), 1);
+        assert_eq!(reg1.games[0].version, "1.0.0");
+        let js1 = resolve_game_asset_request(&svc, "/game/alpha-demo/game.js");
+        assert_eq!(js1.status, 200);
+        assert_eq!(String::from_utf8_lossy(&js1.body), "export const ver = 'v1';");
+
+        // 2. 不重启服务：直接热改 game.js 立即生效，修改 game.json 与新增 beta-demo 在 bootstrap() 刷新时热同步
+        fs::write(alpha.join("game.js"), "export const ver = 'v2-hot';").unwrap();
+        let js2 = resolve_game_asset_request(&svc, "/game/alpha-demo/game.js");
+        assert_eq!(js2.status, 200);
+        assert_eq!(String::from_utf8_lossy(&js2.body), "export const ver = 'v2-hot';");
+
+        fs::write(
+            alpha.join("game.json"),
+            r#"{"id":"alpha-demo","name":"Alpha 试玩","subtitle":"热更新副标题","version":"1.1.0"}"#,
+        )
+        .unwrap();
+        let beta = games_tmp.path().join("beta-demo");
+        fs::create_dir_all(&beta).unwrap();
+        fs::write(
+            beta.join("game.json"),
+            r#"{"id":"beta-demo","name":"Beta 试玩","version":"0.1.0"}"#,
+        )
+        .unwrap();
+        fs::write(beta.join("index.html"), "<html><head></head><body>B</body></html>").unwrap();
+
+        let payload = svc.bootstrap().unwrap();
+        assert_eq!(payload.registry.games.len(), 2);
+        let alpha_after = payload
+            .registry
+            .games
+            .iter()
+            .find(|g| g.id == "alpha-demo")
+            .unwrap();
+        assert_eq!(alpha_after.version, "1.1.0");
+        assert_eq!(alpha_after.subtitle, "热更新副标题");
+        assert!(payload.registry.games.iter().any(|g| g.id == "beta-demo"));
     }
 }

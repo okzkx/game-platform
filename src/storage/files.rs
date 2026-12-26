@@ -4,7 +4,9 @@ use std::fs;
 use std::path::Path;
 
 use crate::model::{GameEntry, GameFileCategory, GameFileEntry, GameFilesListing, GameSourceKind};
-use crate::runtime::embedded::list_builtin_game_file_entries;
+use crate::runtime::embedded::{
+    list_builtin_game_file_entries_in, resolve_builtin_games_dir,
+};
 use crate::storage::atomic::validate_path_within_dir;
 use crate::storage::readme::image_mime_from_path;
 
@@ -23,10 +25,19 @@ const SKIP_DIRS: &[&str] = &[
 
 /// 按游戏来源安全清点单款项目的代码、美术资产与文档文件清单（严格只读，绝不写入任何文件）。
 pub fn list_game_project_files(game: &GameEntry) -> GameFilesListing {
+    let dir = resolve_builtin_games_dir(None, None);
+    list_game_project_files_with_games_dir(game, dir.as_deref())
+}
+
+/// 在显式指定 `games/` 资产目录的上下文中安全清点单款项目文件清单。
+pub fn list_game_project_files_with_games_dir(
+    game: &GameEntry,
+    games_dir: Option<&Path>,
+) -> GameFilesListing {
     let entry_norm = normalize_rel_path(&game.entry_file);
     match game.source_kind {
         GameSourceKind::Builtin => {
-            let raw = list_builtin_game_file_entries(&game.root_path);
+            let raw = list_builtin_game_file_entries_in(games_dir, &game.root_path);
             let truncated = raw.len() >= MAX_LISTED_GAME_FILES;
             let files: Vec<GameFileEntry> = raw
                 .into_iter()

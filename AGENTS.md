@@ -7,7 +7,7 @@
 - **纯 Rust 业务核心（`src/`）**：严禁引入任何 `tauri`、`tauri_plugin_*` 依赖或 `tauri::*` 符号。所有游戏清册、探测、原子持久化、安全资源协议解析、本机回环资源服、SEP-1865 MCP 服务端（`src/mcp/` + `src/bin/game-platform-mcp.rs`）、截图管理、内置游戏同步与模板脚手架均须保持与桌面框架解耦且可独立 `cargo test`。
 - **Tauri v2 薄壳（`src-tauri/`）**：仅负责组装 `GamePlatformService`、注册 `game-asset` 协议、管理窗口边界/原生缩放/系统托盘与薄命令转发，不堆积业务规则。
 - **前端通信收口（`ui/src/`）**：除 `ui/src/transport.ts` 与 `ui/src/host/tauriHostBridge.ts` 外，任何 React 组件与模块严禁直接导入 `@tauri-apps/*`；MCP 单文件入口（`ui/src/mcp-main.tsx` → `dist-mcp/index.html`）须保持零 `@tauri-apps/*` 与零 `__TAURI_INTERNALS__` 残留。
-- **纯 Web 游戏隔离（`games/**`）**：全部内置及模板小游戏必须保持 100% 纯 Web，严禁出现 `@tauri-apps/*` 或 `__TAURI_INTERNALS__`；共享 Three.js 离线模块统一通过 `/__shared__/three/three.module.min.js` 加载。
+- **纯 Web 游戏隔离（`games/**`）**：全部平台试玩及模板小游戏必须保持 100% 纯 Web，严禁出现 `@tauri-apps/*` 或 `__TAURI_INTERNALS__`；共享 Three.js 离线模块统一通过 `/__shared__/three/three.module.min.js` 加载。`games/**` 作为同仓动态资产在运行时直接读盘加载（支持 `--games-dir` / `GAME_PLATFORM_GAMES_DIR` / `--plugin-root` 与可执行文件向上寻址），严禁在 `build.rs` 中编译期嵌入，确保游戏迭代与平台构建彻底解耦。
 
 ## 2. 零侵入与安全底线
 

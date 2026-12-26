@@ -2,7 +2,7 @@
 
 mod reconcile;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -19,15 +19,16 @@ use crate::model::{
     GameRegistryData, GameSaveEnvelope, GameSourceKind, PromptGuideDoc, ScreenshotEntry,
 };
 use crate::runtime::{
-    build_prompt_guide_doc, read_builtin_design_seed, read_builtin_readme,
-    read_builtin_readme_asset, render_prompt_guide_markdown, scaffold_threejs_game_template,
-    sync_builtin_games_into_registry,
+    build_prompt_guide_doc, load_builtin_game_file_in, read_builtin_design_seed_from,
+    read_builtin_readme_asset_from, read_builtin_readme_from, render_prompt_guide_markdown,
+    resolve_builtin_games_dir, scaffold_threejs_game_template,
+    sync_builtin_games_into_registry_from,
 };
 use crate::storage::atomic::{
     make_stable_id, normalize_path_str, path_compare_key, resolve_app_data_dir,
 };
 use crate::storage::design::read_local_game_design_seed;
-use crate::storage::files::list_game_project_files;
+use crate::storage::files::list_game_project_files_with_games_dir;
 use crate::storage::prompt_guide::{
     delete_custom_prompt_rule, load_custom_prompt_rules, upsert_custom_prompt_rule,
 };
@@ -39,6 +40,7 @@ use crate::storage::screenshots::{
 
 struct ServiceInner {
     store: RegistryStore,
+    games_dir: Option<PathBuf>,
     registry: Mutex<GameRegistryData>,
     preferences: Mutex<GamePreferences>,
     design_lock: Mutex<()>,
@@ -56,17 +58,21 @@ pub struct GamePlatformService {
 impl GamePlatformService {
     pub fn new(opts: &CliOptions) -> Result<Self> {
         let data_dir = resolve_app_data_dir(opts.state_dir.as_deref())?;
+        let games_dir =
+            resolve_builtin_games_dir(opts.games_dir.as_deref(), opts.plugin_root.as_deref());
         let store = RegistryStore::new(data_dir);
         let mut reg_outcome = store.load_registry()?;
         let mut prefs = store.load_preferences()?;
         if reg_outcome.recovered_from_backup {
             logging::warn("service", "检测到 registry.json 损坏，已从 .bak 自动自愈恢复");
         }
-        let mut reg_dirty = sync_builtin_games_into_registry(&mut reg_outcome.data);
+        let mut reg_dirty =
+            sync_builtin_games_into_registry_from(&mut reg_outcome.data, games_dir.as_deref());
         let (reconciled, prefs_dirty) = reconcile::reconcile_design_ideas_with_builtins(
             &mut reg_outcome.data,
             &mut prefs,
             &store,
+            games_dir.as_deref(),
         )?;
         reg_dirty |= reconciled;
         if reg_dirty {
@@ -78,6 +84,7 @@ impl GamePlatformService {
         Ok(Self {
             inner: Arc::new(ServiceInner {
                 store,
+                games_dir,
                 registry: Mutex::new(reg_outcome.data),
                 preferences: Mutex::new(prefs),
                 design_lock: Mutex::new(()),
@@ -97,6 +104,62 @@ impl GamePlatformService {
         self.inner.store.data_dir()
     }
 
+    /// 返回当前解析到的平台 `games/` 创意试玩资产根目录（若未显式覆写且首次未命中会按需重试探测）。
+    pub fn games_dir(&self) -> Option<PathBuf> {
+        if let Some(ref explicit) = self.inner.opts.games_dir {
+            return Some(explicit.clone());
+        }
+        if let Some(ref cached) = self.inner.games_dir
+            && cached.is_dir()
+        {
+            return Some(cached.clone());
+        }
+        resolve_builtin_games_dir(None, self.inner.opts.plugin_root.as_deref())
+    }
+
+    /// 直接从平台 `games/` 资产目录安全读取单款创意试玩的相对文件（全模式热读盘）。
+    pub fn load_builtin_asset(&self, slug: &str, rel_path: &str) -> Option<Vec<u8>> {
+        let dir = self.games_dir();
+        load_builtin_game_file_in(dir.as_deref(), slug, rel_path)
+    }
+
+    /// 动态重扫平台 `games/` 资产目录，同步新增游戏、更新元数据/封面并自动合体对应构想（免重启保活进程）。
+    pub fn sync_builtin_assets(&self) -> Result<bool> {
+        let games_dir = self.games_dir();
+        let mut reg_guard = self
+            .inner
+            .registry
+            .lock()
+            .map_err(|_| anyhow::anyhow!("清册状态锁异常"))?;
+        let mut prefs_guard = self
+            .inner
+            .preferences
+            .lock()
+            .map_err(|_| anyhow::anyhow!("偏好状态锁异常"))?;
+        let _design_guard = self
+            .inner
+            .design_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
+
+        let mut reg_dirty =
+            sync_builtin_games_into_registry_from(&mut reg_guard, games_dir.as_deref());
+        let (reconciled, prefs_dirty) = reconcile::reconcile_design_ideas_with_builtins(
+            &mut reg_guard,
+            &mut prefs_guard,
+            &self.inner.store,
+            games_dir.as_deref(),
+        )?;
+        reg_dirty |= reconciled;
+        if reg_dirty {
+            let _ = self.inner.store.save_registry(&reg_guard);
+        }
+        if prefs_dirty {
+            let _ = self.inner.store.save_preferences(&prefs_guard);
+        }
+        Ok(reg_dirty || prefs_dirty)
+    }
+
     /// 暂存一次性的 MCP 入口视图/直达游戏目标，供紧随其后的 `bootstrap()` 消费。
     pub fn set_pending_launch(&self, initial_view: Option<String>, game_id: Option<String>) {
         if let Ok(mut slot) = self.inner.pending_launch.lock() {
@@ -105,6 +168,7 @@ impl GamePlatformService {
     }
 
     pub fn bootstrap(&self) -> Result<BootstrapPayload> {
+        let _ = self.sync_builtin_assets();
         let registry = self.list_registry()?;
         let preferences = self.get_preferences()?;
         let pending = self
@@ -339,8 +403,11 @@ impl GamePlatformService {
 
     pub fn get_game_readme(&self, game_id: &str) -> Result<GameReadmeDto> {
         let game = self.get_game(game_id)?;
+        let games_dir = self.games_dir();
         match game.source_kind {
-            GameSourceKind::Builtin => Ok(read_builtin_readme(&game.root_path)),
+            GameSourceKind::Builtin => {
+                Ok(read_builtin_readme_from(games_dir.as_deref(), &game.root_path))
+            }
             GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
                 Ok(read_game_readme(Path::new(&game.root_path)))
             }
@@ -354,8 +421,13 @@ impl GamePlatformService {
         relative_src: &str,
     ) -> Result<GameReadmeAssetDto> {
         let game = self.get_game(game_id)?;
+        let games_dir = self.games_dir();
         match game.source_kind {
-            GameSourceKind::Builtin => Ok(read_builtin_readme_asset(&game.root_path, relative_src)),
+            GameSourceKind::Builtin => Ok(read_builtin_readme_asset_from(
+                games_dir.as_deref(),
+                &game.root_path,
+                relative_src,
+            )),
             GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
                 read_game_image_asset(Path::new(&game.root_path), relative_src)
             }
@@ -366,13 +438,18 @@ impl GamePlatformService {
     /// 严格只读且防越界地清点单款项目的代码、美术资产与文档文件清单（绝不写入用户游戏目录）。
     pub fn list_game_files(&self, game_id: &str) -> Result<GameFilesListing> {
         let game = self.get_game(game_id)?;
-        Ok(list_game_project_files(&game))
+        let games_dir = self.games_dir();
+        Ok(list_game_project_files_with_games_dir(
+            &game,
+            games_dir.as_deref(),
+        ))
     }
 
     /// 读取单款游戏的设计提示词档案：优先返回私有目录 `designs/<id>.json` 已保存版本，
     /// 否则按来源只读回退内置/本地 `design.json` 种子，仍无则返回空白结构。
     pub fn get_game_design(&self, game_id: &str) -> Result<GameDesignDoc> {
         let game = self.get_game(game_id)?;
+        let games_dir = self.games_dir();
         let _guard = self
             .inner
             .design_lock
@@ -382,7 +459,9 @@ impl GamePlatformService {
             return Ok(saved);
         }
         let seed = match game.source_kind {
-            GameSourceKind::Builtin => read_builtin_design_seed(&game.root_path, &game.id),
+            GameSourceKind::Builtin => {
+                read_builtin_design_seed_from(games_dir.as_deref(), &game.root_path, &game.id)
+            }
             GameSourceKind::LocalDir => {
                 read_local_game_design_seed(Path::new(&game.root_path), &game.id)
             }
@@ -625,10 +704,12 @@ impl GamePlatformService {
             .lock()
             .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
 
+        let games_dir = self.games_dir();
         let outcome = reconcile::merge_idea_into_target_inner(
             &mut reg_guard,
             Some(&mut prefs_guard),
             &self.inner.store,
+            games_dir.as_deref(),
             idea_game_id,
             target_game_id,
         )?;

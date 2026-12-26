@@ -1,10 +1,11 @@
-//! 命令行参数解析与基础自检报告（支持 `--state-dir` 测试隔离、`--version`、`--self-check`、`--open-settings` 与 `--play=<id>`）。
+//! 命令行参数解析与基础自检报告（支持 `--state-dir` 测试隔离、`--games-dir` 资产目录覆盖、`--version`、`--self-check`、`--open-settings` 与 `--play=<id>`）。
 
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CliOptions {
     pub state_dir: Option<PathBuf>,
+    pub games_dir: Option<PathBuf>,
     pub plugin_root: Option<PathBuf>,
     pub app_html: Option<PathBuf>,
     pub show_version: bool,
@@ -44,6 +45,17 @@ impl CliOptions {
                 let v = next.as_ref().trim();
                 if !v.is_empty() {
                     opts.state_dir = Some(PathBuf::from(v));
+                }
+            } else if let Some(val) = s.strip_prefix("--games-dir=") {
+                if !val.trim().is_empty() {
+                    opts.games_dir = Some(PathBuf::from(val.trim()));
+                }
+            } else if s == "--games-dir"
+                && let Some(next) = iter.next()
+            {
+                let v = next.as_ref().trim();
+                if !v.is_empty() {
+                    opts.games_dir = Some(PathBuf::from(v));
                 }
             } else if let Some(val) = s.strip_prefix("--plugin-root=") {
                 if !val.trim().is_empty() {
@@ -100,8 +112,12 @@ pub fn resolve_data_dir(override_dir: Option<&Path>) -> Option<PathBuf> {
 }
 
 pub fn format_self_check_report(opts: &CliOptions, data_dir: Option<&Path>) -> String {
+    let games_dir = crate::runtime::embedded::resolve_builtin_games_dir(
+        opts.games_dir.as_deref(),
+        opts.plugin_root.as_deref(),
+    );
     format!(
-        "game-platform · 游戏创意中心 v{}\nstate_dir: {}\noverride: {}\nstatus: ok",
+        "game-platform · 游戏创意中心 v{}\nstate_dir: {}\noverride: {}\ngames_dir: {}\nstatus: ok",
         env!("CARGO_PKG_VERSION"),
         data_dir
             .map(|p| p.display().to_string())
@@ -110,6 +126,10 @@ pub fn format_self_check_report(opts: &CliOptions, data_dir: Option<&Path>) -> S
             .as_ref()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| "<default>".to_string()),
+        games_dir
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "<unresolved>".to_string()),
     )
 }
 
@@ -123,11 +143,14 @@ mod tests {
             "game-platform.exe",
             "--state-dir",
             r"C:\Temp\gp-test",
+            "--games-dir",
+            r"C:\Temp\gp-games",
             "--self-check",
             "--play=neon-orbit-runner",
             "--view=hall",
         ]);
         assert_eq!(opts.state_dir, Some(PathBuf::from(r"C:\Temp\gp-test")));
+        assert_eq!(opts.games_dir, Some(PathBuf::from(r"C:\Temp\gp-games")));
         assert!(opts.self_check);
         assert_eq!(opts.auto_play_game_id.as_deref(), Some("neon-orbit-runner"));
         assert_eq!(opts.initial_view.as_deref(), Some("hall"));

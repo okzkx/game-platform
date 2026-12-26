@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::model::GameSourceKind;
 use crate::runtime::embedded::{
-    load_builtin_game_file, load_shared_gp_sdk, load_shared_three_core, load_shared_three_module,
+    load_shared_gp_sdk, load_shared_three_core, load_shared_three_module,
 };
 use crate::service::GamePlatformService;
 use crate::storage::atomic::validate_path_within_dir;
@@ -105,9 +105,9 @@ pub fn resolve_game_asset_request(svc: &GamePlatformService, raw_uri_path: &str)
     }
 
     let raw_bytes = match game.source_kind {
-        GameSourceKind::Builtin => match load_builtin_game_file(&game.root_path, rel_path) {
+        GameSourceKind::Builtin => match svc.load_builtin_asset(&game.root_path, rel_path) {
             Some(b) => b,
-            None => return AssetResponse::text(404, format!("内置游戏资源不存在：{rel_path}")),
+            None => return AssetResponse::text(404, format!("平台游戏资产不存在：{rel_path}")),
         },
         GameSourceKind::LocalDir | GameSourceKind::LocalHtml => {
             let base = Path::new(&game.root_path);
