@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet" role="img" aria-label="柴油朋克空战王牌 Sky Raiders 封面">
+  <defs>
+    <linearGradient id="srSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d65b8"/>
+      <stop offset="56%" stop-color="#5ca6e6"/>
+      <stop offset="86%" stop-color="#f4d08c"/>
+      <stop offset="100%" stop-color="#f9d89c"/>
+    </linearGradient>
+    <linearGradient id="srSea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3da4cf"/>
+      <stop offset="42%" stop-color="#1976b8"/>
+      <stop offset="100%" stop-color="#12538a"/>
+    </linearGradient>
+    <linearGradient id="srBrass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe496"/>
+      <stop offset="48%" stop-color="#d9a441"/>
+      <stop offset="100%" stop-color="#8c6018"/>
+    </linearGradient>
+    <linearGradient id="srHull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9db0be"/>
+      <stop offset="52%" stop-color="#768896"/>
+      <stop offset="100%" stop-color="#485662"/>
+    </linearGradient>
+    <radialGradient id="srSun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fffbe4" stop-opacity="0.98"/>
+      <stop offset="45%" stop-color="#ffe49e" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#f9d89c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="srProp" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fff8d8" stop-opacity="0.1"/>
+      <stop offset="68%" stop-color="#f5d178" stop-opacity="0.34"/>
+      <stop offset="92%" stop-color="#ffe07c" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ffe07c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 1. 地中海明澈晴空与柔和圆日 -->
+  <rect width="800" height="365" fill="url(#srSky)"/>
+  <circle cx="642" cy="128" r="108" fill="url(#srSun)"/>
+  <circle cx="642" cy="128" r="24" fill="#fffbe6"/>
+
+  <!-- 2. 蓬松手绘低模积云带 -->
+  <g opacity="0.96">
+    <path d="M-20 326 Q24 276 84 288 Q128 240 198 262 Q256 244 294 288 Q340 282 372 332 L-20 332 Z" fill="#fff8ee"/>
+    <path d="M-20 332 Q90 306 205 316 Q296 308 372 332 L372 346 L-20 346 Z" fill="#bfd9ec"/>
+    <path d="M430 336 Q478 286 544 296 Q602 252 678 274 Q748 256 820 304 L820 344 L430 344 Z" fill="#fff8ee"/>
+    <path d="M430 344 Q570 314 700 324 L820 336 L820 352 L430 352 Z" fill="#bfd9ec"/>
+  </g>
+
+  <!-- 3. 蔚蓝动漫海面与白浪线（海平线 y=356） -->
+  <rect y="356" width="800" height="144" fill="url(#srSea)"/>
+  <g stroke="#e8f8ff" stroke-linecap="round" opacity="0.52">
+    <line x1="48" y1="382" x2="146" y2="382" stroke-width="3"/>
+    <line x1="210" y1="406" x2="342" y2="406" stroke-width="2.5"/>
+    <line x1="418" y1="392" x2="530" y2="392" stroke-width="2.5"/>
+    <line x1="88" y1="442" x2="255" y2="442" stroke-width="3.5"/>
+    <line x1="362" y1="464" x2="514" y2="464" stroke-width="3"/>
+  </g>
+
+  <!-- 4. 远景右上：80 单位《利维坦号》钢铁飞艇巨舰剪影 -->
+  <g transform="translate(566 178) rotate(-6)">
+    <!-- 十字尾翼 -->
+    <path d="M98 -18 L142 -42 L152 -24 L118 0 L152 24 L142 42 L98 18 Z" fill="#c9362d" stroke="#241814" stroke-width="3"/>
+    <!-- 飞艇硬壳主气囊 -->
+    <ellipse cx="0" cy="0" rx="138" ry="42" fill="url(#srHull)" stroke="#241814" stroke-width="4"/>
+    <!-- 猩红王牌饰带与黄铜肋环 -->
+    <path d="M-78 -33 Q-64 0 -78 33 L-58 36 Q-44 0 -58 -36 Z" fill="#d9382e"/>
+    <g fill="none" stroke="#d9a441" stroke-width="3" opacity="0.88">
+      <path d="M-96 -28 Q-84 0 -96 28"/>
+      <path d="M-38 -40 Q-26 0 -38 40"/>
+      <path d="M18 -41 Q30 0 18 41"/>
+      <path d="M72 -35 Q84 0 72 35"/>
+    </g>
+    <!-- 腹部装甲指挥舰桥与炮塔 -->
+    <path d="M-56 38 L22 38 L14 58 L-48 58 Z" fill="#485662" stroke="#241814" stroke-width="3"/>
+    <rect x="-40" y="44" width="22" height="6" rx="2" fill="#ffd97a"/>
+    <circle cx="-24" cy="-42" r="9" fill="#d9a441" stroke="#241814" stroke-width="2.5"/>
+    <line x1="-28" y1="-48" x2="-46" y2="-62" stroke="#241814" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="48" cy="-38" r="8" fill="#d9a441" stroke="#241814" stroke-width="2.5"/>
+    <!-- 远景防空黑烟爆团 -->
+    <g fill="#2b262d" opacity="0.72">
+      <circle cx="-132" cy="-34" r="11"/>
+      <circle cx="-122" cy="-40" r="8"/>
+      <circle cx="-164" cy="18" r="9"/>
+    </g>
+  </g>
+
+  <!-- 5. 右下：红褐砂岩海蚀石拱门（宽阔可穿飞轮廓 + 绿草平顶） -->
+  <g transform="translate(524 274)">
+    <path d="M12 192 L30 78 Q46 18 118 18 Q192 18 208 82 L224 192 L168 192 L160 112 Q152 68 118 68 Q82 68 74 112 L66 192 Z"
+          fill="#c4623c" stroke="#3b2016" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M118 18 Q192 18 208 82 L224 192 L168 192 L160 112 Q152 68 118 68 Z" fill="#9a4428" opacity="0.46"/>
+    <path d="M52 24 Q118 6 184 26 Q160 40 118 36 Q76 38 52 24 Z" fill="#6fa442" stroke="#3b2016" stroke-width="3"/>
+    <!-- 拱门柱脚白浪 -->
+    <ellipse cx="40" cy="192" rx="34" ry="7" fill="#e8f8ff" opacity="0.72"/>
+    <ellipse cx="196" cy="192" rx="36" ry="7" fill="#e8f8ff" opacity="0.72"/>
+  </g>
+
+  <!-- 6. 翼尖白色拉烟曲线与俯冲速度弧 -->
+  <path d="M40 194 Q138 226 248 278" fill="none" stroke="#fffbf0" stroke-width="11" stroke-linecap="round" opacity="0.65"/>
+  <path d="M18 268 Q112 292 204 334" fill="none" stroke="#fffbf0" stroke-width="8" stroke-linecap="round" opacity="0.5"/>
+  <path d="M158 242 Q208 268 256 296" fill="none" stroke="#ffd86c" stroke-width="4" stroke-linecap="round" opacity="0.82"/>
+
+  <!-- 7. 核心主角左中：3/4 俯冲猩红双翼机「红隼 Mk.IV」与核心记忆点黄铜桨盘金弧 -->
+  <g transform="translate(268 292) rotate(14)">
+    <!-- 尾翼 -->
+    <path d="M-128 -6 L-154 -38 L-126 -36 L-102 -8 Z" fill="#d9382e" stroke="#241814" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M-136 2 L-168 10 L-144 20 L-108 12 Z" fill="#b82920" stroke="#241814" stroke-width="3"/>
+    <!-- 下翼 -->
+    <path d="M-46 18 L-134 52 L-114 68 L12 36 Z" fill="#f3e9d4" stroke="#241814" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M16 14 L112 34 L126 16 L36 -2 Z" fill="#f3e9d4" stroke="#241814" stroke-width="3.5" stroke-linejoin="round"/>
+    <!-- 猩红流线机身 -->
+    <path d="M-126 -4 Q-30 -24 68 -16 L92 0 L68 22 Q-28 28 -126 10 Z" fill="#d9382e" stroke="#241814" stroke-width="4" stroke-linejoin="round"/>
+    <!-- 机身亮面高光带 -->
+    <path d="M-86 -8 Q-12 -18 58 -12 L52 -2 Q-14 -8 -84 0 Z" fill="#f26152"/>
+    <!-- 座舱风挡与白色王牌徽标 -->
+    <path d="M-36 -18 Q-14 -36 10 -16 Z" fill="#6ad4ee" stroke="#241814" stroke-width="3"/>
+    <circle cx="-58" cy="4" r="10" fill="#fff8e8" stroke="#241814" stroke-width="2.5"/>
+    <!-- 翼间黄铜支柱 -->
+    <line x1="-58" y1="-26" x2="-70" y2="32" stroke="#8c6018" stroke-width="4"/>
+    <line x1="48" y1="-24" x2="62" y2="20" stroke="#8c6018" stroke-width="4"/>
+    <!-- 上翼（大展弦猩红双翼） -->
+    <path d="M-76 -26 L-156 -4 L-134 14 L84 -16 L136 -38 L94 -52 Z" fill="#d9382e" stroke="#241814" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M-70 -24 L82 -18 L114 -34 L90 -44 Z" fill="#f26152"/>
+    <!-- 黄铜引擎机罩 -->
+    <path d="M62 -20 L92 -14 L92 18 L62 24 Z" fill="url(#srBrass)" stroke="#241814" stroke-width="3.5"/>
+    <!-- 核心记忆点：黄铜桨盘金弧（无黑描边，硬切金色高光弧） -->
+    <ellipse cx="100" cy="2" rx="18" ry="48" fill="url(#srProp)"/>
+    <path d="M98 -42 A18 48 0 0 1 116 -6" fill="none" stroke="#ffe47e" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M98 46 A18 48 0 0 1 84 14" fill="none" stroke="#d9a441" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="99" cy="2" rx="7" ry="10" fill="#d9a441" stroke="#241814" stroke-width="2.5"/>
+  </g>
+
+  <!-- 8. 复古黄铜铭牌标题区（400×250 缩略图下仍超清锐利无裁切） -->
+  <g transform="translate(400 74)" text-anchor="middle">
+    <rect x="-198" y="-38" width="396" height="84" rx="14" fill="#221712" fill-opacity="0.72" stroke="url(#srBrass)" stroke-width="3.5"/>
+    <!-- 四角黄铜铆钉 -->
+    <circle cx="-184" cy="-24" r="3.5" fill="#ffe082"/>
+    <circle cx="184" cy="-24" r="3.5" fill="#ffe082"/>
+    <circle cx="-184" cy="32" r="3.5" fill="#ffe082"/>
+    <circle cx="184" cy="32" r="3.5" fill="#ffe082"/>
+    <text x="0" y="6" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="40" font-weight="900" letter-spacing="6" fill="url(#srBrass)" stroke="#241814" stroke-width="2">苍穹铁翼</text>
+    <text x="0" y="34" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="800" letter-spacing="4" fill="#fff4d6">SKY RAIDERS · 柴油朋克空战王牌</text>
+  </g>
+</svg>
