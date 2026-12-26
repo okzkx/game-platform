@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import {
   BIKE_DIMS,
+  clamp,
   configureAdditiveAlphaSafe,
   createTubeBetween,
 } from './mathKinematics.js';
@@ -243,10 +244,10 @@ export function createBicycleRig() {
   bbShell.position.copy(pBB);
   bikeTiltGroup.add(bbShell);
 
-  // 湖水绿弧形前后挡泥板
-  const rearFenderGeo = new THREE.TorusGeometry(0.455, 0.022, 10, 28, Math.PI * 0.72);
+  // 湖水绿弧形后挡泥板（优雅贴合后轮顶部弧线）
+  const rearFenderGeo = new THREE.TorusGeometry(0.452, 0.020, 10, 28, Math.PI * 0.68);
   rearFenderGeo.rotateY(Math.PI / 2);
-  rearFenderGeo.rotateX(-Math.PI * 0.18);
+  rearFenderGeo.rotateX(Math.PI * 0.16);
   const rearFender = new THREE.Mesh(rearFenderGeo, mats.frame);
   rearFender.position.set(0, BIKE_DIMS.WHEEL_RADIUS, BIKE_DIMS.REAR_Z);
   rearFender.castShadow = true;
@@ -310,10 +311,10 @@ export function createBicycleRig() {
     steerPivot.add(m);
   }
 
-  // 前挡泥板
-  const frontFenderGeo = new THREE.TorusGeometry(0.455, 0.021, 10, 26, Math.PI * 0.56);
+  // 前挡泥板（优雅贴合前轮顶部弧线）
+  const frontFenderGeo = new THREE.TorusGeometry(0.452, 0.019, 10, 26, Math.PI * 0.54);
   frontFenderGeo.rotateY(Math.PI / 2);
-  frontFenderGeo.rotateX(-Math.PI * 0.12);
+  frontFenderGeo.rotateX(Math.PI * 0.23);
   const frontFender = new THREE.Mesh(frontFenderGeo, mats.frame);
   frontFender.position.copy(fAxleMid);
   steerPivot.add(frontFender);

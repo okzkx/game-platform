@@ -205,33 +205,34 @@ export function createPelicanRig() {
   upperBeakPivot.position.set(0, 0.005, -0.115);
   headGroup.add(upperBeakPivot);
 
-  const upperBeakGeo = new THREE.CylinderGeometry(0.022, 0.068, 0.36, 14);
+  const upperBeakGeo = new THREE.CylinderGeometry(0.024, 0.072, 0.36, 14);
   upperBeakGeo.rotateX(-Math.PI / 2);
-  upperBeakGeo.scale(1.02, 0.42, 1.0);
-  upperBeakGeo.translate(0, 0.014, -0.175);
+  upperBeakGeo.scale(1.02, 0.56, 1.0);
+  upperBeakGeo.translate(0, 0.016, -0.175);
   const upperBeak = new THREE.Mesh(upperBeakGeo, mats.beak);
   upperBeak.castShadow = true;
   upperBeakPivot.add(upperBeak);
 
-  const beakHook = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.052, 10), mats.beakTip);
-  beakHook.position.set(0, -0.002, -0.358);
-  beakHook.rotation.x = Math.PI * 0.85;
+  // 向下微弯的经典鹈鹕橘红喙钩
+  const beakHook = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.044, 10), mats.beakTip);
+  beakHook.position.set(0, -0.008, -0.354);
+  beakHook.rotation.x = Math.PI * 0.92;
   upperBeakPivot.add(beakHook);
 
-  // 可张合下喙 + 饱满水滴形弹簧大喉囊（接鱼后按弹簧物理鼓大晃荡）
+  // 可张合下喙 + 饱满水滴形弹簧大喉囊（贴合下喙全长，接鱼后按弹簧物理鼓大晃荡）
   const lowerJawPivot = new THREE.Group();
-  lowerJawPivot.position.set(0, -0.012, -0.112);
+  lowerJawPivot.position.set(0, -0.008, -0.112);
   headGroup.add(lowerJawPivot);
 
-  const lowerRimGeo = new THREE.CylinderGeometry(0.018, 0.060, 0.34, 12);
+  const lowerRimGeo = new THREE.CylinderGeometry(0.020, 0.064, 0.34, 12);
   lowerRimGeo.rotateX(-Math.PI / 2);
-  lowerRimGeo.scale(0.95, 0.22, 1.0);
-  lowerRimGeo.translate(0, -0.005, -0.165);
+  lowerRimGeo.scale(0.95, 0.28, 1.0);
+  lowerRimGeo.translate(0, -0.004, -0.165);
   lowerJawPivot.add(new THREE.Mesh(lowerRimGeo, mats.beak));
 
-  const pouchMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), mats.pouch);
-  pouchMesh.position.set(0, -0.072, -0.155);
-  pouchMesh.scale.set(0.76, 0.82, 1.32);
+  const pouchMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 16), mats.pouch);
+  pouchMesh.position.set(0, -0.046, -0.168);
+  pouchMesh.scale.set(0.66, 0.62, 1.48);
   pouchMesh.castShadow = true;
   lowerJawPivot.add(pouchMesh);
 
@@ -390,8 +391,8 @@ export function createPelicanRig() {
     lowerJawPivot.rotation.x = -openRad * 0.66;
 
     const pVal = springPouch.getValue();
-    pouchMesh.scale.set(0.72 + pVal * 0.56, 0.66 + pVal * 0.92, 1.22 + pVal * 0.36);
-    pouchMesh.position.y = -0.056 - pVal * 0.068;
+    pouchMesh.scale.set(0.62 + pVal * 0.56, 0.54 + pVal * 0.92, 1.42 + pVal * 0.28);
+    pouchMesh.position.y = -0.036 - pVal * 0.065;
 
     // 3. 眨眼（每 ~3.4s 眨眼一次）与瞳孔追视飞鱼
     const blinkCycle = state.elapsed % 3.4;
