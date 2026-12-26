@@ -4,10 +4,10 @@ kind: step
 id: 10
 title: 纯着色器鹈鹕（PelicanSdf）
 milestone: M10
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 按步骤 15 提示词规范（8 章 32 条）与双总监四段流程打造零 Three.js、零三角形网格的原生 WebGL2 纯 GLSL 光线步进 3D 艺术《纯着色器鹈鹕》，交付 WebGL2 步进底座、纯数学车鸟 SDF 与解析 IK 光照、4 视效极客调试台与 8 视角双总监终验
-updated_at: "2026-12-26"
+updated_at: "2026-12-27"
 docs:
   plans:
     - title: 施工计划：纯着色器鹈鹕 WebGL2 光线步进开发与双总监审验
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 10：纯着色器鹈鹕（PelicanSdf）
 
-> 状态：**⬜ 已立案待开工（2026-12-26 按步骤 15 提示词规范与四段标准升级）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**🚧 施工中（2026-12-27 启动）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 本步骤承接游戏设计构想「纯着色器鹈鹕（PelicanSdf）」（原记录 ID：`design_769e636dc9655c79`，已按步骤 15《AI 游戏提示词开发规范 v1.0》完成「00 创意先行 + 提示词心法 + 01~05 五块提示词」12/12 发稿自检升级），在仓库 `games/pelican-sdf/` 打造一款**绝对禁止 Three.js 与任何三角形网格**、仅凭 1 个全屏大三角形与纯 GLSL `#version 300 es` 有向距离场光线步进实时雕刻的极客 3D 艺术品，并在 `game.json` 声明 `"designOriginId": "design_769e636dc9655c79"` 实现单项目零分裂合体。
 
