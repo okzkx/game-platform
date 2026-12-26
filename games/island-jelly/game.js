@@ -1,6 +1,7 @@
-// L4 应用编排根：组装棚拍舞台、风味控制、软体果冻物理与 64×64 浅水波动底座
+// L4 应用编排根：组装棚拍舞台、软体果冻、64×64 浅水与热带微缩生态世界
 
 import { createFlavorController } from './src/flavors.js';
+import { createIslandWorld } from './src/islandWorld.js';
 import { createJellySystem } from './src/jellyPhysics.js';
 import { createLagoonWater } from './src/lagoonWater.js';
 import { createStage } from './src/stage.js';
@@ -12,6 +13,7 @@ const flavors = createFlavorController();
 const stage = createStage(container);
 const jelly = createJellySystem(stage.scene);
 const lagoon = createLagoonWater(stage.scene, jelly);
+const world = createIslandWorld(stage.scene, jelly, lagoon);
 
 let paused = false;
 let rafId = 0;
@@ -27,8 +29,8 @@ stage.applyFlavorVisuals(flavors.current);
 jelly.applyFlavor(flavors.current);
 lagoon.setTideLevel(flavors.params.tideLevel);
 
-// 开屏轻颤迎宾，凸显 Q 弹果冻质感
-jelly.triggerShake(0.45);
+// 开屏轻颤迎宾，首帧呈现生动弹性与海浪微光
+jelly.triggerShake(0.42);
 
 function frame(now) {
   if (paused) return;
@@ -42,6 +44,7 @@ function frame(now) {
   jelly.applyFlavor(flavors.current);
   jelly.update(dt, flavors.params.firmness, flavors.params.damping);
   lagoon.update(dt, jelly.state, flavors.current);
+  world.update(dt, jelly.state, [], flavors.current);
   stage.orbitCamera.update(dt);
 
   stage.renderer.render(stage.scene, stage.camera);
@@ -85,6 +88,7 @@ sdk?.onThemeChange?.((theme) => {
 sdk?.onRestart?.(() => {
   jelly.reset();
   lagoon.reset();
+  world.reset();
   stage.orbitCamera.resetView();
 });
 
