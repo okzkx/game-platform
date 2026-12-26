@@ -175,14 +175,14 @@ void main() {
   vec3 foamCol = mix(foamDay, foamNight, uNightFactor * 0.78);
   waterCol = mix(waterCol, foamCol, foamMask * mix(1.0, 0.42, uNightFactor));
 
-  // 夜间克制微荧光星点（覆盖率 <= 0.6% 仅点缀岸线与高能划水波痕，浑浊时隐去）
+  // 夜间克制微荧光星点（覆盖率 <= 0.6%，仅点缀岸线与强划水波痕，保持深海静谧靛蓝）
   if (uNightFactor > 0.22 && uTurbidity < 0.75) {
     float nFade = smoothstep(0.22, 0.82, uNightFactor) * (1.0 - uTurbidity);
-    float bioSpark = smoothstep(0.92, 0.985, gpNoise2(vUndeformedPos.xz * 26.0 + vec2(uTime * 0.25, -uTime * 0.18)));
-    float shoreZone = (1.0 - smoothstep(0.01, 0.22, d)) * smoothstep(0.0, 0.02, d);
-    float wakeZone = smoothstep(0.32, 0.78, vEnergy);
-    float bioMask = (shoreZone * (0.28 + 0.72 * bioSpark) + wakeZone * 0.95) * nFade;
-    waterCol += vec3(0.15, 0.88, 0.72) * bioMask * 0.82;
+    float bioSpark = smoothstep(0.93, 0.99, gpNoise2(vUndeformedPos.xz * 28.0 + vec2(uTime * 0.24, -uTime * 0.18)));
+    float shoreZone = (1.0 - smoothstep(0.01, 0.16, d)) * smoothstep(0.0, 0.02, d);
+    float wakeZone = smoothstep(0.42, 0.86, vEnergy) * (0.35 + 0.65 * bioSpark);
+    float bioMask = (shoreZone * (0.14 + 0.86 * bioSpark) + wakeZone * 0.85) * nFade;
+    waterCol += vec3(0.15, 0.88, 0.74) * bioMask * 0.48;
   }
 
   // 清澈碧青果冻水体透明度（浅滩透底、中深水饱满润泽）
@@ -1120,7 +1120,8 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
         topPositions[i * 3 + 1] = hTotal;
         topDepths[i] = hTotal - terrainY[i];
         waveAmpAttrArr[i] = disp;
-        const e = waveEnergy[i] * eDecay + Math.abs(waveCurr[i]) * 0.48;
+        // 帧率无关的波纹能量衰减，杜绝高刷环境下微浪累亮全池
+        const e = waveEnergy[i] * eDecay + Math.abs(waveCurr[i]) * dt * 11.5;
         waveEnergy[i] = e > 1 ? 1 : e;
       }
     }

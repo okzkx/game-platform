@@ -212,10 +212,14 @@ const interaction = createInteraction({
   waterSystem: water,
   lightingState,
   onPickSpecies: (ray) => {
-    const hit = ecosystem.pickSpecies(ray);
+    const hit = ecosystem.pickSpecies(ray) || giantCrab.pickCrab?.(ray);
     if (hit) {
       hud.showSpeciesCard(hit);
-      stage.focusOnWorldPoint(hit.worldPos);
+      if (typeof hit.getWorldPos === 'function') {
+        stage.focusOnTarget(hit);
+      } else {
+        stage.focusOnWorldPoint(hit.worldPos, hit.zoom || 2.1);
+      }
       audio.playChime?.(true);
     }
     return hit;
@@ -247,6 +251,10 @@ const interaction = createInteraction({
     }
   },
 });
+
+stage.orbit.onAutoClearFocus = () => {
+  hud.hideSpeciesCard();
+};
 
 /** 将本地或平台异步读取的存档回填至状态（深色主题启动时不因旧浅色存档闪回白昼） */
 function applySavedData(data) {

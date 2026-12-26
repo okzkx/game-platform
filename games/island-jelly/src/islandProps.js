@@ -1008,8 +1008,8 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
   if (shellMesh.instanceColor) shellMesh.instanceColor.needsUpdate = true;
   baseGroup.add(shellMesh);
 
-  // 48 株深水摇曳长海带 + 主池 24 株细池草（1 DrawCall）
-  const kelpGeo = trackGeo(createTaperedBladeGeometry(0.036, 0.58, 0.06, 6));
+  // 48 株深水柔弯飘逸长海带 + 主池 24 株细池草（1 DrawCall）
+  const kelpGeo = trackGeo(createTaperedBladeGeometry(0.052, 0.56, 0.14, 7));
   kelpGeo.rotateX(-Math.PI / 2);
   {
     const kUv = kelpGeo.attributes.uv;
@@ -2157,7 +2157,7 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
     lhHaloMat.uniforms.uOpacity.value = lerp(0.10, 0.88, n);
     pierHaloMat.uniforms.uOpacity.value = lerp(0.08, 0.82, n);
     boatHaloMat.uniforms.uOpacity.value = lerp(0.06, 0.76, n);
-    poolGlowHaloMat.uniforms.uOpacity.value = lerp(0.18, 0.42, n) * (1 - snap.turbidity * 0.82);
+    poolGlowHaloMat.uniforms.uOpacity.value = lerp(0.14, 0.26, n) * (1 - snap.turbidity * 0.82);
 
     // 灯塔双锥体旋转体积光束
     beamPivot.rotation.y = elapsedSec * 0.45;
