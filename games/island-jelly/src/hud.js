@@ -1,186 +1,216 @@
-// L3 纯 DOM 界面层：负责画布容器定位、主题 CSS 变量同步、5 风味色点、4 滑块、4 动作键与操作提示
+// L3 杂志编辑风 HUD 控制器：5 滑块 + 自动潮汐 + 8 物种色点胶囊 + 博物物种小卡 + 唤醒主按钮 + 三主题对比同步
 
-import { FLAVOR_LIST, FLAVORS, PARAM_BOUNDS } from './flavors.js';
+const SPECIES_PILL_META = [
+  { id: 'crab', label: '小蟹', color: '#e39a7e' },
+  { id: 'starfish', label: '海星', color: '#d98c8a' },
+  { id: 'anemone', label: '海葵', color: '#b49ac4' },
+  { id: 'snail', label: '蜗牛', color: '#c9a983' },
+  { id: 'mussel', label: '贻贝', color: '#4d6178' },
+  { id: 'shrimp', label: '虾', color: '#f0b48e' },
+  { id: 'fish', label: '小鱼', color: '#9fb6c6' },
+  { id: 'boat', label: '海盗船', color: '#7a5638' },
+];
 
-function pct(val, min = 0, max = 1) {
-  return `${Math.round(((val - min) / Math.max(1e-4, max - min)) * 100)}%`;
-}
+export function createHud({
+  lightingState,
+  onSliderChange,
+  onAutoTideChange,
+  onToggleSpecies,
+  onTogglePause,
+  onReset,
+  onRandomize,
+  onToggleAudio,
+  onToggleWake,
+  onCloseSpeciesCard,
+  onPanelCollapseChange,
+}) {
+  const panelEl = document.getElementById('control-panel');
+  const panelHeadEl = document.getElementById('panel-head');
+  const collapseBtn = document.getElementById('btn-collapse');
+  const collapseGlyph = document.getElementById('collapse-glyph');
+  const bottomHintEl = document.getElementById('bottom-hint');
 
-// 创建果冻海屿右侧毛玻璃参数面板与左上角操作提示控制器（零 Three.js 耦合）
-export function createHud(doc, initialParams, handlers = {}) {
-  const canvasWrap = doc.getElementById('canvas-wrap');
-  const panel = doc.getElementById('studio-panel');
-  const collapseBtn = doc.getElementById('btn-collapse');
-  const collapseIcon = doc.getElementById('collapse-icon');
-  const flavorNameEl = doc.getElementById('flavor-name');
-  const swatchRow = doc.getElementById('swatch-row');
+  const slTide = document.getElementById('sl-tide');
+  const valTide = document.getElementById('val-tide');
+  const chkAutoTide = document.getElementById('chk-auto-tide');
+  const slWave = document.getElementById('sl-wave');
+  const valWave = document.getElementById('val-wave');
+  const slClarity = document.getElementById('sl-clarity');
+  const valClarity = document.getElementById('val-clarity');
+  const slSoftness = document.getElementById('sl-softness');
+  const valSoftness = document.getElementById('val-softness');
+  const slDayNight = document.getElementById('sl-daynight');
+  const valDayNight = document.getElementById('val-daynight');
 
-  const sliderFirmness = doc.getElementById('slider-firmness');
-  const sliderDamping = doc.getElementById('slider-damping');
-  const sliderTide = doc.getElementById('slider-tide');
-  const sliderClarity = doc.getElementById('slider-clarity');
+  const speciesGrid = document.getElementById('species-grid');
+  const btnPause = document.getElementById('btn-pause');
+  const btnReset = document.getElementById('btn-reset');
+  const btnRandomize = document.getElementById('btn-randomize');
+  const btnAudio = document.getElementById('btn-audio');
+  const btnWake = document.getElementById('btn-wake');
+  const wakeCn = document.getElementById('wake-cn');
+  const wakeEn = document.getElementById('wake-en');
 
-  const valFirmness = doc.getElementById('val-firmness');
-  const valDamping = doc.getElementById('val-damping');
-  const valTide = doc.getElementById('val-tide');
-  const valClarity = doc.getElementById('val-clarity');
+  const speciesCardEl = document.getElementById('species-card');
+  const spDot = document.getElementById('sp-dot');
+  const spKicker = document.getElementById('sp-kicker');
+  const spName = document.getElementById('sp-name');
+  const spLatin = document.getElementById('sp-latin');
+  const spHabitat = document.getElementById('sp-habitat');
+  const spNote = document.getElementById('sp-note');
+  const spClose = document.getElementById('sp-close');
 
-  const btnThrow = doc.getElementById('btn-throw');
-  const btnShake = doc.getElementById('btn-shake');
-  const btnMute = doc.getElementById('btn-mute');
-  const btnResetView = doc.getElementById('btn-reset-view');
+  let collapsed = window.innerWidth < 720;
+  const pillButtons = new Map();
 
-  const scoreEl = doc.getElementById('score-val');
-  const hintLine = doc.getElementById('hint-line');
-  const hintToggle = doc.getElementById('btn-hint-toggle');
-
-  const swatchButtons = new Map();
-  let hintAutoFadeTimer = 0;
-
-  // 阻止面板内指针与滚轮事件冒泡到 3D 画布，杜绝拖滑块时误转视角
-  const stopBubble = (e) => e.stopPropagation();
-  panel.addEventListener('pointerdown', stopBubble);
-  panel.addEventListener('wheel', stopBubble, { passive: true });
-  hintToggle?.addEventListener('pointerdown', stopBubble);
-
-  for (const preset of FLAVOR_LIST) {
-    const btn = doc.createElement('button');
+  // 渲染 2×4 紧凑物种色点胶囊
+  speciesGrid.innerHTML = '';
+  for (let i = 0; i < SPECIES_PILL_META.length; i += 1) {
+    const sp = SPECIES_PILL_META[i];
+    const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'swatch-btn';
-    btn.dataset.flavor = preset.id;
-    btn.title = preset.name;
-    btn.setAttribute('aria-label', preset.name);
-    btn.style.setProperty('--swatch-color', preset.swatch);
-    btn.style.setProperty('--swatch-ring', preset.swatchRing);
+    btn.className = 'sp-pill is-on';
+    btn.dataset.speciesId = sp.id;
+    btn.setAttribute('aria-pressed', 'true');
+    btn.innerHTML = `<span class="sp-pill-dot" style="background:${sp.color}"></span><span>${sp.label}</span>`;
     btn.addEventListener('click', () => {
-      handlers.onFlavorSelect?.(preset.id);
+      onToggleSpecies?.(sp.id);
     });
-    swatchRow.appendChild(btn);
-    swatchButtons.set(preset.id, btn);
+    speciesGrid.appendChild(btn);
+    pillButtons.set(sp.id, btn);
   }
 
-  function setCollapsed(collapsed) {
-    panel.classList.toggle('is-collapsed', collapsed);
-    collapseIcon.textContent = collapsed ? '+' : '−';
+  function applyCollapse() {
+    panelEl.classList.toggle('is-collapsed', collapsed);
+    collapseGlyph.textContent = collapsed ? '+' : '−';
+    onPanelCollapseChange?.(!collapsed);
   }
 
-  // 窄屏默认折叠面板与操作提示条，仍可通过 ? 按钮与展开按钮随时呼出
-  if (window.innerWidth < 560) {
-    setCollapsed(true);
-  }
-  if (window.innerWidth <= 640) {
-    hintLine?.classList.add('is-hidden');
+  function toggleCollapse(e) {
+    e?.stopPropagation?.();
+    collapsed = !collapsed;
+    applyCollapse();
   }
 
-  collapseBtn.addEventListener('click', () => {
-    setCollapsed(!panel.classList.contains('is-collapsed'));
+  collapseBtn.addEventListener('click', toggleCollapse);
+  panelHeadEl.addEventListener('click', (e) => {
+    if (e.target === collapseBtn || collapseBtn.contains(e.target)) return;
+    toggleCollapse();
   });
 
-  hintToggle?.addEventListener('click', () => {
-    if (hintAutoFadeTimer) {
-      window.clearTimeout(hintAutoFadeTimer);
-      hintAutoFadeTimer = 0;
+  function bindSlider(inputEl, outputEl, key) {
+    inputEl.addEventListener('input', () => {
+      const num = Number(inputEl.value);
+      outputEl.textContent = String(Math.round(num));
+      onSliderChange?.(key, num);
+    });
+  }
+
+  bindSlider(slTide, valTide, 'tideHeight');
+  bindSlider(slWave, valWave, 'waveStrength');
+  bindSlider(slClarity, valClarity, 'waterClarity');
+  bindSlider(slSoftness, valSoftness, 'jellySoftness');
+  bindSlider(slDayNight, valDayNight, 'dayNight');
+
+  chkAutoTide.addEventListener('change', () => {
+    onAutoTideChange?.(chkAutoTide.checked);
+  });
+
+  btnPause.addEventListener('click', () => onTogglePause?.());
+  btnReset.addEventListener('click', () => onReset?.());
+  btnRandomize.addEventListener('click', () => onRandomize?.());
+  btnAudio.addEventListener('click', () => onToggleAudio?.());
+  btnWake.addEventListener('click', () => onToggleWake?.());
+  spClose.addEventListener('click', () => {
+    hideSpeciesCard();
+    onCloseSpeciesCard?.();
+  });
+
+  function syncFromState() {
+    const s = lightingState.settings;
+    slTide.value = String(Math.round(s.tideHeight));
+    valTide.textContent = String(Math.round(s.tideHeight));
+    chkAutoTide.checked = Boolean(s.autoTide);
+
+    slWave.value = String(Math.round(s.waveStrength));
+    valWave.textContent = String(Math.round(s.waveStrength));
+
+    slClarity.value = String(Math.round(s.waterClarity));
+    valClarity.textContent = String(Math.round(s.waterClarity));
+
+    slSoftness.value = String(Math.round(s.jellySoftness));
+    valSoftness.textContent = String(Math.round(s.jellySoftness));
+
+    slDayNight.value = String(Math.round(s.dayNight));
+    valDayNight.textContent = String(Math.round(s.dayNight));
+
+    for (const [id, btn] of pillButtons.entries()) {
+      const on = Boolean(s.species[id]);
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    hintLine?.classList.toggle('is-hidden');
-  });
-
-  sliderFirmness.addEventListener('input', () => {
-    const v = Number(sliderFirmness.value);
-    valFirmness.textContent = pct(v, 0, 1);
-    handlers.onParamChange?.('firmness', v);
-  });
-
-  sliderDamping.addEventListener('input', () => {
-    const v = Number(sliderDamping.value);
-    valDamping.textContent = pct(v, 0, 1);
-    handlers.onParamChange?.('damping', v);
-  });
-
-  sliderTide.addEventListener('input', () => {
-    const v = Number(sliderTide.value);
-    const [min, max] = PARAM_BOUNDS.tideLevel;
-    valTide.textContent = pct(v, min, max);
-    handlers.onParamChange?.('tideLevel', v);
-  });
-
-  sliderClarity.addEventListener('input', () => {
-    const v = Number(sliderClarity.value);
-    valClarity.textContent = pct(v, 0, 1);
-    handlers.onParamChange?.('clarity', v);
-  });
-
-  btnThrow.addEventListener('click', () => handlers.onToggleThrow?.());
-  btnShake.addEventListener('click', () => handlers.onShake?.());
-  btnMute.addEventListener('click', () => handlers.onToggleMute?.());
-  btnResetView.addEventListener('click', () => handlers.onResetView?.());
-
-  function applyVisualTheme(flavorCurrent) {
-    const root = doc.documentElement;
-    root.style.setProperty('--bg-center', `#${flavorCurrent.bgCenter.getHexString()}`);
-    root.style.setProperty('--bg-edge', `#${flavorCurrent.bgEdge.getHexString()}`);
-    root.style.setProperty('--accent', flavorCurrent.swatch);
-    root.dataset.jellyDark = flavorCurrent.isDark ? 'true' : 'false';
   }
 
-  function syncParams(params) {
-    const preset = FLAVORS[params.flavorId] || FLAVORS.lagoon;
-    flavorNameEl.textContent = preset.name;
-    for (const [id, btn] of swatchButtons.entries()) {
-      btn.classList.toggle('is-active', id === preset.id);
-      btn.setAttribute('aria-checked', id === preset.id ? 'true' : 'false');
+  function syncDynamicReadouts(snap) {
+    // 随昼夜平滑切换 UI 明暗对比度（t > 62 自动转夜间象牙白字）
+    const tone = snap.dayNight >= 62 ? 'night' : 'day';
+    if (document.documentElement.dataset.tone !== tone) {
+      document.documentElement.dataset.tone = tone;
     }
-
-    sliderFirmness.value = String(params.firmness);
-    valFirmness.textContent = pct(params.firmness, 0, 1);
-
-    sliderDamping.value = String(params.damping);
-    valDamping.textContent = pct(params.damping, 0, 1);
-
-    const [tMin, tMax] = PARAM_BOUNDS.tideLevel;
-    sliderTide.value = String(params.tideLevel);
-    valTide.textContent = pct(params.tideLevel, tMin, tMax);
-
-    sliderClarity.value = String(params.clarity);
-    valClarity.textContent = pct(params.clarity, 0, 1);
+    if (document.documentElement.dataset.theme !== snap.themeId) {
+      document.documentElement.dataset.theme = snap.themeId;
+    }
+    if (lightingState.settings.autoTide) {
+      valTide.textContent = String(Math.round(snap.effectiveTideSlider));
+    }
   }
 
-  function setThrowActive(active) {
-    btnThrow.classList.toggle('is-active', Boolean(active));
-    btnThrow.textContent = active ? '🥥 投掷中' : '🥥 投掷椰子';
+  function setPausedUI(paused) {
+    btnPause.textContent = paused ? '继续' : '暂停';
+    btnPause.classList.toggle('is-active', paused);
   }
 
-  function setMuted(muted) {
-    btnMute.classList.toggle('is-active', !muted);
-    btnMute.textContent = muted ? '🔇 已静音' : '🔊 音效开';
+  function setAudioMutedUI(muted) {
+    btnAudio.classList.toggle('is-muted', muted);
+    btnAudio.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
 
-  function updateScore(total) {
-    scoreEl.textContent = String(Math.max(0, Math.round(total)));
+  function setWakeStateUI(isAwake) {
+    btnWake.classList.toggle('is-awake', isAwake);
+    wakeCn.textContent = isAwake ? '让岛蟹沉睡' : '唤醒岛蟹';
+    wakeEn.textContent = isAwake ? 'LET IT SLEEP' : 'WAKE THE ISLAND';
   }
 
-  function scheduleHintFade() {
-    if (!hintLine || hintAutoFadeTimer || hintLine.classList.contains('is-hidden')) return;
-    hintAutoFadeTimer = window.setTimeout(() => {
-      hintLine.classList.add('is-hidden');
-      hintAutoFadeTimer = 0;
-    }, 4000);
+  function showSpeciesCard(meta) {
+    if (!meta) return;
+    spDot.style.background = meta.color || '#d98c8a';
+    spKicker.textContent = `SPECIMEN · No.${String(meta.index || 1).padStart(2, '0')}`;
+    spName.textContent = meta.cnName || meta.label;
+    spLatin.textContent = meta.enName || '';
+    spHabitat.textContent = meta.habitat || '潮间带微环境';
+    spNote.textContent = meta.note || '';
+    speciesCardEl.hidden = false;
   }
 
-  syncParams(initialParams);
+  function hideSpeciesCard() {
+    speciesCardEl.hidden = true;
+  }
+
+  function fadeBottomHint() {
+    bottomHintEl?.classList.add('is-faded');
+  }
+
+  applyCollapse();
+  syncFromState();
 
   return {
-    getCanvasContainer: () => canvasWrap,
-    applyVisualTheme,
-    syncParams,
-    setThrowActive,
-    setMuted,
-    updateScore,
-    scheduleHintFade,
-    dispose() {
-      if (hintAutoFadeTimer) window.clearTimeout(hintAutoFadeTimer);
-      panel.removeEventListener('pointerdown', stopBubble);
-      panel.removeEventListener('wheel', stopBubble);
-      hintToggle?.removeEventListener('pointerdown', stopBubble);
-    },
+    syncFromState,
+    syncDynamicReadouts,
+    setPausedUI,
+    setAudioMutedUI,
+    setWakeStateUI,
+    showSpeciesCard,
+    hideSpeciesCard,
+    fadeBottomHint,
   };
 }
