@@ -4,10 +4,10 @@ kind: step
 id: 9
 title: 鹈鹕海岸骑行大冒险（Pelican Pedal）
 milestone: M9
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 按步骤 15 提示词规范（8 章 32 条）与双总监四段流程打造宫崎骏海岸风 3D 单车捕鱼跑酷《鹈鹕海岸骑行大冒险》，攻克 2-Bone 解析 IK 零穿帮踩踏与可逆红绿灯单脚撑地状态机，落地海岸捕鱼、明信片 HUD、趣味声景与 8 视角双总监终验
-updated_at: "2026-12-26"
+updated_at: "2026-12-27"
 docs:
   plans:
     - title: 施工计划：鹈鹕海岸骑行大冒险开发与双总监审验
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 9：鹈鹕海岸骑行大冒险（Pelican Pedal）
 
-> 状态：**⬜ 已立案待开工（2026-12-26 按步骤 15 提示词规范与四段标准升级）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**🚧 施工中（2026-12-27 启动）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 本步骤承接游戏设计构想「鹈鹕海岸骑行大冒险（Pelican Pedal）」（原记录 ID：`design_610fa4092a445201`，已按步骤 15《AI 游戏提示词开发规范 v1.0》完成「00 创意先行 + 提示词心法 + 01~05 五块提示词」12/12 发稿自检升级），在仓库 `games/pelican-pedal/` 打造物理结构零穿帮、幽默治愈的纯 Web Three.js 3D 海岸骑行大作，并在 `game.json` 声明 `"designOriginId": "design_610fa4092a445201"` 实现单项目零分裂自动无损合体。
 
