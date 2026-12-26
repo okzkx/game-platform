@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f07c54" />
+      <stop offset="52%" stop-color="#f8b96d" />
+      <stop offset="100%" stop-color="#fce3b6" />
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22688a" />
+      <stop offset="52%" stop-color="#3a8ea0" />
+      <stop offset="100%" stop-color="#4bc4bc" />
+    </linearGradient>
+    <linearGradient id="sunGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff8d6" />
+      <stop offset="100%" stop-color="#ffd074" />
+    </linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d4a672" />
+      <stop offset="100%" stop-color="#b5834e" />
+    </linearGradient>
+    <radialGradient id="sunHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4c4" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#f8b96d" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="scarfStripe" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+      <rect width="12" height="24" fill="#d9483b" />
+      <rect x="12" width="12" height="24" fill="#faf6ee" />
+    </pattern>
+  </defs>
+
+  <!-- 黄金落日天空与左侧大片清爽海天留白 -->
+  <rect width="800" height="500" fill="url(#sky)" />
+  <circle cx="176" cy="238" r="132" fill="url(#sunHalo)" />
+  <circle cx="176" cy="238" r="56" fill="url(#sunGlow)" />
+
+  <!-- 远景柔和暮紫海岸山峦与红白灯塔 -->
+  <path d="M0 302 Q130 256 260 288 T560 278 L800 264 L800 315 L0 315 Z" fill="#9e5a7e" opacity="0.32" />
+  <g transform="translate(88 232)">
+    <polygon points="8,62 14,12 24,12 30,62" fill="#faf5e8" />
+    <polygon points="10,44 28,44 26,30 12,30" fill="#d9483b" />
+    <polygon points="12,12 19,2 26,12" fill="#d9483b" />
+  </g>
+
+  <!-- 蓬松暖云与亮羽深尖海鸥 -->
+  <g fill="#fff8e8" opacity="0.65">
+    <ellipse cx="480" cy="96" rx="68" ry="18" />
+    <ellipse cx="520" cy="86" rx="44" ry="16" />
+    <ellipse cx="670" cy="128" rx="52" ry="14" />
+  </g>
+  <g fill="none" stroke="#5b3544" stroke-width="3.2" stroke-linecap="round">
+    <path d="M268 158 Q278 148 288 158 Q298 148 308 158" />
+    <path d="M326 184 Q333 177 340 184 Q347 177 354 184" />
+  </g>
+
+  <!-- 地中海海面与温暖落日金光带 -->
+  <rect x="0" y="302" width="800" height="198" fill="url(#sea)" />
+  <g fill="#ffdf94" opacity="0.68">
+    <rect x="122" y="314" width="108" height="5" rx="2.5" />
+    <rect x="108" y="330" width="136" height="6" rx="3" />
+    <rect x="134" y="348" width="88" height="5" rx="2.5" />
+    <rect x="148" y="366" width="58" height="4" rx="2" />
+  </g>
+
+  <!-- 暖橡木海滨栈道与护栏 -->
+  <polygon points="0,396 800,356 800,500 0,500" fill="url(#deck)" />
+  <g stroke="#8f6236" stroke-width="2" opacity="0.45">
+    <line x1="0" y1="422" x2="800" y2="386" />
+    <line x1="0" y1="452" x2="800" y2="420" />
+    <line x1="0" y1="484" x2="800" y2="456" />
+  </g>
+  <line x1="0" y1="366" x2="800" y2="328" stroke="#e4cfb0" stroke-width="5" />
+  <g fill="#8f6236">
+    <rect x="48" y="356" width="10" height="46" rx="3" />
+    <rect x="188" y="350" width="10" height="46" rx="3" />
+    <rect x="336" y="342" width="10" height="46" rx="3" />
+    <rect x="492" y="335" width="10" height="46" rx="3" />
+    <rect x="654" y="328" width="10" height="46" rx="3" />
+  </g>
+
+  <!-- 跃空闪光黄金锦鲤（与实机一致）与水花弧线 -->
+  <path d="M244 344 Q298 222 368 248" fill="none" stroke="#fff6d8" stroke-width="3" stroke-dasharray="7 7" opacity="0.74" />
+  <g transform="translate(368 246) rotate(-18)">
+    <path d="M-28,0 Q-8,-14 18,-4 L34,-12 L28,0 L34,12 L18,4 Q-8,14 -28,0 Z" fill="#ffd24c" stroke="#c96f16" stroke-width="2.2" />
+    <ellipse cx="-6" cy="-3" rx="10" ry="3.5" fill="#fff5b8" opacity="0.75" />
+    <circle cx="-16" cy="-2" r="2.6" fill="#1d2838" />
+  </g>
+
+  <!-- 鹈鹕与湖水绿单车主体（居中偏右向左飞驰，含标志验证红辐条、织布条纹飘扬围巾、橘黄大喙与藤条鱼篓） -->
+  <g transform="translate(556 322)">
+    <ellipse cx="0" cy="96" rx="134" ry="15" fill="#5e3e1f" opacity="0.28" />
+
+    <!-- 前轮（左）与标志红验证辐条 #e53935 -->
+    <g transform="translate(-86 38)">
+      <circle r="54" fill="none" stroke="#2b2b2e" stroke-width="11" />
+      <circle r="46" fill="none" stroke="#f4ebd6" stroke-width="3" />
+      <circle r="42" fill="none" stroke="#d8dde0" stroke-width="3" />
+      <g stroke="#d8dde0" stroke-width="2">
+        <line x1="-42" y1="0" x2="42" y2="0" />
+        <line x1="0" y1="-42" x2="0" y2="42" />
+        <line x1="-30" y1="-30" x2="30" y2="30" />
+        <line x1="-30" y1="30" x2="30" y2="-30" />
+      </g>
+      <line x1="0" y1="0" x2="-24" y2="38" stroke="#e53935" stroke-width="5.5" stroke-linecap="round" />
+      <circle r="6" fill="#e6ecf2" />
+    </g>
+
+    <!-- 后轮（右） -->
+    <g transform="translate(88 38)">
+      <circle r="54" fill="none" stroke="#2b2b2e" stroke-width="11" />
+      <circle r="46" fill="none" stroke="#f4ebd6" stroke-width="3" />
+      <circle r="42" fill="none" stroke="#d8dde0" stroke-width="3" />
+      <g stroke="#d8dde0" stroke-width="2">
+        <line x1="-42" y1="0" x2="42" y2="0" />
+        <line x1="0" y1="-42" x2="0" y2="42" />
+        <line x1="-30" y1="-30" x2="30" y2="30" />
+        <line x1="-30" y1="30" x2="30" y2="-30" />
+      </g>
+      <circle r="6" fill="#e6ecf2" />
+    </g>
+
+    <!-- 后座编织藤条鱼篓与小鱼 -->
+    <g transform="translate(88 -26)">
+      <polygon points="-24,-18 26,-18 20,16 -18,16" fill="#c99658" stroke="#8a5e30" stroke-width="3" />
+      <line x1="-22" y1="-6" x2="24" y2="-6" stroke="#8a5e30" stroke-width="2.5" />
+      <line x1="-20" y1="5" x2="22" y2="5" stroke="#8a5e30" stroke-width="2.5" />
+      <ellipse cx="-6" cy="-22" rx="11" ry="5" fill="#ffd04a" transform="rotate(-24 -6 -22)" />
+      <ellipse cx="9" cy="-21" rx="10" ry="5" fill="#dcebf7" transform="rotate(20 9 -21)" />
+    </g>
+
+    <!-- 湖水绿精准焊接钻石车架 + 闭合金属链条 -->
+    <g fill="none" stroke="#2da89a" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="-86" y1="38" x2="-58" y2="-38" />
+      <line x1="-58" y1="-38" x2="22" y2="-26" />
+      <line x1="-58" y1="-22" x2="4" y2="48" />
+      <line x1="22" y1="-26" x2="4" y2="48" />
+      <line x1="22" y1="-26" x2="88" y2="38" />
+      <line x1="4" y1="48" x2="88" y2="38" />
+    </g>
+    <path d="M4,35 L88,31 M4,61 L88,45" stroke="#3b424c" stroke-width="2.6" />
+    <!-- 车把、黄铜铃、车灯与车座 -->
+    <path d="M-58 -38 L-52 -66 Q-40 -74 -26 -64" fill="none" stroke="#e6ecf2" stroke-width="5.5" stroke-linecap="round" />
+    <circle cx="-40" cy="-72" r="6" fill="#dca83d" />
+    <rect x="-74" y="-44" width="14" height="10" rx="4" fill="#e6ecf2" />
+    <ellipse cx="26" cy="-34" rx="18" ry="6.5" fill="#7c4a26" />
+
+    <!-- 鹈鹕双腿 2-Bone IK 蹬踏曲柄 -->
+    <g stroke="#ea7a2e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <polyline points="20,-28 -14,12 18,34" />
+      <polyline points="28,-28 -4,18 -14,62" />
+    </g>
+    <circle cx="4" cy="48" r="13" fill="#e6ecf2" stroke="#3b424c" stroke-width="3" />
+    <rect x="-24" y="60" width="22" height="7" rx="3" fill="#ea7a2e" />
+    <rect x="8" y="31" width="22" height="7" rx="3" fill="#ea7a2e" />
+
+    <!-- 柔软织布条纹飘带围巾 + 尾端流苏 -->
+    <path d="M16,-116 C64,-134 114,-114 166,-126 L172,-104 C118,-92 68,-112 18,-98 Z" fill="url(#scarfStripe)" stroke="#a83328" stroke-width="1.6" />
+    <g stroke="#faf6ee" stroke-width="2.4" stroke-linecap="round">
+      <line x1="168" y1="-122" x2="182" y2="-125" />
+      <line x1="170" y1="-114" x2="184" y2="-115" />
+      <line x1="171" y1="-106" x2="184" y2="-104" />
+    </g>
+
+    <!-- 宫崎骏风乳白暖珍珠鹈鹕躯干、搭把双翼、S 脖颈、张开橘黄巨喙与饱满暖橘喉囊 -->
+    <ellipse cx="26" cy="-68" rx="42" ry="38" fill="#f9f5eb" stroke="#dfd6c4" stroke-width="2" />
+    <path d="M2 -68 Q-18 -64 -32 -64" fill="none" stroke="#f9f5eb" stroke-width="15" stroke-linecap="round" />
+    <path d="M12 -96 Q6 -124 0 -144" fill="none" stroke="#f9f5eb" stroke-width="24" stroke-linecap="round" />
+    <circle cx="-4" cy="-152" r="24" fill="#f9f5eb" />
+    <polygon points="8,-172 24,-184 18,-166" fill="#f9f5eb" />
+    <polygon points="14,-166 32,-172 20,-156" fill="#ece4d2" />
+    <polygon points="-24,-158 -98,-154 -24,-144" fill="#f29938" />
+    <path d="M-24,-144 Q-54,-98 -88,-132 Q-64,-138 -24,-144 Z" fill="#f6b67a" stroke="#d97b2c" stroke-width="2" />
+    <polygon points="-98,-154 -104,-148 -92,-149" fill="#d9483b" />
+    <circle cx="-13" cy="-157" r="6.5" fill="#ffffff" />
+    <circle cx="-15" cy="-157" r="3.4" fill="#1b1e24" />
+    <circle cx="-16" cy="-159" r="1.3" fill="#ffffff" />
+  </g>
+
+  <!-- 左上角明信片风标题（加宽胶囊底留足内边距） -->
+  <g transform="translate(44 74)">
+    <rect x="-10" y="-26" width="194" height="26" rx="13" fill="#fcfcf3" opacity="0.94" />
+    <text x="6" y="-9" font-family="Segoe UI, PingFang SC, sans-serif" font-size="11.5" font-weight="800" fill="#2da89a" letter-spacing="1.8">MIYAZAKI COAST 3D</text>
+    <text x="0" y="34" font-family="Georgia, Songti SC, serif" font-size="38" font-weight="900" fill="#3a2e24">鹈鹕海岸骑行</text>
+    <text x="2" y="62" font-family="Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#fcfcf3" stroke="#b5511f" stroke-width="3.5" paint-order="stroke">PELICAN PEDAL</text>
+  </g>
+</svg>

@@ -1,0 +1,23 @@
+{
+  "id": "pelican-pedal",
+  "designOriginId": "design_610fa4092a445201",
+  "name": "鹈鹕海岸骑行大冒险",
+  "subtitle": "Pelican Pedal · 2-Bone 解析 IK 蹬踏、左倾 9° 红绿灯撑地与海岸捕鱼 3D 跑酷",
+  "description": "宫崎骏地中海黄金海岸风 3D 单车捕鱼大作：湖水绿复古单车上，双翼搭把、Verlet 围巾飘飞的大鹈鹕以余弦定理 2-Bone 解析 IK 严丝合缝蹬踏，遇红灯优雅左倾 9° 单脚稳踩木栈道，张嘴扑接跃空飞鱼鼓起大喉囊。",
+  "category": "动作跑酷",
+  "tags": ["Three.js", "3D", "IK运动学", "Verlet物理", "休闲捕鱼", "离线可玩"],
+  "engine": "Three.js",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "version": "1.0.0",
+  "author": "Game Platform Studio",
+  "accentColor": "#2da89a",
+  "controls": [
+    { "key": "W / ↑", "action": "加速蹬踏冲刺" },
+    { "key": "S / ↓", "action": "胶皮刹车至红绿灯左倾 9° 撑地" },
+    { "key": "A / D · ← / →", "action": "变道压弯躲避沙滩球" },
+    { "key": "Space", "action": "张开橘黄巨嘴扑接跃空飞鱼" },
+    { "key": "B", "action": "敲响黄铜车铃惊飞打盹海鸥" },
+    { "key": "C", "action": "切换 4 种机位（含正侧评测与 360° 自由轨道）" }
+  ]
+}
