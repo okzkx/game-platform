@@ -4,8 +4,8 @@ kind: step
 id: 8
 title: 超级卡丁车大奖赛（Turbo Kart Rush）
 milestone: M8
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 按步骤 15 提示词规范（8 章 32 条）与双总监四段流程打造纯 Web Three.js 街机 3D 卡丁车竞速《超级卡丁车大奖赛》，依次交付双立体样条赛道与三段漂移底座、4 车型 6 道具 7 AI 赛事、4 维选车台 HUD 与引擎声景，以及 8 视角双总监审修与双宿真机终验
 updated_at: "2026-12-26"
 docs:
