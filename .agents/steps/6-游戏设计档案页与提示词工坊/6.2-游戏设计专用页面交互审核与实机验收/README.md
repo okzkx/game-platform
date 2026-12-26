@@ -19,8 +19,8 @@ summary: 打通前端 Tauri/MCP 双宿设计读写、顶栏与档案页直达入
 
 ### 打算怎么做
 
-1. **双宿传输与导航入口打通（`6.2.1`）**：扩展 `ui/src/types.ts`、`ui/src/transport.ts`（Tauri + Mock）与 `ui/src/mcp/mcpGameTransport.ts`；在顶栏新增「游戏设计」主视图 Tab，在游戏档案页新增「游戏设计」直达按钮；联动左侧栏切游戏保持设计态、`Ctrl+1/2/3/4`、`Ctrl+K` 秒搜与访问历史栈。
-2. **专用「游戏设计」页面与三主题样式、前端单测（`6.2.2`）**：实现 `GameDesignView`（含声明式双块配置与复用 `PromptSectionCard`），支持「双栏对照 / 专注：玩法 / 专注：美术」切换、编辑与安全 Markdown 预览切换、字数统计、单块/合并一键复制、空态结构化框架填充、防抖自动保存 + `Ctrl+S` 立即保存 + 切游戏防丢落盘；补齐暖纸/深色/羊皮纸样式与 Vitest 集成/单测。
+1. **双宿传输与导航入口打通（`6.2.1`）**：扩展 `ui/src/types.ts`（含 `GameSourceKind = ... | 'design_only'`、`SidebarFilter` 与 `isPlayableGame` 守卫）、`ui/src/transport.ts`（Tauri + Mock）与 `ui/src/mcp/mcpGameTransport.ts`；在顶栏新增「游戏设计」主视图 Tab，在游戏档案页新增「游戏设计」直达按钮；支持点击纯提示词灵感直达设计页并在左侧栏/大厅/管理页/秒搜中优雅区分可玩游戏与纯设计构想；联动 `Ctrl+1/2/3/4`、`Ctrl+K` 与访问历史栈。
+2. **专用「游戏设计」页面、灵感新建/后续关联与三主题样式、前端单测（`6.2.2`）**：实现 `GameDesignView`（含声明式双块配置与复用 `PromptSectionCard`），支持「双栏对照 / 专注：玩法 / 专注：美术」切换、编辑与安全 Markdown 预览切换、字数统计、单块/合并一键复制、空态结构化框架填充、防抖自动保存 + `Ctrl+S` 立即保存 + 切游戏防丢落盘；支持随时「+ 新建灵感设计」（无需游戏本体）与纯构想条目后期「关联游戏本体」（原位升级为可玩游戏并保留全部提示词），并在导入弹窗同步增加「记录灵感设计」入口；补齐暖纸/深色/羊皮纸样式与 Vitest 集成/单测。
 3. **Carbon 五维审核、全仓构建与真机终验（`6.2.3`）**：派发 `Gemini Carbon (High)` 独立只读子 Agent 执行五维审核并自动修复验证；跑通全部前端/Rust 门禁与双宿 `scripts/build-release.ps1` 构建；以隔离 `--state-dir` 实跑 `target/release/game-platform.exe` 完成暖纸、深色、`130%` 缩放三视角审图与 `WM_CLOSE` 优雅退出验证。
 
 ### 明确不碰什么

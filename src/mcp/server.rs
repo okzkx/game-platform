@@ -277,6 +277,10 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"open_game_platform","arguments":{"initialView":"hall"}}}"#,
             r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"nonexistent_tool","arguments":{}}}"#,
             r#"{"jsonrpc":"2.0","id":10,"method":"resources/read","params":{"uri":"ui://invalid"}}"#,
+            &format!(
+                r#"{{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{{"name":"game_get_design","arguments":{{"gameId":"{first_game_id}"}}}}}}"#
+            ),
+            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"game_create_design_idea","arguments":{"name":"MCP灵感测试","gameplayPrompt":"MCP玩法","artAssetPrompt":"MCP美术"}}}"#,
         ]
         .join("\n")
             + "\n";
@@ -297,8 +301,8 @@ mod tests {
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
 
-        // 通知与空行不回包，共 10 条精准 JSON-RPC 响应
-        assert_eq!(lines.len(), 10);
+        // 通知与空行不回包，共 12 条精准 JSON-RPC 响应
+        assert_eq!(lines.len(), 12);
         assert_eq!(lines[0]["result"]["serverInfo"]["name"], "game-platform");
         assert_eq!(lines[1]["id"], 2);
         assert_eq!(lines[2]["result"]["resources"][0]["uri"], APP_RESOURCE_URI);
@@ -331,5 +335,13 @@ mod tests {
         assert_eq!(lines[7]["result"]["structuredContent"]["initialView"], "hall");
         assert_eq!(lines[8]["result"]["isError"], true);
         assert_eq!(lines[9]["error"]["code"], ERR_INVALID_PARAMS);
+        assert_eq!(
+            lines[10]["result"]["structuredContent"]["data"]["source"],
+            "builtin_seed"
+        );
+        assert_eq!(
+            lines[11]["result"]["structuredContent"]["data"]["game"]["sourceKind"],
+            "design_only"
+        );
     }
 }

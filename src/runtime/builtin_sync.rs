@@ -5,9 +5,11 @@ use std::path::Path;
 use chrono::Utc;
 
 use crate::model::{
-    GameEntry, GameManifest, GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSourceKind,
+    GameDesignDoc, GameDesignSource, GameEntry, GameManifest, GameReadmeAssetDto, GameReadmeDto,
+    GameRegistryData, GameSourceKind,
 };
 use crate::runtime::embedded::{list_builtin_game_slugs, load_builtin_game_file};
+use crate::storage::design::parse_design_seed_bytes;
 use crate::storage::readme::{bytes_to_data_url, image_mime_from_path};
 
 pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
@@ -152,6 +154,11 @@ pub fn sync_builtin_games_into_registry(reg: &mut GameRegistryData) -> bool {
     }
 
     changed
+}
+
+pub fn read_builtin_design_seed(slug: &str, game_id: &str) -> Option<GameDesignDoc> {
+    let bytes = load_builtin_game_file(slug, "design.json")?;
+    parse_design_seed_bytes(game_id, &bytes, GameDesignSource::BuiltinSeed)
 }
 
 pub fn read_builtin_readme(slug: &str) -> GameReadmeDto {

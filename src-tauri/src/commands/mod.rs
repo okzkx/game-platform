@@ -2,7 +2,7 @@
 
 use game_platform::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
+    GameDesignDoc, GameEntry, GamePreferences, GameReadmeAssetDto, GameReadmeDto, GameRegistryData,
     GameSaveEnvelope, ScreenshotEntry,
 };
 use tauri::State;
@@ -351,4 +351,63 @@ pub async fn game_create_template(
     .await
     .map_err(|e| format!("生成游戏模板任务异常：{e}"))?
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_get_design(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameDesignDoc, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.get_game_design(&game_id))
+        .await
+        .map_err(|e| format!("读取游戏设计档案异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_save_design(
+    state: State<'_, AppState>,
+    game_id: String,
+    gameplay_prompt: String,
+    art_asset_prompt: String,
+) -> Result<GameDesignDoc, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        svc.save_game_design(&game_id, gameplay_prompt, art_asset_prompt)
+    })
+    .await
+    .map_err(|e| format!("保存游戏设计档案异常：{e}"))?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_create_design_idea(
+    state: State<'_, AppState>,
+    name: String,
+    subtitle: Option<String>,
+    category: Option<String>,
+    gameplay_prompt: Option<String>,
+    art_asset_prompt: Option<String>,
+) -> Result<AddGameResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        svc.create_design_idea(name, subtitle, category, gameplay_prompt, art_asset_prompt)
+    })
+    .await
+    .map_err(|e| format!("新建纯提示词灵感设计异常：{e}"))?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_link_design_source(
+    state: State<'_, AppState>,
+    game_id: String,
+    target: String,
+) -> Result<AddGameResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.link_design_source(&game_id, &target))
+        .await
+        .map_err(|e| format!("关联游戏本体异常：{e}"))?
+        .map_err(|e| e.to_string())
 }

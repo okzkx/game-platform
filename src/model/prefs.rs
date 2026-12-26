@@ -20,6 +20,7 @@ pub enum ThemeId {
 pub enum MainView {
     #[default]
     Workbench,
+    Design,
     Manage,
     Hall,
     Monitor,
@@ -35,6 +36,7 @@ pub enum SidebarFilter {
     Builtin,
     Local,
     WebUrl,
+    DesignOnly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

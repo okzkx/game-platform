@@ -126,6 +126,9 @@ pub fn resolve_game_asset_request(svc: &GamePlatformService, raw_uri_path: &str)
         GameSourceKind::WebUrl => {
             return AssetResponse::text(400, "WebUrl 类型游戏应直接加载远端地址");
         }
+        GameSourceKind::DesignOnly => {
+            return AssetResponse::text(404, "该条目为纯提示词设计构想，尚未关联可运行游戏本体");
+        }
     };
 
     let mime = mime_for_path(Path::new(rel_path));
