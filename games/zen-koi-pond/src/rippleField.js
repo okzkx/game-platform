@@ -1,6 +1,6 @@
 /**
  * L1 128×128 实时 2D 波动方程固定子步求解器与零分配 HalfFloat DataTexture 同步管线
- * 职责边界：采用世界度量各向同性拉普拉斯算子（CFL=0.227）+ 拉普拉斯速度黏性阻尼（D_visc=0.255）+ 岸界海绵吸收层，
+ * 职责边界：采用世界度量各向同性拉普拉斯算子（CFL=0.227）+ 拉普拉斯速度黏性阻尼（D_visc≈0.0026）+ 岸界海绵吸收层，
  * 从数学上根治 Nyquist 高频棋盘锡箔噪面，并按 renderDt 指数衰减泡沫包络兼容 60Hz–240Hz。
  */
 import * as THREE from 'three';
@@ -15,7 +15,7 @@ const DZ = GRID_D / (GRID_N - 1);
 const WX = 1 / (DX * DX);
 const WZ = 1 / (DZ * DZ);
 
-// 波动与阻尼物理常数（1/120s 子步下 CFL ≈ 0.2274 < 1，黏性扩散数 D_visc ≈ 0.255 < 1）
+// 波动与阻尼物理常数（1/120s 子步下 CFL ≈ 0.2274 < 0.7071，黏性扩散数 D_visc ≈ 0.0026 << 1）
 const WAVE_SPEED_SQ = 1.65 * 1.65;
 const RESTORE_K = 0.45;
 const LINEAR_DAMP = 1.15;

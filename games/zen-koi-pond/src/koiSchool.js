@@ -1,7 +1,7 @@
 /**
  * L2 12 条 4 品种彩绘锦鲤群（Kohaku/Sanke/Showa/Yamabuki Ogon）与 GPU 12 节脊椎行波/弯脊 + Boids 四态机
- * 职责边界：离屏 Canvas 绘制 12 张独立鳞纹与透明放射纹鳍尾；GPU 顶点侧同步驱动本体与阴影的 12 节行波与新月曲率弯脊；
- * CPU 固定子步执行 Boids 群游、冲刺抢食、拍水惊散潜深与好奇复静，并受 L0 SDF 双重避障保证零穿岸。
+ * 职责边界：离屏 Canvas 绘制 12 张独立鳞纹、凹凸鳞片法线与透明放射鳍尾；GPU 顶点侧同步驱动本体与阴影的 12 节行波与弯脊，
+ * 并在 CPU 侧精确同步双眼位置与 YXZ 欧拉俯仰，结合 L0 SDF 双重避障保证零穿岸零眼球穿模。
  */
 import * as THREE from 'three';
 import {
@@ -22,64 +22,63 @@ const KOI_COUNT = 12;
 
 /** 四大名贵锦鲤品种色板（严格控制饱和度与京都实景微距观感） */
 const VARIETIES = [
-  { id: 'kohaku', base: '#f3ece0', hi: '#c8321e', sumi: null, finTint: '#f5efe4', metal: 0.04, rough: 0.26 },
-  { id: 'sanke', base: '#f1e9dc', hi: '#c23a24', sumi: '#151518', finTint: '#f4ede1', metal: 0.04, rough: 0.27 },
+  { id: 'kohaku', base: '#f3ece0', hi: '#c8321e', sumi: null, finTint: '#f5efe4', metal: 0.04, rough: 0.25 },
+  { id: 'sanke', base: '#f1e9dc', hi: '#c23a24', sumi: '#151518', finTint: '#f4ede1', metal: 0.04, rough: 0.26 },
   { id: 'showa', base: '#151619', hi: '#ba301e', sumi: '#ece4d6', finTint: '#e7e0d4', metal: 0.05, rough: 0.26 },
-  { id: 'yamabuki', base: '#e0a526', hi: '#efc458', sumi: null, finTint: '#f6df9e', metal: 0.44, rough: 0.28 },
+  { id: 'yamabuki', base: '#e0a526', hi: '#efc458', sumi: null, finTint: '#f6df9e', metal: 0.46, rough: 0.24 },
 ];
 
 /**
- * 构造解剖级流线型锦鲤躯干（沿 +Z 从吻端 z=0 至尾柄 z=0.78，截面宽高比 1:0.78，最宽处 0.32L 宽 0.21L）
+ * 构造解剖级流线型锦鲤躯干（沿 +Z 从收窄吻端 z=0 至尾柄 z=0.78，背脊微扁 0.75 宽高比，消除圆管胶囊感）
  */
 function buildKoiBodyGeometry() {
-  const segZ = 30;
-  const segR = 18;
-  const bodyLen = 0.78;
+  const segZ = 32;
+  const segR = 20;
+  const bodyLen = 0.74;
   const positions = [];
   const uvs = [];
   const indices = [];
 
   for (let iz = 0; iz <= segZ; iz++) {
-    const t = iz / segZ; // 0=吻尖, 1=尾柄末端
+    const t = iz / segZ;
     const z = t * bodyLen;
 
-    // 真实锦鲤侧视/俯视体廓包络：0–0.18L 圆钝吻头、0.32L 饱满肩宽 0.11L、0.78L 收至纤细尾柄 0.028L
+    // 饱满名贵锦鲤体态：圆钝厚实鱼头、丰腴肩背与略厚腹弧（消除纤长梭鱼感）
     let halfW;
     let halfH;
     let centerY = 0;
-    if (t < 0.04) {
-      const k = Math.sqrt(Math.max(0, t / 0.04));
-      halfW = 0.052 * k;
-      halfH = 0.042 * k;
-      centerY = -0.008 * (1 - k);
-    } else if (t < 0.32) {
-      const u = (t - 0.04) / 0.28;
+    if (t < 0.06) {
+      const k = Math.sqrt(Math.max(0, t / 0.06));
+      halfW = 0.056 * k;
+      halfH = 0.048 * k;
+      centerY = -0.004 * (1 - k);
+    } else if (t < 0.34) {
+      const u = (t - 0.06) / 0.28;
       const ease = Math.sin(u * Math.PI * 0.5);
-      halfW = lerp(0.052, 0.108, ease);
-      halfH = lerp(0.042, 0.086, ease);
-      centerY = lerp(-0.006, 0.008, ease);
+      halfW = lerp(0.056, 0.122, ease);
+      halfH = lerp(0.048, 0.098, ease);
+      centerY = lerp(-0.004, 0.006, ease);
     } else {
-      const u = (t - 0.32) / 0.68;
-      // 柔和三次收腰至尾柄
-      const taper = Math.pow(1 - u, 1.48);
-      halfW = lerp(0.025, 0.108, taper);
-      halfH = lerp(0.032, 0.086, Math.pow(1 - u, 1.25));
-      centerY = lerp(0.008, 0.002, u);
+      const u = (t - 0.34) / 0.66;
+      const taper = Math.pow(1 - u, 1.42);
+      halfW = lerp(0.028, 0.122, taper);
+      halfH = lerp(0.036, 0.098, Math.pow(1 - u, 1.2));
+      centerY = lerp(0.006, 0.002, u);
     }
 
-    // 鳃盖微隆起增加解剖真实感
-    const gillBump = Math.exp(-Math.pow((t - 0.21) / 0.045, 2)) * 0.006;
+    const gillBump = Math.exp(-Math.pow((t - 0.205) / 0.042, 2)) * 0.007;
     halfW += gillBump;
 
     for (let ir = 0; ir <= segR; ir++) {
-      const v = ir / segR; // v=0.5 居中背脊，v=0/1 腹底中线
+      const v = ir / segR;
       const ang = (v - 0.5) * Math.PI * 2;
       const sx = Math.sin(ang);
       const cy = Math.cos(ang);
-      // 背脊丰润略宽、腹底柔和微平
-      const widthMod = cy > 0 ? 1.0 + 0.06 * cy : 0.92;
+      const widthMod = cy > 0 ? 1.0 + 0.08 * cy : 0.88;
+      // 背部柔和略平、腹侧微收形成自然鱼体横截面
+      const yProfile = cy > 0 ? Math.pow(cy, 0.92) * 0.96 : -Math.pow(-cy, 0.96) * 0.88;
       const x = sx * halfW * widthMod;
-      const y = centerY + cy * halfH * (cy > 0 ? 1.04 : 0.9);
+      const y = centerY + yProfile * halfH;
       positions.push(x, y, z);
       uvs.push(t, v);
     }
@@ -105,7 +104,7 @@ function buildKoiBodyGeometry() {
   return geo;
 }
 
-/** 辅助追加带细分网格的柔曲鳍片（确保 GPU 12 节脊椎行波在长尾鳍与背鳍上顺滑弯曲） */
+/** 辅助追加带细分网格的柔曲鳍片 */
 function appendRibbonFin(positions, uvs, indices, cols, rows, evalPoint) {
   const base = positions.length / 3;
   for (let r = 0; r <= rows; r++) {
@@ -130,51 +129,45 @@ function appendRibbonFin(positions, uvs, indices, cols, rows, evalPoint) {
   }
 }
 
-/**
- * 构造飘逸半透明多鳍组合（双扇胸鳍 + 双腹鳍 + 飘逸背鳍 + 0.30L 剪刀双叶尾鳍），共享体长坐标系 z ∈ [0, 1.08]
- */
+/** 构造飘逸半透明多鳍组合（双扇胸鳍 + 双腹鳍 + 飘逸背鳍 + 0.30L 剪刀双叶尾鳍） */
 function buildKoiFinsGeometry() {
   const positions = [];
   const uvs = [];
   const indices = [];
 
-  // 1. 剪刀双叶宽尾鳍（z ∈ [0.76, 1.07]，柔美分叉纱幕形态）
+  // 1. 剪刀双叶宽尾鳍（起点对接 0.73 尾柄）
   appendRibbonFin(positions, uvs, indices, 10, 8, (u, v) => {
-    // u: 0=尾柄根部 → 1=尾缘尖端；v: 0=下叶 → 1=上叶
-    const s = v * 2 - 1; // -1..1
+    const s = v * 2 - 1;
     const forkNotch = 1.0 - 0.32 * Math.exp(-s * s * 6.5) * smoothstep(0.35, 1.0, u);
-    const z = 0.76 + u * 0.31 * forkNotch;
-    const spreadY = (0.025 + 0.145 * Math.pow(u, 0.85)) * s;
-    const veilWaveX = Math.sin(v * Math.PI * 2) * 0.012 * u;
+    const z = 0.72 + u * 0.31 * forkNotch;
+    const spreadY = (0.028 + 0.148 * Math.pow(u, 0.85)) * s;
+    const veilWaveX = Math.sin(v * Math.PI * 2) * 0.011 * u;
     return { x: veilWaveX, y: spreadY, z };
   });
 
-  // 2. 背鳍飘带（z ∈ [0.34, 0.65]，沿背脊自然向后飘展）
+  // 2. 背鳍飘带
   appendRibbonFin(positions, uvs, indices, 10, 4, (u, v) => {
-    // u: 沿脊柱方向；v: 0=背脊根部 → 1=鳍梢
-    const z = lerp(0.34, 0.65, u) + v * 0.055;
-    const baseH = lerp(0.082, 0.048, u);
-    const finH = (0.095 * Math.sin(Math.pow(u, 0.75) * Math.PI * 0.88) + 0.015) * v;
+    const z = lerp(0.34, 0.64, u) + v * 0.055;
+    const baseH = lerp(0.088, 0.052, u);
+    const finH = (0.092 * Math.sin(Math.pow(u, 0.75) * Math.PI * 0.88) + 0.015) * v;
     return { x: Math.sin(u * 5.0) * 0.008 * v, y: baseH + finH, z };
   });
 
-  // 3. 左右大扇形胸鳍（长 0.22L，从肩侧优雅舒展，水下俯视最具锦鲤韵味）
+  // 3. 左右大扇形胸鳍 + 腹鳍（略带弧度优雅下垂，配合高对比鳍条纹理告别平板白片）
   for (const side of [-1, 1]) {
     appendRibbonFin(positions, uvs, indices, 6, 5, (u, v) => {
-      // u: 0=肩根 → 1=鳍尖；v: 0=前缘 → 1=后缘
       const rootZ = lerp(0.22, 0.35, v);
-      const fanSpan = 0.22 * (0.45 + 0.55 * Math.sin(v * Math.PI * 0.85 + 0.15));
-      const x = side * (0.088 + u * fanSpan);
-      const z = rootZ + u * lerp(0.06, 0.16, v);
-      const y = -0.028 - u * 0.025 + Math.sin(u * Math.PI) * 0.012;
+      const fanSpan = 0.21 * (0.42 + 0.58 * Math.sin(v * Math.PI * 0.85 + 0.15));
+      const x = side * (0.095 + u * fanSpan);
+      const z = rootZ + u * lerp(0.06, 0.17, v);
+      const y = -0.028 - u * 0.036 + Math.sin(u * Math.PI) * 0.016 - Math.sin(v * Math.PI) * 0.012 * u;
       return { x, y, z };
     });
 
-    // 4. 左右小腹鳍
     appendRibbonFin(positions, uvs, indices, 4, 3, (u, v) => {
-      const x = side * (0.052 + u * 0.095);
-      const z = lerp(0.46, 0.54, v) + u * 0.075;
-      const y = -0.048 - u * 0.018;
+      const x = side * (0.054 + u * 0.09);
+      const z = lerp(0.45, 0.53, v) + u * 0.072;
+      const y = -0.05 - u * 0.018;
       return { x, y, z };
     });
   }
@@ -187,7 +180,7 @@ function buildKoiFinsGeometry() {
   return geo;
 }
 
-/** 离屏生成精细放射鳍条 Alpha 贴图（中心透润 0.65 → 边缘柔化 0.18，绝无硬塑料片感） */
+/** 离屏生成带明显放射鳍条与根浓梢透渐变的鳍尾 Alpha 贴图（消除胸鳍平板白片感） */
 function createFinAlphaTexture() {
   const w = 128;
   const h = 128;
@@ -200,12 +193,12 @@ function createFinAlphaTexture() {
   for (let y = 0; y < h; y++) {
     const v = y / (h - 1);
     for (let x = 0; x < w; x++) {
-      const u = x / (w - 1); // 0=根部, 1=鳍梢
-      // 柔和根浓梢淡梯度 + 细腻鳍条纹
-      const fadeOut = 1.0 - smoothstep(0.52, 1.0, u) * 0.72;
-      const edgeSoft = smoothstep(0.0, 0.09, v) * smoothstep(1.0, 0.91, v);
-      const rays = 0.78 + 0.22 * Math.pow(0.5 + 0.5 * Math.sin(v * Math.PI * 18.0), 2.0);
-      const val = clamp(fadeOut * edgeSoft * rays * 0.92, 0, 1);
+      const u = x / (w - 1);
+      // 根部半实、中段柔透、鳍梢羽化至 0.14 + 清晰 14 条放射骨条纹
+      const fadeOut = lerp(0.88, 0.14, Math.pow(u, 0.85));
+      const edgeSoft = smoothstep(0.0, 0.12, v) * smoothstep(1.0, 0.88, v);
+      const rays = 0.52 + 0.48 * Math.pow(0.5 + 0.5 * Math.sin(v * Math.PI * 14.0), 3.0);
+      const val = clamp(fadeOut * edgeSoft * rays, 0, 1);
       const g = Math.round(val * 255);
       const idx = (y * w + x) * 4;
       img.data[idx] = g;
@@ -221,10 +214,52 @@ function createFinAlphaTexture() {
   return tex;
 }
 
-/**
- * 离屏 Canvas 精绘每条锦鲤独一无二的 512×256 鳞纹与品种斑块贴图：
- * 1.底色 → 2.平滑有机羽化品种斑(含红白丹顶/大正墨斑/昭和绯白/黄金金鳞) → 3.22×8 半圆覆瓦鳞片 → 4.背线加深与柔亮眼睛
- */
+/** 离屏生成 24×10 覆瓦状立体锦鲤鳞片凹凸贴图（近景清晰呈现微距鳞纹立体起伏，消除光滑塑料管感） */
+function createKoiScaleBumpTexture(maxAnisotropy) {
+  const W = 512;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // 头部 0–0.19L 光滑，躯干 0.19L–0.98L 密排立体半圆鳞片
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, W, H);
+
+  const cols = 24;
+  const rows = 10;
+  const startX = W * 0.19;
+  const spanX = W * 0.8;
+  const cellW = spanX / cols;
+  const cellH = H / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cx = startX + c * cellW + (r % 2 === 0 ? 0 : cellW * 0.5);
+      const cy = (r + 0.5) * cellH;
+      const rad = cellH * 0.52;
+      const grad = ctx.createRadialGradient(cx - rad * 0.18, cy, rad * 0.1, cx, cy, rad);
+      grad.addColorStop(0.0, '#d8d8d8');
+      grad.addColorStop(0.7, '#9e9e9e');
+      grad.addColorStop(0.92, '#444444');
+      grad.addColorStop(1.0, '#808080');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, -Math.PI * 0.52, Math.PI * 0.52);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** 离屏 Canvas 精绘每条锦鲤独一无二的 512×256 鳞纹与品种斑块贴图 */
 function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
   const W = 512;
   const H = 256;
@@ -234,7 +269,6 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
   const ctx = canvas.getContext('2d');
   const rng = createRng(seed);
 
-  // 1. 基底体色（腹侧柔和微亮，背脊微深增加立体圆润感）
   const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
   baseGrad.addColorStop(0.0, variety.id === 'showa' ? '#24262b' : variety.base);
   baseGrad.addColorStop(0.5, variety.base);
@@ -242,7 +276,6 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
 
-  /** 绘制平滑羽化有机色斑（兼容 v=0/1 腹侧环绕） */
   function paintOrganicPatch(cx, cy, rx, ry, colorHex, alpha = 0.95) {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -263,17 +296,15 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
     ctx.restore();
   }
 
-  // 2. 品种特征斑纹（v=0.5 居中为锦鲤背脊，确保高俯视角下花纹最醒目）
   if (variety.id === 'kohaku') {
     if (isTancho) {
-      // 经典「丹顶红白」：纯雪白玉身 + 头顶一轮正圆绯红朱印
-      const g = ctx.createRadialGradient(W * 0.14, H * 0.5, 4, W * 0.14, H * 0.5, 34);
+      const g = ctx.createRadialGradient(W * 0.14, H * 0.5, 4, W * 0.14, H * 0.5, 32);
       g.addColorStop(0, variety.hi);
       g.addColorStop(0.84, variety.hi);
       g.addColorStop(1, 'rgba(200,50,30,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(W * 0.14, H * 0.5, 34, 28, 0, 0, Math.PI * 2);
+      ctx.ellipse(W * 0.14, H * 0.5, 32, 26, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
       paintOrganicPatch(W * (0.2 + rng() * 0.08), H * 0.5, 76, 56, variety.hi);
@@ -283,7 +314,6 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
       }
     }
   } else if (variety.id === 'sanke') {
-    // 大正三色：白底绯红大块 + 错落精炼墨黑小点
     paintOrganicPatch(W * 0.24, H * 0.5, 72, 54, variety.hi);
     paintOrganicPatch(W * 0.56, H * 0.52, 74, 52, variety.hi);
     for (let s = 0; s < 5; s++) {
@@ -297,41 +327,38 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
       );
     }
   } else if (variety.id === 'showa') {
-    // 昭和三色：墨黑底缠绕绯红与云白大块，形成鲜明京都泼墨反差
     paintOrganicPatch(W * 0.18, H * 0.5, 68, 62, variety.sumi, 0.94);
     paintOrganicPatch(W * 0.58, H * 0.5, 80, 66, variety.sumi, 0.94);
     paintOrganicPatch(W * 0.34, H * 0.48, 72, 58, variety.hi, 0.96);
     paintOrganicPatch(W * 0.72, H * 0.52, 54, 48, variety.hi, 0.96);
   } else {
-    // 黄金（Yamabuki Ogon）：鎏金暖调背脊提亮 + 细腻金鳞网格
     const goldSheen = ctx.createLinearGradient(0, H * 0.22, 0, H * 0.78);
-    goldSheen.addColorStop(0.0, '#c88d1d');
-    goldSheen.addColorStop(0.5, '#f2c752');
-    goldSheen.addColorStop(1.0, '#c88d1d');
+    goldSheen.addColorStop(0.0, '#c4891a');
+    goldSheen.addColorStop(0.5, '#f4ca56');
+    goldSheen.addColorStop(1.0, '#c4891a');
     ctx.fillStyle = goldSheen;
     ctx.fillRect(0, 0, W, H);
   }
 
-  // 3. 22×8 细腻半圆覆瓦鳞片网格（头部 0–0.18L 光洁无鳞）
-  const cols = 22;
-  const rows = 8;
-  const startX = W * 0.2;
-  const spanX = W * 0.78;
+  // 24×10 覆瓦状鳞片描边与高光微弧（叠加凹凸贴图令近景鳞纹清晰生动）
+  const cols = 24;
+  const rows = 10;
+  const startX = W * 0.19;
+  const spanX = W * 0.8;
   const cellW = spanX / cols;
   const cellH = H / rows;
-  ctx.lineWidth = 1.25;
-  ctx.strokeStyle = variety.id === 'yamabuki' ? 'rgba(130, 82, 14, 0.22)' : 'rgba(26, 22, 18, 0.13)';
+  ctx.lineWidth = 1.35;
+  ctx.strokeStyle = variety.id === 'yamabuki' ? 'rgba(122, 74, 12, 0.30)' : 'rgba(24, 20, 16, 0.19)';
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const sx = startX + c * cellW + (r % 2 === 0 ? 0 : cellW * 0.5);
       const sy = (r + 0.5) * cellH;
       ctx.beginPath();
-      ctx.arc(sx, sy, cellH * 0.48, -Math.PI * 0.46, Math.PI * 0.46);
+      ctx.arc(sx, sy, cellH * 0.49, -Math.PI * 0.48, Math.PI * 0.48);
       ctx.stroke();
     }
   }
 
-  // 4. 背脊自然加深 14% 与吻端腮影柔光，增强水中三维圆润体积感
   const dorsalShade = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.66);
   dorsalShade.addColorStop(0.0, 'rgba(0,0,0,0)');
   dorsalShade.addColorStop(0.5, 'rgba(18, 16, 14, 0.14)');
@@ -339,7 +366,6 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
   ctx.fillStyle = dorsalShade;
   ctx.fillRect(0, 0, W, H);
 
-  // 吻端两侧柔和暗影鳃弧
   ctx.strokeStyle = 'rgba(22, 18, 16, 0.22)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -357,9 +383,25 @@ function createKoiSkinTexture(variety, seed, isTancho, maxAnisotropy) {
   return tex;
 }
 
-/**
- * 注入 GPU 12 节脊椎行波 + 转弯新月曲率弯脊 + 切线法线旋转 + 水下背脊微焦散（同步支持主材质与阴影深度材质）
- */
+/** CPU 端同源计算脊椎 z 处横向位移与斜率（与 GLSL evalKoiSpine 严格一致，供双眼刚体同步） */
+function evalKoiSpineCpu(z, phase, amp, curvature, out) {
+  const s = clamp(z / 1.06, 0, 1);
+  const ampBase = (0.011 + 0.132 * Math.pow(s, 2.05)) * amp;
+  const dAmpDs = 0.132 * 2.05 * Math.pow(Math.max(s, 0.001), 1.05) * amp;
+  const waveArg = phase - s * 4.75;
+  const waveX = Math.sin(waveArg) * ampBase;
+  const dWaveDs = Math.cos(waveArg) * -4.75 * ampBase + Math.sin(waveArg) * dAmpDs;
+
+  const pivot = s - 0.26;
+  const curveX = 0.5 * curvature * pivot * pivot;
+  const dCurveDs = curvature * pivot;
+
+  out.dx = waveX + curveX;
+  out.slope = (dWaveDs + dCurveDs) / 1.06;
+  return out;
+}
+
+/** 注入 GPU 12 节脊椎行波 + 转弯新月曲率弯脊 + 切线法线旋转 + 克制水下背脊微焦散 */
 function patchKoiSpineWave(material, fishUniforms, sharedCausticUniforms, isDepth = false, isFin = false) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uPhase = fishUniforms.uPhase;
@@ -376,7 +418,6 @@ function patchKoiSpineWave(material, fishUniforms, sharedCausticUniforms, isDept
       uniform float uPhase;
       uniform float uAmp;
       uniform float uCurvature;
-      // 12 节脊椎连续行波与新月曲率偏移（z=0 吻端稳定，尾端飘逸放大）
       void evalKoiSpine(float z, out float dx, out float dxdz) {
         float s = clamp(z / 1.06, 0.0, 1.0);
         float ampBase = (0.011 + 0.132 * pow(s, 2.05)) * uAmp;
@@ -423,7 +464,6 @@ function patchKoiSpineWave(material, fishUniforms, sharedCausticUniforms, isDept
         float koiAng = atan(koiSlope);
         float cV = cos(koiAng);
         float sV = sin(koiAng);
-        // 绕局部脊柱切线轻旋横截面，大曲率新月急转时躯干与胸鳍饱满不扁塌
         transformed.x = position.x * cV + koiDx;
         transformed.z = position.z - position.x * sV * 0.45;
         ${isFin ? 'transformed.y += sin(uPhase * 1.15 - position.z * 6.5) * 0.008 * smoothstep(0.18, 1.05, position.z);' : ''}`,
@@ -450,7 +490,8 @@ function patchKoiSpineWave(material, fishUniforms, sharedCausticUniforms, isDept
           '#include <dithering_fragment>',
           `if (vKoiWorldPos.y < -0.02 && uCausticStrength > 0.01) {
             float cFish = evalDualLayerCaustics(vKoiWorldPos, uSunDir, uTime, vec2(0.0));
-            gl_FragColor.rgb += uCausticColor * cFish * uCausticStrength * ${isFin ? '0.10' : '0.18'};
+            // 鱼背焦散克制在 <=0.14，保住清晰鳞纹与绯红墨斑
+            gl_FragColor.rgb += uCausticColor * cFish * uCausticStrength * ${isFin ? '0.06' : '0.12'};
           }
           #include <dithering_fragment>`,
         );
@@ -458,25 +499,27 @@ function patchKoiSpineWave(material, fishUniforms, sharedCausticUniforms, isDept
   };
 
   material.customProgramCacheKey = () =>
-    `zen-koi-${isDepth ? 'depth' : isFin ? 'fin' : 'body'}-v1`;
+    `zen-koi-${isDepth ? 'depth' : isFin ? 'fin' : 'body'}-v2`;
 }
 
 export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
   const group = new THREE.Group();
   const bodyGeo = buildKoiBodyGeometry();
   const finGeo = buildKoiFinsGeometry();
-  const eyeGeo = new THREE.SphereGeometry(0.018, 8, 6);
+  const eyeGeo = new THREE.SphereGeometry(0.016, 10, 8);
   const finAlphaTex = createFinAlphaTexture();
+  const scaleBumpTex = createKoiScaleBumpTexture(maxAnisotropy);
   const eyeMat = new THREE.MeshStandardMaterial({
     color: '#101214',
     roughness: 0.08,
     metalness: 0.1,
   });
 
-  const disposables = [bodyGeo, finGeo, eyeGeo, finAlphaTex, eyeMat];
+  const disposables = [bodyGeo, finGeo, eyeGeo, finAlphaTex, scaleBumpTex, eyeMat];
   const kois = [];
   const rng = createRng(112026);
   const inwardTmp = { x: 0, y: 0 };
+  const spineTmp = { dx: 0, slope: 0 };
 
   for (let i = 0; i < KOI_COUNT; i++) {
     const variety = VARIETIES[i % VARIETIES.length];
@@ -492,6 +535,8 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
 
     const bodyMat = new THREE.MeshStandardMaterial({
       map: skinTex,
+      bumpMap: scaleBumpTex,
+      bumpScale: 0.018,
       roughness: variety.rough,
       metalness: variety.metal,
     });
@@ -504,7 +549,7 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
       color: variety.finTint,
       alphaMap: finAlphaTex,
       transparent: true,
-      opacity: 0.64,
+      opacity: 0.62,
       roughness: 0.34,
       metalness: variety.metal * 0.35,
       side: THREE.DoubleSide,
@@ -515,6 +560,9 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
     disposables.push(bodyMat, depthMat, finMat);
 
     const root = new THREE.Group();
+    // 强制 YXZ 欧拉顺序（先偏航 yaw，再绕局部 X 俯仰，最后绕局部 Z 轻滚转），杜绝东西游向俯仰变侧翻
+    root.rotation.order = 'YXZ';
+
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     bodyMesh.customDepthMaterial = depthMat;
     bodyMesh.castShadow = true;
@@ -525,18 +573,15 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
     finMesh.renderOrder = 4;
     root.add(finMesh);
 
-    // 双眼贴合吻侧（头部 z ≈ 0.095 处刚性稳定，不随尾浪偏移）
+    // 双眼在 syncVisuals 中按 evalKoiSpine(0.092) 实时同步至吻侧，急转弯脊零穿皮零悬空
     const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(0.058, 0.022, 0.092);
     const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeR.position.set(-0.058, 0.022, 0.092);
     root.add(eyeL, eyeR);
 
-    const lengthScale = 0.96 + (i % 4) * 0.075 + (rng() - 0.5) * 0.05; // 0.95–1.25 单位
+    const lengthScale = 0.96 + (i % 4) * 0.075 + (rng() - 0.5) * 0.05;
     root.scale.setScalar(lengthScale);
     group.add(root);
 
-    // 初始错落分布在池心 68% 开阔水域中层
     const initAng = (i / KOI_COUNT) * Math.PI * 2 + 0.25;
     const initRad = 1.05 + (i % 3) * 0.85;
     const ix = Math.cos(initAng) * initRad * 1.15;
@@ -548,6 +593,8 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
       varietyId: variety.id,
       length: lengthScale,
       root,
+      eyeL,
+      eyeR,
       uniforms: fishUniforms,
       x: ix,
       y: iy,
@@ -559,7 +606,7 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
       targetY: iy,
       phase: fishUniforms.uPhase.value,
       curvature: 0,
-      state: 'CRUISE', // CRUISE | FEED_SPRINT | STARTLED_DIVE | CURIOUS_REGROUP
+      state: 'CRUISE',
       stateTimer: 0,
       wanderSeed: rng() * Math.PI * 2,
       homeOrbitDir: i % 2 === 0 ? 1 : -1,
@@ -588,7 +635,6 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
     syncVisuals();
   }
 
-  /** 拍水/快划触发受惊炸散，数秒后自动转入好奇聚拢复静 */
   function startleAt(worldX, worldZ, radius = 3.1) {
     for (let i = 0; i < KOI_COUNT; i++) {
       const k = kois[i];
@@ -608,7 +654,6 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
     }
   }
 
-  /** 将角度差规范至 [-π, π] */
   function wrapAngle(a) {
     let r = a;
     while (r > Math.PI) r -= Math.PI * 2;
@@ -616,15 +661,15 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
     return r;
   }
 
-  /** 1/120s 固定子步：Boids 群游 + 索食冲刺 + 受惊潜深 + 双重 SDF 零穿岸兜底 */
+  /** 1/120s 固定子步：Boids 群游 + 敏锐索食冲刺（探测半径 6.4m）+ 受惊潜深 + 双重 SDF 零穿岸 */
   function stepFixed(fixedDt, elapsed, foodItems, onConsumeFood, onSurfaceRipple) {
     for (let i = 0; i < KOI_COUNT; i++) {
       const k = kois[i];
       k.rippleCooldown = Math.max(0, k.rippleCooldown - fixedDt);
 
-      // 1. 查找半径 4.2m 内最近有效鱼食
+      // 扩大寻食半径至 6.4m，投食瞬间锦鲤集群灵动向鱼食聚拢抢食
       let nearestFoodIdx = -1;
-      let nearestFoodDist = 4.2;
+      let nearestFoodDist = 6.4;
       if (foodItems && k.state !== 'STARTLED_DIVE') {
         for (let f = 0; f < foodItems.length; f++) {
           const item = foodItems[f];
@@ -637,7 +682,6 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
         }
       }
 
-      // 2. 四态机流转
       if (k.state === 'STARTLED_DIVE') {
         k.stateTimer -= fixedDt;
         k.targetSpeed = 1.85;
@@ -647,7 +691,7 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
         }
       } else if (nearestFoodIdx >= 0) {
         k.state = 'FEED_SPRINT';
-        k.targetSpeed = lerp(0.92, 1.38, clamp(nearestFoodDist / 2.2, 0, 1));
+        k.targetSpeed = lerp(1.05, 1.55, clamp(nearestFoodDist / 2.6, 0, 1));
         k.targetY = -0.095;
       } else if (k.state === 'CURIOUS_REGROUP') {
         k.stateTimer -= fixedDt;
@@ -660,7 +704,6 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
         k.targetY = -0.24 - (i % 4) * 0.11 + 0.04 * Math.sin(elapsed * 0.6 + k.wanderSeed);
       }
 
-      // 3. 合成期望游向矢量 (steerX, steerZ)
       const fwdX = Math.sin(k.yaw);
       const fwdZ = Math.cos(k.yaw);
       let steerX = fwdX * 1.15;
@@ -671,17 +714,15 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
         const dx = food.x - k.x;
         const dz = food.z - k.z;
         const dist = Math.max(0.01, Math.hypot(dx, dz));
-        steerX += (dx / dist) * 3.4;
-        steerZ += (dz / dist) * 3.4;
+        steerX += (dx / dist) * 4.6;
+        steerZ += (dz / dist) * 4.6;
 
-        // 触达鱼食立即吞食并激起抢食涟漪环与拨水声
-        if (dist < 0.24 && Math.abs(k.y - -0.095) < 0.16) {
+        if (dist < 0.25 && Math.abs(k.y - -0.095) < 0.18) {
           if (onConsumeFood) onConsumeFood(nearestFoodIdx, food.x, food.z);
-          if (onSurfaceRipple) onSurfaceRipple(food.x, food.z, 0.28, -1.18, 0.55);
-          k.rippleCooldown = 0.35;
+          if (onSurfaceRipple) onSurfaceRipple(food.x, food.z, 0.3, -1.25, 0.55);
+          k.rippleCooldown = 0.32;
         }
       } else {
-        // Boids 分离 / 对齐 / 凝聚
         let sepX = 0;
         let sepZ = 0;
         let aliX = 0;
@@ -727,18 +768,15 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
           steerZ += (cz / cd) * 0.28;
         }
 
-        // 优雅池心环游微偏航（保证锦鲤自然展示在 68% 开阔水域留白中）
         const rHome = Math.hypot(k.x / 4.2, k.z / 3.1);
         const pullCenter = k.state === 'CURIOUS_REGROUP' ? 1.1 : smoothstep(0.62, 1.0, rHome) * 0.85;
         steerX += -k.x * 0.25 * pullCenter - k.z * 0.14 * k.homeOrbitDir;
         steerZ += -k.z * 0.25 * pullCenter + k.x * 0.14 * k.homeOrbitDir;
-        // 轻柔随机漫步扰动
         const wAng = Math.sin(elapsed * 0.55 + k.wanderSeed) * 0.45;
         steerX += Math.sin(k.yaw + wAng) * 0.3;
         steerZ += Math.cos(k.yaw + wAng) * 0.3;
       }
 
-      // 4. 前瞻软避障：侦测池岸与青苔叠石 SDF
       const probeX = k.x + fwdX * 0.95;
       const probeZ = k.z + fwdZ * 0.95;
       const shoreGap = distToShore(probeX, probeZ);
@@ -762,31 +800,26 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
         }
       }
 
-      // 5. 平滑角速度转向与新月曲率积分
       const desiredYaw = Math.atan2(steerX, steerZ);
       const yawDiff = wrapAngle(desiredYaw - k.yaw);
-      const maxTurnRate = k.state === 'STARTLED_DIVE' ? 4.4 : k.state === 'FEED_SPRINT' ? 3.2 : 1.75;
-      const turnRate = clamp(yawDiff * 3.4, -maxTurnRate, maxTurnRate);
+      const maxTurnRate = k.state === 'STARTLED_DIVE' ? 4.6 : k.state === 'FEED_SPRINT' ? 4.5 : 1.75;
+      const turnRate = clamp(yawDiff * (k.state === 'FEED_SPRINT' ? 4.8 : 3.4), -maxTurnRate, maxTurnRate);
       k.yaw = wrapAngle(k.yaw + turnRate * fixedDt);
 
-      // 新月弯脊曲率 κ 耦合角速度与游速，经指数阻尼消除抖动
       const rawCurv = clamp((-turnRate / Math.max(k.speed, 0.35)) * 0.65, -1.05, 1.05);
       k.curvature += (rawCurv - k.curvature) * expDamp(7.5, fixedDt);
 
-      // 速度与泳深平滑推进
-      k.speed += (k.targetSpeed - k.speed) * expDamp(k.state === 'STARTLED_DIVE' ? 6.5 : 3.2, fixedDt);
+      k.speed += (k.targetSpeed - k.speed) * expDamp(k.state === 'STARTLED_DIVE' ? 6.5 : 3.8, fixedDt);
       const localDepth = bedDepth(k.x, k.z);
       const safeTargetY = clamp(k.targetY, -Math.max(0.24, localDepth - 0.16), -0.075);
-      const dy = (safeTargetY - k.y) * expDamp(2.8, fixedDt);
+      const dy = (safeTargetY - k.y) * expDamp(3.0, fixedDt);
       k.y = clamp(k.y + dy, -Math.max(0.24, localDepth - 0.15), -0.075);
-      const targetPitch = clamp(-dy / Math.max(0.004, k.speed * fixedDt) * 0.25, -0.35, 0.35);
+      const targetPitch = clamp((dy / Math.max(0.004, k.speed * fixedDt)) * 0.24, -0.32, 0.32);
       k.pitch += (targetPitch - k.pitch) * expDamp(6.0, fixedDt);
 
-      // 位置推进
       k.x += Math.sin(k.yaw) * k.speed * fixedDt;
       k.z += Math.cos(k.yaw) * k.speed * fixedDt;
 
-      // 6. 几何投影硬兜底（数学保证 0 穿岸、0 穿石、0 穿池底）
       const rhoNow = pondRho(k.x, k.z);
       if (rhoNow > 0.87) {
         const pullBack = 0.87 / rhoNow;
@@ -812,7 +845,6 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
       const dAfter = bedDepth(k.x, k.z);
       k.y = clamp(k.y, -Math.max(0.2, dAfter - 0.14), -0.075);
 
-      // 7. 摆尾相位实时耦合游速，浅游或受惊激起轻微游水波纹
       const freq = 3.2 + k.speed * 6.2;
       k.phase += freq * fixedDt;
       if (onSurfaceRipple && k.rippleCooldown <= 0 && (k.y > -0.18 || k.state === 'STARTLED_DIVE')) {
@@ -823,16 +855,27 @@ export function createKoiSchool(sharedCausticUniforms, maxAnisotropy = 4) {
     }
   }
 
-  /** 将 CPU 位置/朝向/行波参数同步至 12 条锦鲤 3D 节点与 GPU uniform */
+  /** 将位置、YXZ 欧拉角、GPU 行波参数与双眼切线坐标同步至全部 12 条锦鲤 */
   function syncVisuals() {
+    const eyeBaseZ = 0.092;
+    const eyeHalfX = 0.058;
     for (let i = 0; i < KOI_COUNT; i++) {
       const k = kois[i];
+      const amp = clamp(0.78 + k.speed * 0.52, 0.78, 1.48);
       k.root.position.set(k.x, k.y, k.z);
-      // 模型局部吻端朝 -Z 还是 +Z：吻在 z=0、尾在 z=+1.06，故朝向 (sin(yaw), cos(yaw)) 需旋转 yaw + Math.PI
-      k.root.rotation.set(k.pitch, k.yaw + Math.PI, -k.curvature * 0.18);
+      // YXZ 轴序：吻朝局部 -Z，上浮(pitch>0)时需绕局部 X 正向抬头(rotX=+pitch)
+      k.root.rotation.set(k.pitch, k.yaw + Math.PI, -k.curvature * 0.16);
       k.uniforms.uPhase.value = k.phase;
-      k.uniforms.uAmp.value = clamp(0.78 + k.speed * 0.52, 0.78, 1.48);
+      k.uniforms.uAmp.value = amp;
       k.uniforms.uCurvature.value = k.curvature;
+
+      // 同步左右双眼至弯脊后的精确吻侧表面
+      evalKoiSpineCpu(eyeBaseZ, k.phase, amp, k.curvature, spineTmp);
+      const ang = Math.atan(spineTmp.slope);
+      const cV = Math.cos(ang);
+      const sV = Math.sin(ang);
+      k.eyeL.position.set(eyeHalfX * cV + spineTmp.dx, 0.02, eyeBaseZ - eyeHalfX * sV * 0.45);
+      k.eyeR.position.set(-eyeHalfX * cV + spineTmp.dx, 0.02, eyeBaseZ + eyeHalfX * sV * 0.45);
     }
   }
 

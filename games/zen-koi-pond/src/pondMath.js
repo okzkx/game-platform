@@ -36,12 +36,12 @@ export const ROCK_COLLIDERS = Object.freeze([
   Object.freeze({ x: -0.75, z: 4.15, r: 0.58 }),
 ]);
 
-/** 庭院核心地标平面锚点（与池心 68% 留白象限严格一致） */
+/** 庭院核心地标平面锚点（与池心 68% 留白象限严格一致，樱枝落于东岸中段彻底避开右上角 HUD） */
 export const GARDEN_ANCHORS = Object.freeze({
   lanternPos: Object.freeze({ x: -4.42, y: 0.34, z: -2.68 }),
-  shishiBase: Object.freeze({ x: -4.55, y: 0.26, z: 2.02 }),
-  shishiPourDrop: Object.freeze({ x: -3.52, z: 1.56 }),
-  sakuraAnchor: Object.freeze({ x: 5.55, y: 1.72, z: -3.25 }),
+  shishiBase: Object.freeze({ x: -4.55, y: 0.24, z: 2.02 }),
+  shishiPourDrop: Object.freeze({ x: -3.28, z: 1.44 }),
+  sakuraAnchor: Object.freeze({ x: 5.75, y: 1.46, z: -0.55 }),
 });
 
 export function clamp(v, lo, hi) {

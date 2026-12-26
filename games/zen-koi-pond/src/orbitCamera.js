@@ -27,6 +27,7 @@ export function createOrbitCamera(aspect) {
   let curEl = targetEl;
   let curRadius = targetRadius;
   const curFocus = targetFocus.clone();
+  let isNarrow = aspect < 0.72;
 
   function applyTransform() {
     const cosEl = Math.cos(curEl);
@@ -51,9 +52,9 @@ export function createOrbitCamera(aspect) {
 
   function resetPose(snap = false) {
     targetAz = DEFAULT_AZIMUTH;
-    targetEl = DEFAULT_ELEVATION;
-    targetRadius = DEFAULT_RADIUS;
-    targetFocus.copy(DEFAULT_FOCUS);
+    targetEl = isNarrow ? THREE.MathUtils.degToRad(54) : DEFAULT_ELEVATION;
+    targetRadius = isNarrow ? 12.2 : DEFAULT_RADIUS;
+    targetFocus.set(DEFAULT_FOCUS.x, DEFAULT_FOCUS.y, isNarrow ? 0.82 : DEFAULT_FOCUS.z);
     if (snap) {
       curAz = targetAz;
       curEl = targetEl;
@@ -79,7 +80,9 @@ export function createOrbitCamera(aspect) {
     }
   }
 
+  /** 返回当前阻尼是否仍在趋近目标（供暂停态继续按需刷新直至彻底静止） */
   function update(dt, snap = false) {
+    let stillMoving = false;
     if (snap) {
       curAz = targetAz;
       curEl = targetEl;
@@ -91,21 +94,37 @@ export function createOrbitCamera(aspect) {
       curEl += (targetEl - curEl) * k;
       curRadius += (targetRadius - curRadius) * k;
       curFocus.lerp(targetFocus, k);
+
+      const err =
+        Math.abs(targetAz - curAz) +
+        Math.abs(targetEl - curEl) +
+        Math.abs(targetRadius - curRadius) * 0.1 +
+        curFocus.distanceTo(targetFocus);
+      if (err > 1e-4) {
+        stillMoving = true;
+      } else {
+        curAz = targetAz;
+        curEl = targetEl;
+        curRadius = targetRadius;
+        curFocus.copy(targetFocus);
+      }
     }
     applyTransform();
+    return stillMoving;
   }
 
   function resize(width, height) {
     const safeW = Math.max(1, width);
     const safeH = Math.max(1, height);
     const aspectNow = safeW / safeH;
+    isNarrow = aspectNow < 0.72;
     camera.aspect = aspectNow;
-    // 窄屏竖构图轻微放宽垂直 FOV，确保池面主景与岸畔地标不被左右过度裁切
-    camera.fov = aspectNow < 0.72 ? 46 : 38;
+    // 窄屏竖构图适度放宽垂直 FOV 并微调池面纵向居中，避免顶部大片空沙与底部胶囊压岸
+    camera.fov = isNarrow ? 45 : 38;
     camera.updateProjectionMatrix();
   }
 
-  applyTransform();
+  resetPose(true);
 
   return {
     camera,
