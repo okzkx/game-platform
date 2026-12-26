@@ -1165,7 +1165,7 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
   const randPier = createRng(71229);
 
   const pierPieces = [];
-  function registerPierPiece(mesh, mass = 1.0, floatOffset = 0.015) {
+  function registerPierPiece(mesh, mass = 1.0, floatOffset = 0.015, isTallPost = false) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     if (mesh.material !== pierLampGlowMat) {
@@ -1176,6 +1176,7 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
       mesh,
       mass,
       floatOffset,
+      isTallPost,
       restPos: mesh.position.clone(),
       restQuat: mesh.quaternion.clone(),
       startPos: mesh.position.clone(),
@@ -1239,7 +1240,7 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
       lower.castShadow = true;
       lower.customDepthMaterial = jellySpring.sharedDepthMaterial;
       pileGroup.add(upper, lower);
-      registerPierPiece(pileGroup, 1.45, -0.02);
+      registerPierPiece(pileGroup, 1.45, -0.01, true);
       const topPt = new THREE.Vector3(px, 2.44, pz);
       if (s < 0) postTops.left.push(topPt);
       else postTops.right.push(topPt);
@@ -1369,7 +1370,7 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
     .addScaledVector(pierSide, 0.11)
     .addScaledVector(_up, 0.012);
   lampPostGrp.rotation.y = pierYaw - 0.65;
-  registerPierPiece(lampPostGrp, 0.9, 0.025);
+  registerPierPiece(lampPostGrp, 0.9, 0.015, true);
 
   let pierMode = 'intact';
   let reassembleT = 0;
@@ -1442,10 +1443,18 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
           const sub = targetFloatY - pos.y;
           p.vel.y += sub * 14.0 * dt;
           p.vel.y *= Math.exp(-dt * 4.5);
-          p.vel.x *= Math.exp(-dt * 1.8);
-          p.vel.z *= Math.exp(-dt * 1.8);
-          p.angVel.multiplyScalar(Math.exp(-dt * 2.8));
+          p.vel.x *= Math.exp(-dt * 1.9);
+          p.vel.z *= Math.exp(-dt * 1.9);
+          p.angVel.multiplyScalar(Math.exp(-dt * 3.4));
           pos.y += Math.sin(elapsedSec * 2.1 + p.buoyPhase) * 0.0028;
+
+          // 落水后木板平浮、长木桩顺水平倒漂浮，避免直插水面如乱签
+          const settleRate = 1 - Math.exp(-dt * 4.2);
+          const targetRx = p.isTallPost ? Math.PI * 0.5 : 0;
+          const curRx = Math.atan2(Math.sin(p.mesh.rotation.x), Math.cos(p.mesh.rotation.x));
+          const curRz = Math.atan2(Math.sin(p.mesh.rotation.z), Math.cos(p.mesh.rotation.z));
+          p.mesh.rotation.x = lerp(curRx, targetRx + Math.sin(elapsedSec * 1.8 + p.buoyPhase) * 0.05, settleRate);
+          p.mesh.rotation.z = lerp(curRz, Math.cos(elapsedSec * 1.5 + p.buoyPhase) * 0.06, settleRate);
         }
 
         pos.addScaledVector(p.vel, dt);
@@ -1453,13 +1462,13 @@ export function createIslandProps({ jellySpring, terrain, stage, proceduralAsset
           const bdx = pos.x - boatState.worldPos.x;
           const bdz = pos.z - boatState.worldPos.z;
           const bDist = Math.hypot(bdx, bdz);
-          if (bDist < 0.65 && bDist > 1e-4) {
+          if (bDist < 0.85 && bDist > 1e-4) {
             const nx = bdx / bDist;
             const nz = bdz / bDist;
-            pos.x = boatState.worldPos.x + nx * 0.65;
-            pos.z = boatState.worldPos.z + nz * 0.65;
-            p.vel.x += nx * 0.42;
-            p.vel.z += nz * 0.42;
+            pos.x = boatState.worldPos.x + nx * 0.85;
+            pos.z = boatState.worldPos.z + nz * 0.85;
+            p.vel.x += nx * 0.36;
+            p.vel.z += nz * 0.36;
           }
         }
         if (pos.x < -bound) { pos.x = -bound; p.vel.x = Math.abs(p.vel.x) * 0.4; }

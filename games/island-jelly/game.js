@@ -40,6 +40,8 @@ const giantCrab = createGiantCrab({
   terrain,
   islandProps,
   lightingState,
+  stage,
+  proceduralAssets,
   onStateChange: (awake) => {
     hud.setWakeStateUI(awake);
   },
@@ -445,7 +447,7 @@ function tick(now) {
     dt,
     snap,
     elapsedSec,
-    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'RISING' || giantCrab.getState() === 'SETTLING',
+    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'WAKING' || giantCrab.getState() === 'SETTLING',
   );
 
   if (warmupFramesLeft > 0) {
