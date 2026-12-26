@@ -1,4 +1,4 @@
-// L4 应用编排根：组装正交微距舞台、3-Pass 后期、五层噪声地层、无罩透明水体、分区交互、编辑风 HUD、声景与 GP_GAME_SDK v1
+// L4 应用编排根：组装正交微距舞台、4 级金字塔后期、七层尖灭地层、无罩透明水体、分区交互、编辑风 HUD、声景与 GP_GAME_SDK v1
 
 import { createAudioEngine } from './src/audio.js';
 import { createEcosystem } from './src/ecosystem.js';
@@ -250,7 +250,7 @@ const interaction = createInteraction({
   onFirstUserGesture: () => {
     audio.unlock();
     if (!hintFadeTimer) {
-      hintFadeTimer = window.setTimeout(() => hud.fadeBottomHint(), 8000);
+      hintFadeTimer = window.setTimeout(() => hud.fadeBottomHint(), 3000);
     }
   },
 });
@@ -436,7 +436,7 @@ function tick(now) {
   const simDt = userPaused ? 0 : dt;
   elapsedSec += simDt;
 
-  const snap = lightingState.update(simDt);
+  const snap = lightingState.update(dt, simDt);
   jellySpring.setSoftness(snap.softness);
   if (simDt > 0) {
     jellySpring.step(simDt, elapsedSec);
@@ -446,6 +446,12 @@ function tick(now) {
     islandProps.update(simDt, snap, water, elapsedSec);
     ecosystem.update(simDt, snap, water, elapsedSec);
     audio.update?.(simDt, snap);
+  } else {
+    // 暂停定格期间仍实时响应昼夜、主题、水体清澈度与物种显隐切换
+    terrain.update(0, snap, elapsedSec);
+    water.syncPausedVisuals?.(snap, elapsedSec);
+    islandProps.syncVisibility?.(snap);
+    ecosystem.syncVisibility?.(snap);
   }
   hud.syncDynamicReadouts(snap);
 

@@ -258,21 +258,23 @@ vec3 evalDisplayBackdrop(vec2 uv) {
   }
 
   if (uMoonAlpha > 0.005) {
-    // 位于右侧控制浮卡左侧安全区：内芯亮白 + 近晕/远晕双层指数冷蓝大气光晕（半径 >= 5 倍月盘）
+    // 位于右侧控制浮卡左侧安全区：象牙暖白月盘 (#f4f1e6) + 柔和月海 + 内外双层宽大气晕（外晕半径 >= 5 倍月盘）
     vec2 moonCenter = vec2(0.70, 0.84);
     vec2 dm = uv - moonCenter;
     dm.x *= aspect;
     float r = length(dm);
-    float moonR = 0.026;
-    float disc = smoothstep(moonR + 0.0025, moonR - 0.0012, r);
+    float moonR = 0.025;
+    float disc = smoothstep(moonR + 0.0032, moonR - 0.0014, r);
     float maria = sin(dm.x * 135.0 + 1.1) * cos(dm.y * 120.0 - 0.8) * 0.5 + 0.5;
-    float moonShade = mix(0.91, 1.0, maria);
+    float mariaB = sin(dm.x * 78.0 - dm.y * 92.0 + 2.4) * 0.5 + 0.5;
+    float moonShade = mix(0.87, 1.0, maria * 0.65 + mariaB * 0.35);
 
-    float nearHalo = exp(-r * 14.5) * 0.42;
-    float farHalo  = exp(-r * 4.4) * 0.20;
-    vec3 discCol = vec3(0.957, 0.969, 1.0) * moonShade * disc * 0.92;
-    vec3 haloCol = vec3(0.498, 0.612, 0.847) * (nearHalo + farHalo);
-    bg += (discCol + haloCol) * uMoonAlpha;
+    float innerHalo = exp(-r * 13.5) * 0.50;
+    float outerHalo = exp(-r * 2.8) * 0.34;
+    vec3 discCol = vec3(0.957, 0.925, 0.831) * moonShade * disc * 0.98;
+    vec3 innerCol = vec3(0.84, 0.86, 0.94) * innerHalo;
+    vec3 outerCol = vec3(0.46, 0.62, 0.90) * outerHalo;
+    bg += (discCol + innerCol + outerCol) * uMoonAlpha;
   }
 
   return clamp(bg, 0.0, 1.0);
@@ -532,6 +534,22 @@ export function createStageAndPost(container) {
   let shakeClock = 0;
   const _shakeOffset = new THREE.Vector3();
 
+  // 聚焦生物呼吸指示环（点击物种弹出博物卡时清晰圈示当前追踪目标）
+  const focusRingGeo = new THREE.RingGeometry(0.16, 0.195, 32);
+  const focusRingMat = new THREE.MeshBasicMaterial({
+    color: '#fff6e0',
+    transparent: true,
+    opacity: 0.72,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const focusRingMesh = new THREE.Mesh(focusRingGeo, focusRingMat);
+  focusRingMesh.visible = false;
+  focusRingMesh.renderOrder = 10;
+  scene.add(focusRingMesh);
+  const _focusWorldPt = new THREE.Vector3();
+
   let viewW = 1280;
   let viewH = 720;
   let currentDpr = clamp(window.devicePixelRatio || 1, 1.0, 1.5);
@@ -566,7 +584,8 @@ export function createStageAndPost(container) {
     compositeMat.uniforms.uResolution.value.set(pw, ph);
 
     const aspect = viewW / viewH;
-    const halfH = aspect < 1.0 ? FRUSTUM_HALF_H / clamp(aspect * 0.88, 0.42, 1.0) : FRUSTUM_HALF_H;
+    // 竖屏按宽度留出舒适左右留白，避免 412px 手机端裁切方块左右角
+    const halfH = aspect < 1.0 ? (FRUSTUM_HALF_H * 1.04) / clamp(aspect * 0.94, 0.45, 1.0) : FRUSTUM_HALF_H;
     camera.left = -halfH * aspect;
     camera.right = halfH * aspect;
     camera.top = halfH;
@@ -578,16 +597,16 @@ export function createStageAndPost(container) {
   function updateCameraOffset() {
     if (viewW >= 820 && orbit.panelOffsetFactor > 0.005) {
       const shiftX = (252 * 0.44 + 14) * orbit.panelOffsetFactor;
-      camera.setViewOffset(viewW, viewH, shiftX, -viewH * 0.015, viewW, viewH);
+      camera.setViewOffset(viewW, viewH, shiftX, -viewH * 0.025, viewW, viewH);
     } else if (viewW < 720) {
-      const drawerPx = orbit.panelExpanded ? Math.min(viewH * 0.44, 340) : 62;
-      camera.setViewOffset(viewW, viewH, 0, drawerPx * 0.44, viewW, viewH);
+      const drawerPx = orbit.panelExpanded ? Math.min(viewH * 0.44, 340) : 76;
+      camera.setViewOffset(viewW, viewH, 0, drawerPx * 0.65, viewW, viewH);
     } else {
       camera.clearViewOffset();
     }
   }
 
-  function syncCameraPose(dt = 0.016) {
+  function syncCameraPose(dt = 0.016, elapsedSec = 0) {
     // 动态跟踪游动生物/海盗船/唤醒巨蟹，目标隐藏时自动失焦
     if (orbit.focusActive && orbit.focusTracker) {
       if (typeof orbit.focusTracker.isAlive === 'function' && !orbit.focusTracker.isAlive()) {
@@ -595,7 +614,10 @@ export function createStageAndPost(container) {
         orbit.onAutoClearFocus?.();
       } else if (typeof orbit.focusTracker.getWorldPos === 'function') {
         const pt = orbit.focusTracker.getWorldPos();
-        if (pt) orbit.focusPos.copy(baseTarget).lerp(pt, 0.78);
+        if (pt) {
+          _focusWorldPt.copy(pt);
+          orbit.focusPos.copy(baseTarget).lerp(pt, 0.78);
+        }
       }
     }
 
@@ -642,6 +664,17 @@ export function createStageAndPost(container) {
     camera.zoom = orbit.zoom;
     camera.updateProjectionMatrix();
 
+    // 暖白呼吸圆环实时指示当前聚焦生物位置（仅小中体生物显示，巨蟹本体足够醒目无需圈示）
+    const showRing = orbit.focusActive && (!orbit.focusTracker || orbit.focusTracker.id !== 'giant_crab');
+    focusRingMesh.visible = showRing;
+    if (showRing) {
+      const pulse = 1.0 + Math.sin((elapsedSec * Math.PI * 2) / 1.6) * 0.14;
+      focusRingMesh.position.copy(_focusWorldPt);
+      focusRingMesh.quaternion.copy(camera.quaternion);
+      focusRingMesh.scale.setScalar(pulse * (orbit.focusTracker?.id === 'boat' ? 1.85 : 1.0));
+      focusRingMat.opacity = 0.56 + 0.22 * Math.sin((elapsedSec * Math.PI * 2) / 1.6);
+    }
+
     const zoomNorm = clamp((orbit.zoom - 0.85) / 1.8, 0, 1);
     compositeMat.uniforms.uFocusHalfBand.value = lerp(0.185, 0.125, zoomNorm);
   }
@@ -665,6 +698,7 @@ export function createStageAndPost(container) {
   function focusOnWorldPoint(point, zoomLevel = 1.95) {
     orbit.focusActive = true;
     orbit.focusTracker = null;
+    _focusWorldPt.copy(point);
     orbit.focusPos.copy(baseTarget).lerp(point, 0.76);
     orbit.targetZoom = clamp(Math.max(orbit.userZoom, zoomLevel), 1.45, 2.85);
   }
@@ -675,7 +709,10 @@ export function createStageAndPost(container) {
     orbit.focusActive = true;
     orbit.focusTracker = tracker;
     const pt = tracker.getWorldPos?.();
-    if (pt) orbit.focusPos.copy(baseTarget).lerp(pt, 0.78);
+    if (pt) {
+      _focusWorldPt.copy(pt);
+      orbit.focusPos.copy(baseTarget).lerp(pt, 0.78);
+    }
     orbit.targetZoom = clamp(Math.max(orbit.userZoom, tracker.zoom || 2.15), 1.45, 2.85);
   }
 
@@ -718,13 +755,14 @@ export function createStageAndPost(container) {
     rimLight.color.copy(snap.rimColor);
     rimLight.intensity = snap.rimIntensity;
 
-    // 5 盏常驻点光源平滑调强度，零着色器重编译
+    // 5 盏常驻点光源平滑调强度，零着色器重编译（灯塔与提灯白天彻底归零杜绝日间泛光）
     const n = snap.nightFactor;
+    const lampNight = clamp((n - 0.18) / 0.52, 0, 1);
     const boatOn = snap.speciesVisible?.boat ?? true;
-    poolGlowLight.intensity = lerp(0.32, 0.68, n) * (1 - snap.turbidity * 0.78);
-    lighthouseLight.intensity = n > 0.001 ? 2.2 * n : 0.0001;
-    pierLampLight.intensity = n > 0.001 ? 1.55 * n : 0.0001;
-    boatLampLight.intensity = n > 0.001 && boatOn ? 0.92 * n : 0.0001;
+    poolGlowLight.intensity = lerp(0.28, 0.68, n) * (1 - snap.turbidity * 0.78);
+    lighthouseLight.intensity = lampNight > 0.001 ? 2.4 * lampNight : 0.0001;
+    pierLampLight.intensity = lampNight > 0.001 ? 1.6 * lampNight : 0.0001;
+    boatLampLight.intensity = lampNight > 0.001 && boatOn ? 0.95 * lampNight : 0.0001;
 
     scene.environmentIntensity = snap.envIntensity;
 
@@ -798,7 +836,7 @@ export function createStageAndPost(container) {
 
   function renderFrame(dt, snap, elapsedSec, highMotion = false) {
     renderer.info.reset();
-    syncCameraPose(dt);
+    syncCameraPose(dt, elapsedSec);
     syncLighting(snap, elapsedSec);
 
     frameCounter += 1;
@@ -839,10 +877,13 @@ export function createStageAndPost(container) {
   }
 
   function dispose() {
+    sunLight.dispose();
     sceneRT.dispose();
     for (let i = 0; i < downRTs.length; i += 1) downRTs[i].dispose();
     for (let i = 0; i < upRTs.length; i += 1) upRTs[i].dispose();
     envRT.dispose();
+    focusRingGeo.dispose();
+    focusRingMat.dispose();
     triGeo.dispose();
     extractMat.dispose();
     downMat.dispose();

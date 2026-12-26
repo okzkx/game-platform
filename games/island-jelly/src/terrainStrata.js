@@ -188,17 +188,17 @@ function buildIslandCrownGeometry() {
   const segR = 24;
   const segA = 64;
   const wallRows = 8;
-  const wallDepth = 0.54; // 小于 0.86 坑深，确保沉睡态完全隐藏于深坑空腔内零穿模
+  const wallDepth = 0.58; // 小于 0.86 坑深，沉睡态完全藏于深坑空腔内，起身时露出厚实三层岩土断面
 
   const cGrassMid = new THREE.Color('#6f8f47');
   const cGrassBright = new THREE.Color('#95b45f');
   const cGrassDark = new THREE.Color('#4f6d37');
   const cSandRim = new THREE.Color('#c8b68e');
-  const cHumus = new THREE.Color('#6e4c30');
-  const cLeached = new THREE.Color('#c9beab');
-  const cClay = new THREE.Color('#954a2b');
-  const cUnder = new THREE.Color('#443224');
-  const cRoot = new THREE.Color('#2c1e14');
+  const cHumus = new THREE.Color('#6b4a2e');
+  const cLeached = new THREE.Color('#e8dcc0');
+  const cClay = new THREE.Color('#b5482a');
+  const cUnder = new THREE.Color('#3a2a1e');
+  const cRoot = new THREE.Color('#281c13');
   const tmpC = new THREE.Color();
 
   // 按极角与径向因子计算山帽轮廓世界坐标（限制在切片内边距 0.14 内）
@@ -321,13 +321,13 @@ function buildIslandCrownGeometry() {
       const b = a + 1;
       const c = a + (segA + 1);
       const d = c + 1;
-      // 外法线朝向坑壁外侧
+      // 外法线朝向山帽外部（绕序匹配顺时针极角，防止背面剔除）
       wallIdx[ptr++] = a;
-      wallIdx[ptr++] = c;
-      wallIdx[ptr++] = b;
       wallIdx[ptr++] = b;
       wallIdx[ptr++] = c;
+      wallIdx[ptr++] = b;
       wallIdx[ptr++] = d;
+      wallIdx[ptr++] = c;
     }
   }
   const wallGeo = new THREE.BufferGeometry();
@@ -372,7 +372,7 @@ function buildIslandCrownGeometry() {
       const b = a + 1;
       const c = a + (segA + 1);
       const d = c + 1;
-      // 反向绕序使法线朝下（-Y）
+      // 闭合底部凹凸泥岩穹顶，绕序令法线严格朝下（-Y）
       botIdx[ptr++] = a;
       botIdx[ptr++] = c;
       botIdx[ptr++] = b;
@@ -704,12 +704,13 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
   baseTerrainMesh.customDepthMaterial = jellySpring.sharedDepthMaterial;
   group.add(baseTerrainMesh);
 
-  // 2. 三合一独立可掀山帽网格（顶面草皮 + 粗糙岩土垂直断面 + 穹顶底面）
+  // 2. 三合一独立可掀山帽网格（顶面草皮 + 粗糙岩土垂直断面 + 穹顶底面，完全不透明双面防穿帮）
   const crownMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
+    roughness: 0.90,
     metalness: 0.0,
-    envMapIntensity: 0.34,
+    envMapIntensity: 0.30,
+    side: THREE.DoubleSide,
   });
   jellySpring.injectMaterial(crownMat, { cacheTag: 'gp-island-crown-v2' });
   const crownGeo = buildIslandCrownGeometry();
@@ -744,6 +745,7 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
         `#include <common>
         varying float vGpTopY;
         uniform float uTideY;
+        uniform float uNightFactor;
         ${GLSL_NOISE_CHUNK}
         `,
       );
@@ -850,6 +852,16 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
         diffuseColor.rgb = max((col + nFine) * bottomAO, vec3(0.012));
         `,
       );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // 夜间冷蓝月光边缘轮廓光，令深炭基座与午夜深海星空清晰分离
+        if (uNightFactor > 0.05) {
+          float rimN = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.5);
+          totalEmissiveRadiance += vec3(0.32, 0.48, 0.78) * rimN * 0.30 * uNightFactor;
+        }
+        `,
+      );
     },
   });
 
@@ -944,6 +956,8 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
   groundShadowMesh.renderOrder = -2;
   group.add(groundShadowMesh);
 
+  const shadowDayColor = new THREE.Color('#ffffff');
+  const shadowNightHaloColor = new THREE.Color('#3c5e94');
   let highWaterMark = 2.16;
 
   function update(dt, snap, elapsedSec) {
@@ -956,11 +970,12 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
     sharedUniforms.uNightFactor.value = snap.nightFactor;
     sharedUniforms.uSunDir.value.copy(snap.sunDir);
 
-    // 底部悬浮柔影随果冻垂直呼吸做 ±4% 轻盈收放，并沿主光反方向偏出底缘营造清晰悬空感
+    // 底部悬浮柔影：日间暖棕柔影随呼吸轻盈收放，夜间转为淡冷蓝月光底晕托起深色基座轮廓
     const breathMod = 1.0 - clamp(jellySpring.state.squash * 0.16, -0.05, 0.05);
-    groundShadowMat.opacity = lerp(0.96, 0.42, snap.nightFactor) * breathMod;
-    groundShadowMesh.position.x = lerp(0.34, -0.10, snap.nightFactor) - snap.sunDir.x * 0.24;
-    groundShadowMesh.position.z = lerp(0.24, 0.20, snap.nightFactor) - snap.sunDir.z * 0.18;
+    groundShadowMat.color.copy(shadowDayColor).lerp(shadowNightHaloColor, snap.nightFactor);
+    groundShadowMat.opacity = lerp(0.96, 0.36, snap.nightFactor) * breathMod;
+    groundShadowMesh.position.x = lerp(0.34, -0.06, snap.nightFactor) - snap.sunDir.x * 0.22;
+    groundShadowMesh.position.z = lerp(0.24, 0.14, snap.nightFactor) - snap.sunDir.z * 0.16;
     groundShadowMesh.scale.setScalar(1.0 + jellySpring.state.squash * 0.035);
   }
 

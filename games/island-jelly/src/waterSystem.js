@@ -1,4 +1,4 @@
-// L2 高清流体水体与水下光学层：144×144 自适应子步 CFL 波动求解、片元高频微浪与太阳闪点、水壁斜光纹、独立加色焦散层（保 Alpha）、7 组交叉光柱、140 贴图空心气泡与 20 双环蕾丝涟漪
+// L2 高清流体水体与水下光学层：144×144 1/120s 固定步长黏性波动求解、片元微浪与太阳闪点、水壁斜光纹、独立加色焦散层（保 Alpha）、7 组交叉光柱、92 颗聚簇空心气泡与 24 组双环蕾丝涟漪
 
 import * as THREE from 'three';
 import { GLSL_JELLY_DEFORM_CHUNK } from './jellySpring.js';
@@ -73,33 +73,33 @@ vec3 srgbToLinear(vec3 c) {
   return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
-/** 叠加 4 组解析方向高频小波与细噪声梯度，在片元级雕出波光粼粼的微浪法线 */
-vec3 perturbMicroWaveNormal(vec3 baseN, vec2 p, float t, float wStr) {
-  float ampScale = 0.55 + wStr * 0.65;
+/** 叠加 4 组解析方向微浪与细噪声梯度，并在低掠射角温和衰减以维持清透果冻玻璃水面 */
+vec3 perturbMicroWaveNormal(vec3 baseN, vec2 p, float t, float wStr, float grazingFade) {
+  float ampScale = (0.34 + wStr * 0.42) * grazingFade;
   vec2 grad = vec2(0.0);
 
   vec2 d1 = vec2(0.966, 0.259);
-  float ph1 = dot(p, d1) * 18.5 + t * 2.15;
-  grad += d1 * cos(ph1) * 0.052;
+  float ph1 = dot(p, d1) * 14.0 + t * 1.95;
+  grad += d1 * cos(ph1) * 0.026;
 
   vec2 d2 = vec2(0.208, 0.978);
-  float ph2 = dot(p, d2) * 29.0 - t * 2.75;
-  grad += d2 * cos(ph2) * 0.040;
+  float ph2 = dot(p, d2) * 22.0 - t * 2.35;
+  grad += d2 * cos(ph2) * 0.018;
 
   vec2 d3 = vec2(-0.777, 0.629);
-  float ph3 = dot(p, d3) * 44.0 + t * 3.40;
-  grad += d3 * cos(ph3) * 0.028;
+  float ph3 = dot(p, d3) * 34.0 + t * 2.85;
+  grad += d3 * cos(ph3) * 0.0095;
 
   vec2 d4 = vec2(-0.602, -0.799);
-  float ph4 = dot(p, d4) * 66.0 - t * 4.10;
-  grad += d4 * cos(ph4) * 0.019;
+  float ph4 = dot(p, d4) * 52.0 - t * 3.30;
+  grad += d4 * cos(ph4) * 0.0055;
 
-  // 高频噪声微斜率，丰富碎光闪点
-  float eps = 0.022;
-  float n0 = gpNoise2(p * 17.0 + vec2(t * 0.45, -t * 0.35));
-  float nx = gpNoise2((p + vec2(eps, 0.0)) * 17.0 + vec2(t * 0.45, -t * 0.35));
-  float nz = gpNoise2((p + vec2(0.0, eps)) * 17.0 + vec2(t * 0.45, -t * 0.35));
-  grad += vec2(nx - n0, nz - n0) * 1.15;
+  // 柔和低频水波微斜率
+  float eps = 0.032;
+  float n0 = gpNoise2(p * 11.0 + vec2(t * 0.35, -t * 0.28));
+  float nx = gpNoise2((p + vec2(eps, 0.0)) * 11.0 + vec2(t * 0.35, -t * 0.28));
+  float nz = gpNoise2((p + vec2(0.0, eps)) * 11.0 + vec2(t * 0.35, -t * 0.28));
+  grad += vec2(nx - n0, nz - n0) * 0.38;
 
   return normalize(vec3(baseN.x - grad.x * ampScale, baseN.y, baseN.z - grad.y * ampScale));
 }
@@ -107,19 +107,22 @@ vec3 perturbMicroWaveNormal(vec3 baseN, vec2 p, float t, float wStr) {
 void main() {
   if (vDepth < -0.012) discard;
 
-  vec3 N = perturbMicroWaveNormal(normalize(vNormal), vUndeformedPos.xz, uTime, uWaveStrength);
+  vec3 baseN = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
+  float baseNdotV = clamp(dot(baseN, V), 0.0, 1.0);
+  float grazingFade = smoothstep(0.14, 0.56, baseNdotV);
+  vec3 N = perturbMicroWaveNormal(baseN, vUndeformedPos.xz, uTime, uWaveStrength, grazingFade);
   float NdotV = clamp(dot(N, V), 0.0, 1.0);
   float d = max(vDepth, 0.0);
 
-  // 三段晶莹水体光学色板：浅滩 #5cc4ba → 中海 #11808c → 深海 #074659（线性化）
+  // 三段晶莹水体光学色板：浅滩 #5cc4ba → 中海 #11808c → 深海碧青 #105d6e（线性化）
   vec3 shallowDay = vec3(0.112, 0.558, 0.495);
-  vec3 midDay     = vec3(0.008, 0.218, 0.265);
-  vec3 deepDay    = vec3(0.003, 0.064, 0.102);
+  vec3 midDay     = vec3(0.009, 0.235, 0.280);
+  vec3 deepDay    = vec3(0.006, 0.102, 0.138);
 
-  vec3 shallowNight = vec3(0.028, 0.215, 0.255);
-  vec3 midNight     = vec3(0.003, 0.068, 0.112);
-  vec3 deepNight    = vec3(0.002, 0.014, 0.032);
+  vec3 shallowNight = vec3(0.026, 0.210, 0.252);
+  vec3 midNight     = vec3(0.004, 0.068, 0.114);
+  vec3 deepNight    = vec3(0.002, 0.018, 0.038);
 
   vec3 colClear = mix(shallowDay, midDay, smoothstep(0.04, 0.48, d));
   colClear = mix(colClear, deepDay, smoothstep(0.42, 1.52, d));
@@ -130,67 +133,68 @@ void main() {
   vec3 waterCol = mix(colClear, colNight, uNightFactor);
 
   // 浪峰透光：波峰隆起时混入清透青翠次表面亮色
-  float crestMask = smoothstep(0.008, 0.042, vWaveAmp) * smoothstep(0.06, 0.35, d);
-  vec3 crestCol = mix(vec3(0.34, 0.87, 0.72), vec3(0.08, 0.38, 0.44), uNightFactor);
-  waterCol = mix(waterCol, crestCol, crestMask * 0.32 * (1.0 - uTurbidity * 0.65));
+  float crestMask = smoothstep(0.012, 0.046, vWaveAmp) * smoothstep(0.06, 0.35, d);
+  vec3 crestCol = mix(vec3(0.32, 0.84, 0.70), vec3(0.07, 0.34, 0.42), uNightFactor);
+  waterCol = mix(waterCol, crestCol, crestMask * 0.26 * (1.0 - uTurbidity * 0.75));
 
-  // 全池褐绿浑浊态（巨蟹破土时海水、潮池、浪峰与油膜同步浑浊）
-  vec3 turbShallow = vec3(0.265, 0.232, 0.085); // #8c8452
-  vec3 turbMid     = vec3(0.112, 0.102, 0.034); // #5e5a34
-  vec3 turbDeep    = vec3(0.042, 0.039, 0.014); // #3a3820
+  // 全池饱和褐绿浑浊态（#7e7f55 → #6b5a3a → 深褐橄榄，边缘平滑退让护住玻璃清边）
+  vec3 turbShallow = vec3(0.245, 0.255, 0.092); // #7e7f55 暖橄榄褐绿
+  vec3 turbMid     = vec3(0.148, 0.128, 0.044); // #6b5a3a 泥土褐绿
+  vec3 turbDeep    = vec3(0.066, 0.056, 0.020); // 深褐绿
   vec3 turbidCol = mix(turbShallow, turbMid, smoothstep(0.05, 0.55, d));
   turbidCol = mix(turbidCol, turbDeep, smoothstep(0.50, 1.45, d));
-  // 浑浊态水面油膜斑块（覆盖率约 18%）
-  float oilPatch = smoothstep(0.54, 0.72, gpFbm2(vUndeformedPos.xz * 2.4 + vec2(uTime * 0.08, -uTime * 0.06)) * 0.5 + 0.5);
-  turbidCol = mix(turbidCol, vec3(0.148, 0.122, 0.038), oilPatch * 0.36);
-  waterCol = mix(waterCol, turbidCol, uTurbidity * 0.90);
+  float edgeQuiet = smoothstep(0.02, 0.12, abs(vEdgeDist));
+  float oilPatch = smoothstep(0.56, 0.74, gpFbm2(vUndeformedPos.xz * 2.2 + vec2(uTime * 0.07, -uTime * 0.05)) * 0.5 + 0.5) * edgeQuiet;
+  turbidCol = mix(turbidCol, vec3(0.175, 0.145, 0.042), oilPatch * 0.32);
+  waterCol = mix(waterCol, turbidCol, uTurbidity * 0.84);
 
-  // 菲涅耳天空/宣纸微反射（克制白雾感，保全通透碧青水色）
-  float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 4.6);
+  // 受控菲涅耳反射（硬上限 0.48，暖纸天光与水体基色柔混，低角绝不泛白成霜雪）
+  float fresnel = min(0.02 + 0.98 * pow(1.0 - NdotV, 4.6), 0.48);
   vec3 skyLin = srgbToLinear(uBgCenterSRGB);
-  waterCol = mix(waterCol, skyLin, fresnel * mix(0.18, 0.07, uNightFactor));
+  vec3 reflTint = mix(waterCol * 1.45 + vec3(0.03, 0.08, 0.09), skyLin, mix(0.42, 0.24, uNightFactor));
+  waterCol = mix(waterCol, reflTint, fresnel * mix(0.32, 0.18, uNightFactor) * (1.0 - uTurbidity * 0.55));
 
-  // 太阳高光 + 收束于高光反射带内的闪烁太阳闪点（杜绝全屏白点碎屑）
+  // 太阳高光与克制闪烁星点（高阈值收束，浑浊态与夜景大幅收敛）
   vec3 L = normalize(uSunDir);
   vec3 H = normalize(L + V);
   float ndh = max(dot(N, H), 0.0);
-  float specBroad = pow(ndh, 320.0) * mix(0.65, 0.14, uNightFactor);
-  float tickStep = floor(uTime * 11.0) * 0.073;
-  float sparkNoise = gpNoise2(vUndeformedPos.xz * 36.0 + vec2(tickStep * 7.3, -tickStep * 5.9));
-  float glintGate = smoothstep(0.982, 0.998, ndh) * smoothstep(0.62, 0.90, sparkNoise);
-  float sunGlint = glintGate * mix(3.2, 0.72, uNightFactor) * smoothstep(0.14, 0.50, L.y);
+  float specBroad = clamp(pow(ndh, 210.0) * mix(0.55, 0.18, uNightFactor), 0.0, 0.65);
+  float tickStep = floor(uTime * 10.0) * 0.073;
+  float sparkNoise = gpNoise2(vUndeformedPos.xz * 34.0 + vec2(tickStep * 7.3, -tickStep * 5.9));
+  float glintGate = smoothstep(0.986, 0.9985, ndh) * smoothstep(0.68, 0.92, sparkNoise) * grazingFade;
+  float sunGlint = clamp(glintGate * mix(2.4, 0.45, uNightFactor) * smoothstep(0.14, 0.50, L.y), 0.0, 1.4);
   vec3 glintCol = mix(mix(vec3(1.0, 0.96, 0.86), uSunColor, 0.4), vec3(0.76, 0.88, 1.0), uNightFactor);
-  waterCol += glintCol * (specBroad + sunGlint) * (1.0 - uTurbidity * 0.78);
+  waterCol += glintCol * (specBroad + sunGlint) * (1.0 - uTurbidity * 0.90);
 
-  // 双频蕾丝岸线白沫：贴岸实线细边 + 双频噪声打碎有机蕾丝网（浑浊态染成土米色）
-  float shoreSolid = (1.0 - smoothstep(0.005, 0.024, d)) * smoothstep(-0.008, 0.009, d);
-  float laceBand = (1.0 - smoothstep(0.012, 0.088, d)) * smoothstep(0.004, 0.022, d);
+  // 双频蕾丝岸线白沫 + 仅限真实强划水波峰触发的能量白沫（静态海面零白噪）
+  float shoreSolid = (1.0 - smoothstep(0.005, 0.022, d)) * smoothstep(-0.008, 0.009, d);
+  float laceBand = (1.0 - smoothstep(0.012, 0.084, d)) * smoothstep(0.004, 0.022, d);
   float nA = gpNoise2(vUndeformedPos.xz * 12.5 + vec2(uTime * 0.18, -uTime * 0.12));
   float nB = gpNoise2(vUndeformedPos.xz * 25.0 - vec2(uTime * 0.14, uTime * 0.20));
-  float laceWeb = smoothstep(0.27, 0.56, nA * nB * 2.15) * laceBand;
-  float energyFoam = smoothstep(0.13, 0.44, vEnergy) * (0.45 + 0.55 * nA) * 0.62;
-  float foamMask = clamp(shoreSolid * 0.78 + laceWeb * 0.68 + energyFoam, 0.0, 0.88);
-  vec3 foamDay = mix(vec3(0.96, 0.97, 0.94), vec3(0.48, 0.42, 0.24), uTurbidity * 0.85);
-  vec3 foamNight = vec3(0.48, 0.66, 0.74);
+  float laceWeb = smoothstep(0.30, 0.58, nA * nB * 2.15) * laceBand;
+  float energyFoam = smoothstep(0.42, 0.86, vEnergy) * smoothstep(0.005, 0.022, abs(vWaveAmp)) * (0.45 + 0.55 * nA) * 0.46;
+  float foamMask = clamp(shoreSolid * 0.76 + laceWeb * 0.64 + energyFoam, 0.0, 0.82);
+  vec3 foamDay = mix(vec3(0.96, 0.97, 0.94), vec3(0.52, 0.46, 0.24), uTurbidity * 0.85);
+  vec3 foamNight = vec3(0.44, 0.62, 0.72);
   vec3 foamCol = mix(foamDay, foamNight, uNightFactor * 0.78);
-  waterCol = mix(waterCol, foamCol, foamMask * mix(1.0, 0.42, uNightFactor));
+  waterCol = mix(waterCol, foamCol, foamMask * mix(1.0, 0.36, uNightFactor));
 
-  // 夜间克制微荧光星点（覆盖率 <= 0.6%，仅点缀岸线与强划水波痕，保持深海静谧靛蓝）
+  // 夜间克制微荧光星点（仅点缀岸线与强划水波痕）
   if (uNightFactor > 0.22 && uTurbidity < 0.75) {
     float nFade = smoothstep(0.22, 0.82, uNightFactor) * (1.0 - uTurbidity);
-    float bioSpark = smoothstep(0.93, 0.99, gpNoise2(vUndeformedPos.xz * 28.0 + vec2(uTime * 0.24, -uTime * 0.18)));
-    float shoreZone = (1.0 - smoothstep(0.01, 0.16, d)) * smoothstep(0.0, 0.02, d);
-    float wakeZone = smoothstep(0.42, 0.86, vEnergy) * (0.35 + 0.65 * bioSpark);
-    float bioMask = (shoreZone * (0.14 + 0.86 * bioSpark) + wakeZone * 0.85) * nFade;
-    waterCol += vec3(0.15, 0.88, 0.74) * bioMask * 0.48;
+    float bioSpark = smoothstep(0.94, 0.992, gpNoise2(vUndeformedPos.xz * 28.0 + vec2(uTime * 0.24, -uTime * 0.18)));
+    float shoreZone = (1.0 - smoothstep(0.01, 0.15, d)) * smoothstep(0.0, 0.02, d);
+    float wakeZone = smoothstep(0.52, 0.92, vEnergy) * (0.35 + 0.65 * bioSpark);
+    float bioMask = (shoreZone * (0.12 + 0.88 * bioSpark) + wakeZone * 0.75) * nFade;
+    waterCol += vec3(0.15, 0.88, 0.74) * bioMask * 0.44;
   }
 
-  // 清澈碧青果冻水体透明度（浅滩透底、中深水饱满润泽）
-  float clearMod = mix(1.32, 0.74, clamp(uClarity, 0.0, 1.0));
-  float alpha = clamp((0.08 + (1.0 - exp(-d * 1.15 * clearMod)) * 0.64) * smoothstep(-0.012, 0.032, vDepth), 0.0, 0.78);
-  alpha = mix(alpha, clamp(0.38 + (1.0 - exp(-d * 1.25)) * 0.44, 0.32, 0.84), uNightFactor * 0.76);
-  alpha = max(alpha, foamMask * 0.78);
-  alpha = mix(alpha, 0.90, uTurbidity * 0.62 * smoothstep(0.015, 0.16, d));
+  // 清澈碧青果冻水体透明度（低角仍保持通透玻璃感）
+  float clearMod = mix(1.28, 0.72, clamp(uClarity, 0.0, 1.0));
+  float alpha = clamp((0.08 + (1.0 - exp(-d * 1.12 * clearMod)) * 0.62) * smoothstep(-0.012, 0.032, vDepth), 0.0, 0.76);
+  alpha = mix(alpha, clamp(0.36 + (1.0 - exp(-d * 1.22)) * 0.42, 0.30, 0.82), uNightFactor * 0.76);
+  alpha = max(alpha, foamMask * 0.72);
+  alpha = mix(alpha, 0.88, uTurbidity * 0.64 * smoothstep(0.015, 0.16, d));
 
   // 顶缘 1.6px 冰蓝弯月面高光边（与实体水晶微边圈互补）
   float edgePx = abs(vEdgeDist) / max(fwidth(vEdgeDist), 1e-4);
@@ -261,10 +265,10 @@ void main() {
   float NdotV = clamp(abs(dot(N, V)), 0.0, 1.0);
   float fresnel = pow(1.0 - NdotV, 3.0);
 
-  // 厚水柱纵深三段清澈青碧渐变（#5cc4ba → #11808c → #074659）
+  // 厚水柱纵深三段清澈青碧渐变（#5cc4ba → #11808c → #105d6e）
   vec3 topDay = vec3(0.118, 0.565, 0.502);
-  vec3 midDay = vec3(0.012, 0.225, 0.275);
-  vec3 botDay = vec3(0.003, 0.068, 0.108);
+  vec3 midDay = vec3(0.012, 0.238, 0.285);
+  vec3 botDay = vec3(0.006, 0.098, 0.132);
   vec3 colDay = mix(topDay, midDay, smoothstep(0.0, 0.42, vWallV));
   colDay = mix(colDay, botDay, smoothstep(0.38, 1.0, vWallV));
 
@@ -280,9 +284,9 @@ void main() {
   float streakVal = (streakA * 0.65 + streakB * 0.35) * streakFade * (1.0 - uTurbidity * 0.92) * mix(0.14, 0.04, uNightFactor);
   col += vec3(0.76, 0.96, 0.94) * streakVal;
 
-  // 全池褐绿浑浊态同步浸染水壁
-  vec3 turbWall = mix(vec3(0.245, 0.212, 0.078), vec3(0.048, 0.044, 0.016), vWallV);
-  col = mix(col, turbWall, uTurbidity * 0.88);
+  // 全池饱和褐绿浑浊态同步浸染水壁
+  vec3 turbWall = mix(vec3(0.245, 0.252, 0.092), vec3(0.068, 0.056, 0.020), vWallV);
+  col = mix(col, turbWall, uTurbidity * 0.84);
 
   // 圆角内折射高光 + 克制菲涅耳反光（保持碧青透明质感不泛白）
   col += vec3(0.76, 0.96, 0.98) * vCornerMask * (0.12 + 0.10 * fresnel) * (1.0 - uNightFactor * 0.55);
@@ -374,9 +378,9 @@ void main() {
   float cWarm = gpCausticPattern(projUv, uTime);
   float cCyan = gpCausticPattern(projUv + vec2(0.032, -0.024), uTime + 0.08);
 
-  float depthCurve = smoothstep(0.02, 0.16, depth) * exp(-depth * 0.62);
-  float clarityCurve = pow(clamp(uClarity, 0.0, 1.0), 1.15);
-  float strength = depthCurve * clarityCurve * turbHide * vUpDot * mix(sunVis * 0.62, 0.06, uNightFactor);
+  float depthCurve = smoothstep(0.02, 0.16, depth) * exp(-depth * 0.60);
+  float clarityCurve = pow(clamp(uClarity, 0.0, 1.0), 1.12);
+  float strength = depthCurve * clarityCurve * turbHide * vUpDot * mix(sunVis * 0.72, 0.07, uNightFactor);
 
   vec3 warmGold = vec3(1.0, 0.89, 0.64);   // #ffe3a3
   vec3 paleCyan = vec3(0.62, 0.91, 0.88);  // #9fe8e0
@@ -420,7 +424,7 @@ void main() {
 }
 `;
 
-// 140 颗带高光空心圆环贴图的水下上升气泡（Points 单 DrawCall，随果冻同步形变）
+// 92 颗带高光空心圆环贴图的水下上升气泡（Points 单 DrawCall，随果冻同步形变）
 const BUBBLE_VERT = /* glsl */ `
 ${GLSL_JELLY_DEFORM_CHUNK}
 attribute float aBubbleSize;
@@ -457,7 +461,7 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
   const group = new THREE.Group();
   group.name = 'WaterSystemGroup';
 
-  // 1. 144×144 圆角双射网格预计算（静静态缓冲全预存，热循环零函数调用与零 GC）
+  // 1. 144×144 圆角双射网格预计算（静态缓冲全预存，热循环零函数调用与零 GC）
   const gridX = new Float32Array(VERT_COUNT);
   const gridZ = new Float32Array(VERT_COUNT);
   const terrainY = new Float32Array(VERT_COUNT);
@@ -757,7 +761,7 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
   shaftMesh.renderOrder = 1;
   group.add(shaftMesh);
 
-  // 6. 20 个双环噪声打碎蕾丝泡沫涟漪对象池（外环 r + 内回波环 0.72r）
+  // 6. 24 组双环同心碎化蕾丝涟漪对象池（外环 r + 延迟内回波环 0.64r）
   const MAX_FOAM = 24;
   const foamGeo = new THREE.PlaneGeometry(2.0, 2.0);
   foamGeo.rotateX(-Math.PI / 2);
@@ -808,29 +812,29 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
         float d = length(c);
         float ang = atan(c.y, c.x);
 
-        // 双环同心扩张：主外环 r1 + 延迟内回波环 r2 = 0.72 * r1
+        // 双环同心扩张：细窄主外环 r1 + 延迟内回波环 r2 = 0.64 * r1
         float prog = 1.0 - (1.0 - vAge) * (1.0 - vAge);
         float rOuter = mix(0.24, 0.92, prog);
-        float rInner = rOuter * 0.72;
-        float bwOuter = mix(0.085, 0.145, vAge);
-        float bwInner = mix(0.070, 0.120, vAge);
+        float rInner = rOuter * 0.64;
+        float bwOuter = mix(0.042, 0.062, vAge);
+        float bwInner = mix(0.034, 0.052, vAge);
 
         float ring1 = smoothstep(bwOuter, 0.0, abs(d - rOuter));
-        float ring2 = smoothstep(bwInner, 0.0, abs(d - rInner)) * 0.68 * smoothstep(0.06, 0.24, vAge);
+        float ring2 = smoothstep(bwInner, 0.0, abs(d - rInner)) * 0.64 * smoothstep(0.10, 0.28, vAge);
 
-        // 极坐标 + 平面双频噪声打碎成细腻泡沫蕾丝，绝无硬边机械圆环
-        float laceA = gpNoise2(vec2(ang * 3.8 + vSeed * 2.1, d * 8.5 - uTime * 0.35));
-        float laceB = gpNoise2(vUv * 9.5 + vec2(vSeed, -uTime * 0.22));
-        float lace = smoothstep(0.28, 0.64, laceA * 0.58 + laceB * 0.42);
+        // 极坐标 + 平面双频噪声打碎成细腻泡沫蕾丝，杜绝厚实白漩涡
+        float laceA = gpNoise2(vec2(ang * 4.2 + vSeed * 2.1, d * 9.0 - uTime * 0.28));
+        float laceB = gpNoise2(vUv * 10.5 + vec2(vSeed, -uTime * 0.20));
+        float lace = smoothstep(0.42, 0.68, laceA * 0.55 + laceB * 0.45);
 
-        float life = pow(1.0 - vAge, 1.5);
-        float a = (ring1 + ring2) * lace * life * mix(0.72, 0.74, uNightFactor);
+        float life = pow(1.0 - vAge, 1.55);
+        float a = (ring1 + ring2) * lace * life * mix(0.48, 0.56, uNightFactor);
         if (a < 0.01) discard;
 
         vec3 dayCol = mix(vec3(0.98, 0.98, 0.95), vec3(0.56, 0.50, 0.30), uTurbidity * 0.85);
         vec3 nightCol = vec3(0.28, 0.86, 0.88);
         vec3 col = mix(dayCol, nightCol, smoothstep(0.35, 0.78, uNightFactor) * (1.0 - uTurbidity * 0.8));
-        gl_FragColor = vec4(col, clamp(a, 0.0, 0.88));
+        gl_FragColor = vec4(col, clamp(a, 0.0, 0.56));
       }
     `,
     transparent: true,
@@ -882,38 +886,49 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
   let dropCursor = 0;
   group.add(dropMesh);
 
-  // 8. 140 颗高光空心圆环贴图水下上升气泡（单 Points DrawCall，告别实心白球）
-  const MAX_BUBBLES = 140;
+  // 8. 92 颗幂律尺寸、沿海带与礁石自然聚簇的空心高光气泡（Points 单 DrawCall，开阔水面留白呼吸）
+  const MAX_BUBBLES = 92;
   const bubblePosArr = new Float32Array(MAX_BUBBLES * 3);
   const bubbleSizeArr = new Float32Array(MAX_BUBBLES);
   const bubbleAlphaArr = new Float32Array(MAX_BUBBLES);
   const bubbleSlots = new Array(MAX_BUBBLES);
 
+  // 7 处水下礁石与海带根部发泡簇心
+  const bubbleClusters = [
+    [-1.45, 1.65, 0.55],
+    [-2.15, 0.95, 0.60],
+    [-0.95, 2.25, 0.50],
+    [-2.45, 2.15, 0.55],
+    [-1.75, -0.35, 0.48],
+    [-0.25, 1.45, 0.45],
+    [-2.55, -0.85, 0.52],
+  ];
+
   for (let i = 0; i < MAX_BUBBLES; i += 1) {
-    // 确定性散布于开阔中深水域
-    const h1 = ((i * 0.6180339887) % 1) * 2 - 1;
-    const h2 = ((i * 0.3819660113 + 0.17) % 1) * 2 - 1;
-    let bx = -1.35 + h1 * 2.15;
-    let bz = 0.85 + h2 * 2.35;
-    // 确保落在切片深水区内
-    if (sdSlice2D(bx, bz) > -0.22 || evalRawTerrainY(bx, bz) > 1.78) {
-      bx = -2.45 + ((i * 0.37) % 1) * 2.4;
-      bz = 0.35 + ((i * 0.59) % 1) * 2.75;
+    const cl = bubbleClusters[i % bubbleClusters.length];
+    const ang = ((i * 2.399963) % (Math.PI * 2));
+    const rad = Math.pow(((i * 0.6180339) % 1), 0.75) * cl[2];
+    let bx = cl[0] + Math.cos(ang) * rad;
+    let bz = cl[1] + Math.sin(ang) * rad;
+    if (sdSlice2D(bx, bz) > -0.24 || evalRawTerrainY(bx, bz) > 1.78) {
+      bx = -2.15 + ((i * 0.37) % 1) * 1.85;
+      bz = 0.55 + ((i * 0.59) % 1) * 2.15;
     }
     const floor = evalRawTerrainY(bx, bz) + 0.06;
     const frac = (i * 0.271) % 1;
+    const sizeU = (i * 0.7548776) % 1;
     bubbleSlots[i] = {
       x: bx,
       z: bz,
       floor,
       y: lerp(floor, 2.02, frac),
-      speed: 0.09 + ((i * 17) % 11) * 0.014,
+      speed: 0.085 + ((i * 17) % 11) * 0.013,
       phase: i * 0.83,
-      swayAmp: 0.016 + (i % 5) * 0.004,
-      size: 0.048 + ((i * 13) % 9) * 0.0085,
+      swayAmp: 0.014 + (i % 5) * 0.004,
+      size: 0.024 + Math.pow(sizeU, 2.2) * 0.056,
     };
     bubbleSizeArr[i] = bubbleSlots[i].size;
-    bubbleAlphaArr[i] = 0.72;
+    bubbleAlphaArr[i] = 0.68;
   }
 
   const bubbleGeo = new THREE.BufferGeometry();
@@ -952,6 +967,32 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
 
   let currentTideY = 2.11;
   let ambientDropTimer = 0.9;
+  let simAcc = 0;
+  let extraCalmDecay = 0;
+
+  /** 复眠期加速平息高度场余波与波能，确保 5 秒内恢复与开屏一致的澄澈镜面 */
+  function calmWaves(dt, strength = 1.0) {
+    extraCalmDecay = Math.max(extraCalmDecay, strength);
+    const decay = Math.exp(-dt * (2.6 + strength * 2.2));
+    for (let i = 0; i < VERT_COUNT; i += 1) {
+      waveCurr[i] *= decay;
+      wavePrev[i] *= decay;
+      waveEnergy[i] *= decay;
+    }
+  }
+
+  /** 暂停状态下同步光学 uniform 与水位视觉，保证调光/清澈度面板即时生效 */
+  function syncPausedVisuals(snap, elapsedSec) {
+    sharedWaterUniforms.uSunDir.value.copy(snap.sunDir);
+    sharedWaterUniforms.uSunColor.value.copy(snap.sunColor);
+    sharedWaterUniforms.uBgCenterSRGB.value.copy(snap.bgCenterSRGB);
+    sharedWaterUniforms.uTideY.value = snap.tideY;
+    sharedWaterUniforms.uClarity.value = snap.clarity;
+    sharedWaterUniforms.uTurbidity.value = snap.turbidity;
+    sharedWaterUniforms.uNightFactor.value = snap.nightFactor;
+    sharedWaterUniforms.uWaveStrength.value = snap.waveStrength;
+    sharedWaterUniforms.uTime.value = elapsedSec;
+  }
 
   function worldToGridX(x) {
     return clamp(Math.round(((x / SLICE_HALF + 1) * 0.5) * WATER_SEG), 1, WATER_SEG - 1);
@@ -1052,17 +1093,17 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
       disturb(rx, rz, 0.012 + waveStr * 0.008, 0, false);
     }
 
-    // 1. 自适应子步 CFL 锁死 144×144 2D 阻尼波动求解（三缓冲引用交换零拷贝、硬上限 alpha<=0.34<0.50）
-    const subSteps = clamp(Math.ceil(dt / 0.0085), 1, 4);
-    const hSub = dt / subSteps;
-    const waveSpeed = 2.35;
-    const cflRatio = (waveSpeed * hSub) / CELL_DX;
-    const alpha = Math.min(0.34, cflRatio * cflRatio);
-    const dampStep = Math.exp(-lerp(1.45, 0.55, waveStr) * hSub);
-    const sloshX = jellySpring.state.vx * 0.0012;
-    const sloshZ = jellySpring.state.vz * 0.0012;
+    // 1. 固定步长 (1/120s) + 空间黏性阻尼 144×144 波动求解（恒定 alpha=0.20 彻底消除变步长棋盘高频噪面）
+    const FIXED_SUB_DT = 1 / 120;
+    const ALPHA = 0.20;
+    const VISC = 0.065;
+    simAcc = Math.min(simAcc + dt, FIXED_SUB_DT * 4);
+    const dampStep = Math.exp(-lerp(2.4, 1.15, waveStr) * FIXED_SUB_DT);
+    const sloshX = jellySpring.state.vx * 0.0009;
+    const sloshZ = jellySpring.state.vz * 0.0009;
 
-    for (let sub = 0; sub < subSteps; sub += 1) {
+    while (simAcc >= FIXED_SUB_DT) {
+      simAcc -= FIXED_SUB_DT;
       for (let iz = 1; iz < WATER_SEG; iz += 1) {
         const row = iz * STRIDE;
         for (let ix = 1; ix < WATER_SEG; ix += 1) {
@@ -1074,16 +1115,19 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
             continue;
           }
           const c = waveCurr[i];
-          const lap = waveCurr[i - 1] + waveCurr[i + 1] + waveCurr[i - STRIDE] + waveCurr[i + STRIDE] - 4 * c;
-          const v = (2 * c - wavePrev[i] + alpha * lap) * dampStep * spongeDamp[i];
-          waveNext[i] = v < -0.16 ? -0.16 : v > 0.16 ? 0.16 : v;
+          const p = wavePrev[i];
+          const lapC = waveCurr[i - 1] + waveCurr[i + 1] + waveCurr[i - STRIDE] + waveCurr[i + STRIDE] - 4 * c;
+          const lapP = wavePrev[i - 1] + wavePrev[i + 1] + wavePrev[i - STRIDE] + wavePrev[i + STRIDE] - 4 * p;
+          // 速度拉普拉斯黏性项选择性衰减 2 格 Nyquist 尖刺，保留平滑长短涟漪
+          const v = (2 * c - p + ALPHA * lapC + VISC * (lapC - lapP)) * dampStep * spongeDamp[i];
+          waveNext[i] = v < -0.14 ? -0.14 : v > 0.14 ? 0.14 : v;
         }
       }
       for (let k = 0; k <= WATER_SEG; k += 1) {
-        waveNext[k] = waveNext[STRIDE + k] * 0.82;
-        waveNext[WATER_SEG * STRIDE + k] = waveNext[(WATER_SEG - 1) * STRIDE + k] * 0.82;
-        waveNext[k * STRIDE] = waveNext[k * STRIDE + 1] * 0.82;
-        waveNext[k * STRIDE + WATER_SEG] = waveNext[k * STRIDE + WATER_SEG - 1] * 0.82;
+        waveNext[k] = waveNext[STRIDE + k] * 0.78;
+        waveNext[WATER_SEG * STRIDE + k] = waveNext[(WATER_SEG - 1) * STRIDE + k] * 0.78;
+        waveNext[k * STRIDE] = waveNext[k * STRIDE + 1] * 0.78;
+        waveNext[k * STRIDE + WATER_SEG] = waveNext[k * STRIDE + WATER_SEG - 1] * 0.78;
       }
       const recycled = wavePrev;
       wavePrev = waveCurr;
@@ -1091,10 +1135,11 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
       waveNext = recycled;
     }
 
-    // 2. 写入顶面实时波高、水深、波峰幅度与中心差分平滑法线
-    const ambientAmp = 0.005 + waveStr * 0.024;
-    const inv2Dx = 0.5 / CELL_DX;
-    const eDecay = Math.exp(-dt * 1.85);
+    // 2. 写入顶面实时波高、水深、波峰幅度与平滑梯度法线
+    const ambientAmp = 0.004 + waveStr * 0.019;
+    const inv2Dx = 0.25 / CELL_DX;
+    const eDecay = Math.exp(-dt * (2.4 + extraCalmDecay * 3.0));
+    extraCalmDecay = Math.max(0, extraCalmDecay - dt * 2.0);
 
     for (let iz = 0; iz <= WATER_SEG; iz += 1) {
       const row = iz * STRIDE;
@@ -1120,8 +1165,7 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
         topPositions[i * 3 + 1] = hTotal;
         topDepths[i] = hTotal - terrainY[i];
         waveAmpAttrArr[i] = disp;
-        // 帧率无关的波纹能量衰减，杜绝高刷环境下微浪累亮全池
-        const e = waveEnergy[i] * eDecay + Math.abs(waveCurr[i]) * dt * 11.5;
+        const e = waveEnergy[i] * eDecay + Math.max(0, Math.abs(waveCurr[i]) - 0.006) * dt * 8.5;
         waveEnergy[i] = e > 1 ? 1 : e;
       }
     }
@@ -1238,7 +1282,7 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
     }
     dropMesh.instanceMatrix.needsUpdate = true;
 
-    // 6. 更新 140 颗空心贴图气泡
+    // 6. 更新 92 颗空心贴图气泡
     bubbleMat.uniforms.uCameraZoom.value = cameraZoom;
     bubbleMat.uniforms.uPixelRatio.value = pixelRatio;
     const turbFade = 1 - smoothstep(0.15, 0.72, snap.turbidity);
@@ -1267,6 +1311,8 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
   }
 
   function reset() {
+    simAcc = 0;
+    extraCalmDecay = 0;
     waveCurr.fill(0);
     wavePrev.fill(0);
     waveNext.fill(0);
@@ -1312,6 +1358,8 @@ export function createWaterSystem(jellySpring, terrain, proceduralAssets) {
     causticsMesh,
     warmupObjects: [foamMesh, dropMesh, bubblePoints, shaftMesh, ...(causticsMesh ? [causticsMesh] : [])],
     disturb,
+    calmWaves,
+    syncPausedVisuals,
     sampleWaterSurfaceY,
     sampleWaterNormal,
     sampleWaveEnergy,

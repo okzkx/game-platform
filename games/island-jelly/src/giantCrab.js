@@ -1,6 +1,7 @@
 // L2 BOSS 级沉睡巨型珊瑚岛蟹层：宽占切片 36%–38% 解剖弧穹背甲与额齿侧棘、曲线变径放样锯齿双大螯与八条大跨度三段长足、物空间 GLSL FBM 有机斑驳清漆材质、可眨眼左右张望清漆柄眼、前额双触角及唤醒态点选聚焦
 
 import * as THREE from 'three';
+import { GLSL_JELLY_DEFORM_CHUNK } from './jellySpring.js';
 import { GIANT_CRAB_META } from './lightingState.js';
 import {
   GLSL_NOISE_CHUNK,
@@ -35,8 +36,8 @@ function paintGeometry(geo, hexColor) {
 function createBossCarapaceGeometry() {
   const parts = [];
 
-  // 1) 主弧穹背甲与腹甲
-  const domeGeo = new THREE.SphereGeometry(1.0, 36, 22);
+  // 1) 主弧穹背甲与腹甲（56×36 高细分曲面消除正面三角平面高光）
+  const domeGeo = new THREE.SphereGeometry(1.0, 56, 36);
   const pos = domeGeo.attributes.position;
   const cols = new Float32Array(pos.count * 3);
   const cMain = new THREE.Color('#e2573a');
@@ -384,18 +385,18 @@ export function createGiantCrab({
     return m;
   };
 
-  // 全蟹单一高清漆果冻物理材质 + 物空间 GLSL FBM 有机深斑 & 自然随机浅斑（彻底告别机械阵列贴点）
+  // 全蟹单一高清漆果冻物理材质，叠加物空间 GLSL FBM 有机深斑与自然随机浅斑
   const crabShellMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: 0.36,
+      roughness: 0.34,
       metalness: 0.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      clearcoatRoughness: 0.11,
       sheen: 0.35,
       sheenRoughness: 0.52,
       sheenColor: new THREE.Color('#ffc2a0'),
-      envMapIntensity: 0.92,
+      envMapIntensity: 0.90,
     }),
   );
   jellySpring.injectMaterial(crabShellMat, {
@@ -490,13 +491,13 @@ export function createGiantCrab({
   );
   jellySpring.injectMaterial(eyeGlossMat, { cacheTag: 'gp-boss-crab-eye-v3' });
 
-  // 巨蟹缩放容器（整体 1.44x 雕塑比例，唤醒时沿朝向略向前探出山帽前缘，面朝观众主视角）
+  // 巨蟹缩放容器（整体 1.18x 雕塑比例，站立态步足包络宽约 37.6% 落在 34%–40% 黄金区间）
   const CRAB_YAW = Math.PI * 0.24;
-  const CRAB_WORLD_SCALE = 1.44;
+  const CRAB_WORLD_SCALE = 1.18;
   const bodyPivot = new THREE.Group();
-  const restX = ISLAND_PEAK_CENTER.x - 0.06;
-  const restZ = ISLAND_PEAK_CENTER.z + 0.08;
-  const baseRestY = evalRawTerrainY(ISLAND_PEAK_CENTER.x, ISLAND_PEAK_CENTER.z) - 0.56;
+  const restX = ISLAND_PEAK_CENTER.x - 0.04;
+  const restZ = ISLAND_PEAK_CENTER.z + 0.06;
+  const baseRestY = evalRawTerrainY(ISLAND_PEAK_CENTER.x, ISLAND_PEAK_CENTER.z) - 0.52;
   bodyPivot.position.set(restX, baseRestY, restZ);
   bodyPivot.rotation.y = CRAB_YAW;
   rootGroup.add(bodyPivot);
@@ -709,6 +710,7 @@ export function createGiantCrab({
         uCameraZoom: { value: 1.0 },
       },
       vertexShader: /* glsl */ `
+        ${GLSL_JELLY_DEFORM_CHUNK}
         attribute float aSiltSize;
         attribute float aSiltAlpha;
         attribute float aSiltRot;
@@ -719,7 +721,8 @@ export function createGiantCrab({
         void main() {
           vAlpha = aSiltAlpha;
           vRot = aSiltRot;
-          gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+          vec3 defPos = gpEvalJellyDeform(position);
+          gl_Position = projectionMatrix * viewMatrix * vec4(defPos, 1.0);
           gl_PointSize = clamp(aSiltSize * uPixelRatio * uCameraZoom * 165.0, 3.0, 128.0);
         }
       `,
@@ -862,6 +865,7 @@ export function createGiantCrab({
   // =========================================================================
   let state = 'SLEEPING'; // 'SLEEPING' | 'WAKING' | 'AWAKE_IDLE' | 'SETTLING'
   let tau = 0;
+  let wakeCurveBlend = 0;
   let milestoneWave1 = false;
   let milestoneWave2 = false;
   let milestoneShatter = false;
@@ -894,10 +898,11 @@ export function createGiantCrab({
     const fullyHidden = state === 'SLEEPING' && curTau < 0.002;
     bodyPivot.visible = !fullyHidden;
 
-    // 前震 (0–22%) → 错峰展足破土掀山 (22–72%) → 弹性站稳 (72–100%)
+    // 前震 (0–22%) → 错峰展足破土掀山 (22–72%) → 弹性站稳 (72–100%)，双曲线经 wakeCurveBlend 平滑混合杜绝中途反转瞬移
     const unfold01 = smoothstep(0.18, 0.72, curTau);
     const liftProgress = clamp((curTau - 0.22) / 0.56, 0, 1);
-    const liftCurve = state === 'WAKING' ? easeOutBack(liftProgress) : liftProgress * liftProgress * (3 - 2 * liftProgress);
+    const smoothLift = liftProgress * liftProgress * (3 - 2 * liftProgress);
+    const liftCurve = lerp(smoothLift, easeOutBack(liftProgress), wakeCurveBlend);
     const awakeWeight = smoothstep(0.68, 0.96, curTau);
 
     // 0–22% 前震期间高频 18Hz 岛体微抖
@@ -906,14 +911,14 @@ export function createGiantCrab({
         ? Math.sin(elapsedSec * Math.PI * 2 * 18.0) * 0.016 * smoothstep(0.0, 0.05, curTau) * (1 - smoothstep(0.18, 0.26, curTau))
         : 0;
 
-    const breathY = awakeWeight * Math.sin(elapsedSec * 0.28 * Math.PI * 2) * 0.024;
-    const tiltBreath = awakeWeight * Math.sin(elapsedSec * 0.28 * Math.PI * 2 + 0.7) * 0.015;
-    const riseY = liftCurve * 0.96;
-    const forwardX = Math.sin(CRAB_YAW) * 0.26 * liftCurve;
-    const forwardZ = Math.cos(CRAB_YAW) * 0.26 * liftCurve;
+    const breathY = awakeWeight * Math.sin(elapsedSec * 0.28 * Math.PI * 2) * 0.022;
+    const tiltBreath = awakeWeight * Math.sin(elapsedSec * 0.28 * Math.PI * 2 + 0.7) * 0.014;
+    const riseY = liftCurve * 0.88;
+    const forwardX = Math.sin(CRAB_YAW) * 0.22 * liftCurve;
+    const forwardZ = Math.cos(CRAB_YAW) * 0.22 * liftCurve;
 
     if (!fullyHidden) {
-      const emergeScale = lerp(0.55, CRAB_WORLD_SCALE, smoothstep(0.08, 0.42, curTau));
+      const emergeScale = lerp(0.50, CRAB_WORLD_SCALE, smoothstep(0.08, 0.42, curTau));
       bodyPivot.position.set(
         restX + forwardX + preTremor,
         baseRestY + riseY + breathY,
@@ -921,11 +926,11 @@ export function createGiantCrab({
       );
       bodyPivot.scale.setScalar(emergeScale);
       bodyPivot.rotation.set(tiltBreath, CRAB_YAW + liftCurve * 0.04, tiltBreath * 0.6);
-      crabWorldPos.set(restX + forwardX, baseRestY + riseY + 0.45, restZ + forwardZ);
+      crabWorldPos.set(restX + forwardX, baseRestY + riseY + 0.40, restZ + forwardZ);
     }
 
-    // 绕山峰中心精准枢轴顶起三合一山帽（+1.52u，轻微后仰彻底显露粗糙岩土断面、穹顶底面与下方暗湿深坑，且绝不遮挡蟹眉与双柄眼）
-    const crownLift = liftCurve * 1.52 + breathY;
+    // 绕山峰中心精准枢轴顶起三合一山帽（+1.42u，显露厚实三层岩土断面、穹顶底面与下方暗湿深坑，且绝不遮挡蟹眉与双柄眼）
+    const crownLift = liftCurve * 1.42 + breathY;
     const crx = liftCurve * -0.075 + tiltBreath * 0.6;
     const cry = liftCurve * 0.06;
     const crz = liftCurve * 0.068 - tiltBreath * 0.4;
@@ -1015,19 +1020,20 @@ export function createGiantCrab({
       const microStep = awakeWeight * Math.max(0, Math.sin(elapsedSec * 0.72 + stancePhase) - 0.80) * 0.58;
 
       l.coxa.rotation.y = l.baseYaw + Math.sin(elapsedSec * 0.45 + stancePhase) * 0.03 * awakeWeight;
-      l.coxa.rotation.z = l.side * (lerp(-0.62, 0.46 + heightStagger, easeU) + microStep * 0.24);
-      l.knee.rotation.z = l.side * lerp(-1.82, -1.14 - heightStagger * 0.45, easeU);
-      l.ankle.rotation.z = l.side * lerp(-0.98, -0.62, easeU);
+      l.coxa.rotation.z = l.side * (lerp(-0.62, 0.36 + heightStagger, easeU) + microStep * 0.22);
+      l.knee.rotation.z = l.side * lerp(-1.82, -1.24 - heightStagger * 0.45, easeU);
+      l.ankle.rotation.z = l.side * lerp(-0.98, -0.66, easeU);
     }
   }
 
   function toggleWake(water) {
     if (state === 'SLEEPING' || state === 'SETTLING') {
+      const wasSettling = state === 'SETTLING';
       state = 'WAKING';
-      // 保留当前 tau 平滑续升；仅在尚未触发过本轮里程碑时允许触发
+      // 保留当前 tau 平滑续升；若从复眠中途反悔切回唤醒，强制重刷栈桥解体与海鸥惊飞里程碑
       milestoneWave1 = tau > 0.06;
       milestoneWave2 = tau > 0.18;
-      milestoneShatter = tau > 0.30;
+      milestoneShatter = wasSettling ? false : tau > 0.30;
       milestoneClods2 = tau > 0.36;
       onStateChange?.(true, state);
       onMilestone?.('rumble');
@@ -1159,9 +1165,12 @@ export function createGiantCrab({
   }
 
   function update(dt, snap, water, elapsedSec) {
+    wakeCurveBlend = lerp(wakeCurveBlend, state === 'WAKING' ? 1 : 0, 1 - Math.exp(-dt * 4.5));
+
     if (state === 'SLEEPING') {
       tau = Math.max(0, tau - dt * 2.0);
-      turbidityCur = Math.max(0, turbidityCur - dt / 3.8);
+      turbidityCur = Math.max(0, turbidityCur - dt / 2.2);
+      if (turbidityCur < 0.001) turbidityCur = 0;
       lightingState.setTurbidity(turbidityCur);
       applyPose(tau, dt, elapsedSec);
     } else if (state === 'WAKING') {
@@ -1252,10 +1261,13 @@ export function createGiantCrab({
 
       applyPose(1.0, dt, elapsedSec);
     } else if (state === 'SETTLING') {
-      // 5.0 秒平滑复眠：收足、严丝合缝盖帽、栈桥复位、浊水在数秒内缓慢恢复晶莹澄澈
+      // 5.0 秒平滑复眠：收足、严丝合缝盖帽、栈桥复位、加速平息余波并令浊水在 3.8 秒内恢复晶莹澄澈
       tau = Math.max(0, tau - dt / 5.0);
-      turbidityCur = lerp(turbidityCur, tau * 0.72, 1 - Math.exp(-dt * 1.4));
+      const targetClearTurb = smoothstep(0.18, 0.92, tau) * 0.72;
+      turbidityCur = lerp(turbidityCur, targetClearTurb, 1 - Math.exp(-dt * 2.8));
+      if (tau < 0.12 && turbidityCur < 0.004) turbidityCur = 0;
       lightingState.setTurbidity(turbidityCur);
+      water?.calmWaves?.(dt, lerp(1.6, 0.6, tau));
 
       if (!milestoneGullsBack && tau <= 0.35) {
         milestoneGullsBack = true;
@@ -1267,8 +1279,10 @@ export function createGiantCrab({
       if (tau <= 0.001) {
         state = 'SLEEPING';
         tau = 0;
+        turbidityCur = 0;
+        lightingState.setTurbidity(0);
         applyPose(0, dt, elapsedSec);
-        jellySpring.addVerticalBounce(-0.34);
+        jellySpring.addVerticalBounce(-0.28);
         onMilestone?.('asleep');
       }
     }
@@ -1305,6 +1319,7 @@ export function createGiantCrab({
   function reset() {
     state = 'SLEEPING';
     tau = 0;
+    wakeCurveBlend = 0;
     turbidityCur = 0;
     blinkElapsed = -1;
     waveElapsed = -1;

@@ -147,7 +147,7 @@ function createSculptedFishGeometries() {
   bodyGeo.scale(0.56, 1.08, 1.0);
   bodyGeo.computeVertexNormals();
 
-  // 双眼合批到躯干几何略麻烦，改直接做高通透单躯干 + 单独透明背胸尾鳍几何
+  // 独立构造半透明飘逸尾鳍与背鳍几何
   const finShape = new THREE.Shape();
   finShape.moveTo(0, 0);
   finShape.quadraticCurveTo(-0.014, 0.024, -0.034, 0.022);
@@ -1277,6 +1277,21 @@ export function createEcosystem({ jellySpring, islandProps, proceduralAssets }) 
     }
   }
 
+  /** 暂停态即时同步 7 类生物显隐掩码与海葵/珍珠夜间微光 */
+  function syncVisibility(snap) {
+    const vis = snap.speciesVisible || {};
+    speciesGroups.crab.visible = vis.crab !== false;
+    speciesGroups.starfish.visible = vis.starfish !== false;
+    speciesGroups.anemone.visible = vis.anemone !== false;
+    speciesGroups.snail.visible = vis.snail !== false;
+    speciesGroups.mussel.visible = vis.mussel !== false;
+    speciesGroups.shrimp.visible = vis.shrimp !== false;
+    speciesGroups.fish.visible = vis.fish !== false;
+    const n = snap.nightFactor || 0;
+    anemoneTentMat.emissiveIntensity = lerp(0.05, 0.92, n);
+    musselPearlMat.emissiveIntensity = lerp(0.06, 1.25, n);
+  }
+
   function dispose() {
     for (let i = 0; i < disposables.length; i += 1) {
       disposables[i].dispose?.();
@@ -1289,6 +1304,7 @@ export function createEcosystem({ jellySpring, islandProps, proceduralAssets }) 
     pickSpecies,
     triggerGlobalSquish,
     randomize,
+    syncVisibility,
     update,
     dispose,
   };

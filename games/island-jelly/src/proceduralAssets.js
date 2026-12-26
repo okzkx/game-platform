@@ -49,7 +49,7 @@ function buildFloatingShadowTexture() {
   return tex;
 }
 
-/** 生成 64×64 带高光点的空心柔边水下气泡贴图（告别实心白球） */
+/** 生成 64×64 带高光点的空心柔边水下气泡贴图 */
 function buildBubbleRingTexture() {
   const size = 64;
   const canvas = document.createElement('canvas');
@@ -173,7 +173,7 @@ function buildWoodGrainTexture() {
   return tex;
 }
 
-/** 生成 64×40 手绘黑底骷髅交叉骨海盗旗贴图 */
+/** 生成 128×80 手绘黑底骷髅交叉骨海盗旗贴图 */
 function buildPirateFlagTexture() {
   const w = 128;
   const h = 80;
