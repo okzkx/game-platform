@@ -18,6 +18,7 @@ import {
   type GameEntry,
 } from '../../types';
 import {
+  IconBook,
   IconCheck,
   IconCopy,
   IconSpark,
@@ -44,6 +45,7 @@ interface ProjectPromptsTabProps {
   onCopyText: (text: string, label: string, copiedKey: string) => void;
   copiedKey: string | null;
   onGoToDev: () => void;
+  onOpenPromptGuide?: () => void;
   onNotify: (msg: string, tone?: 'info' | 'ok' | 'error') => void;
 }
 
@@ -281,6 +283,7 @@ export const ProjectPromptsTab: React.FC<ProjectPromptsTabProps> = ({
   onCopyText,
   copiedKey,
   onGoToDev,
+  onOpenPromptGuide,
   onNotify,
 }) => {
   const [layoutMode, setLayoutMode] = useState<DesignLayoutMode>('all');
@@ -356,6 +359,18 @@ export const ProjectPromptsTab: React.FC<ProjectPromptsTabProps> = ({
           </div>
 
           <div className="gp-design-hero-actions">
+            {onOpenPromptGuide && (
+              <button
+                type="button"
+                className="gp-btn gp-btn-sm gp-btn-subtle"
+                onClick={onOpenPromptGuide}
+                title="打开平台「提示词规范」专页查阅 8 章 32 条实战规律与反模式红线 (Ctrl+5)"
+              >
+                <IconBook size={11} />
+                <span>提示词规范</span>
+              </button>
+            )}
+
             <button
               type="button"
               className={`gp-btn gp-btn-sm ${tipsDrawerOpen ? 'gp-btn-accent-soft' : 'gp-btn-subtle'}`}
@@ -475,7 +490,19 @@ export const ProjectPromptsTab: React.FC<ProjectPromptsTabProps> = ({
               ))}
             </div>
             <div className="gp-field" style={{ marginTop: 4 }}>
-              <label htmlFor="gp-prompt-tech-notes">本项目反推与编排技巧备注（可选，随设计稿自动保存）</label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <label htmlFor="gp-prompt-tech-notes">本项目反推与编排技巧备注（可选，随设计稿自动保存）</label>
+                {onOpenPromptGuide && (
+                  <button
+                    type="button"
+                    className="gp-btn gp-btn-sm gp-btn-accent-soft"
+                    onClick={onOpenPromptGuide}
+                  >
+                    <IconBook size={11} />
+                    <span>查阅完整 8 章 32 条「提示词规范」→</span>
+                  </button>
+                )}
+              </div>
               <textarea
                 id="gp-prompt-tech-notes"
                 className="gp-textarea"

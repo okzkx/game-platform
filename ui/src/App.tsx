@@ -119,7 +119,9 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       }
       if (
         payload.initialView &&
-        ['workbench', 'design', 'manage', 'hall', 'monitor'].includes(payload.initialView)
+        ['workbench', 'design', 'manage', 'hall', 'monitor', 'prompt_guide'].includes(
+          payload.initialView,
+        )
       ) {
         if (payload.initialView === 'design') {
           nextPrefs = { ...nextPrefs, activeView: 'workbench', activeProjectTab: 'prompts' };
@@ -438,6 +440,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
         handleSelectView('monitor');
         return;
       }
+      if (e.key === '5') {
+        e.preventDefault();
+        handleSelectView('prompt_guide');
+        return;
+      }
 
       if (hostBridge.canZoomUi) {
         if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') {
@@ -712,6 +719,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                 setImportInitialTab('template');
                 setImportOpen(true);
               }}
+              onOpenPromptGuide={() => handleSelectView('prompt_guide')}
               onRegistryUpdated={(nextReg, nextSelectedId) => {
                 setRegistry(nextReg);
                 if (nextSelectedId && nextSelectedId !== selectedGame.id) {
@@ -888,6 +896,15 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                 />
               }
             />
+          )}
+
+          {!stageVisible && prefs.activeView === 'prompt_guide' && (
+            <div className="gp-pane-scroll gp-scroll-col">
+              <section className="gp-card">
+                <h2>AI 游戏提示词开发规范</h2>
+                <p className="gp-hero-sub">正在载入完整规范专页……</p>
+              </section>
+            </div>
           )}
 
           {!stageVisible && prefs.activeView === 'manage' && (

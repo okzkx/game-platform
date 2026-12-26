@@ -2,6 +2,7 @@ import React from 'react';
 import { sourceKindLabel, type GameEntry, type MainView } from '../types';
 import {
   IconActivity,
+  IconBook,
   IconCube,
   IconGamepad,
   IconHall,
@@ -167,6 +168,18 @@ export const TopBar: React.FC<TopBarProps> = ({
             <IconActivity size={13} />
             <span className="gp-topic-tab-label" data-label="运行与战绩">
               运行与战绩
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'prompt_guide'}
+            className={`gp-topic-tab ${activeView === 'prompt_guide' ? 'is-active' : ''}`}
+            onClick={() => onSelectView('prompt_guide')}
+          >
+            <IconBook size={13} />
+            <span className="gp-topic-tab-label" data-label="提示词规范">
+              提示词规范
             </span>
           </button>
         </div>
