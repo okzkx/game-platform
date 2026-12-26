@@ -156,19 +156,19 @@ body {
 /* ===== 左下角博物物种小卡 ===== */
 .species-card {
   position: fixed;
-  left: 28px;
-  bottom: 28px;
-  width: 262px;
+  left: 26px;
+  bottom: 26px;
+  width: 288px;
   z-index: 15;
-  padding: 14px 16px 15px;
+  padding: 15px 17px 16px;
   border-radius: 12px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   box-shadow: var(--panel-shadow);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
   color: var(--ink-primary);
-  animation: spCardIn 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: spCardIn 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @keyframes spCardIn {
@@ -260,25 +260,25 @@ body {
 
 .species-note {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.58;
+  font-size: 12.5px;
+  line-height: 1.68;
   color: var(--ink-primary);
-  opacity: 0.88;
+  opacity: 0.90;
 }
 
 /* ===== 右侧可折叠半透明磨砂控制面板 ===== */
 .control-panel {
   position: fixed;
   top: 22px;
-  right: 20px;
-  width: 248px;
+  right: 22px;
+  width: 252px;
   z-index: 16;
   border-radius: 14px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   box-shadow: var(--panel-shadow);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
   color: var(--ink-primary);
   transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
 }
@@ -389,6 +389,12 @@ body {
   height: 1.5px;
   background: var(--track-bg);
   border-radius: 99px;
+}
+
+/* 昼夜滑轨显式提示左暗（午夜星月）右亮（透亮晴日） */
+#sl-daynight::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, #1c2639 0%, #9b7a5e 45%, #ebe1cc 100%);
 }
 
 .slider-row input[type="range"]::-webkit-slider-thumb {

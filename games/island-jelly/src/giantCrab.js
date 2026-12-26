@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { GIANT_CRAB_META } from './lightingState.js';
 import {
   GLSL_NOISE_CHUNK,
+  SLICE_HALF,
   clamp,
   createLoftedTubeGeometry,
   lerp,
   mergeColorGeometries,
   smoothstep,
 } from './mathNoise.js';
-import { ISLAND_PEAK_CENTER, SLICE_HALF, evalBaseTerrainY, evalRawTerrainY } from './terrainStrata.js';
+import { ISLAND_PEAK_CENTER, evalBaseTerrainY, evalRawTerrainY } from './terrainStrata.js';
 
 /** 为几何体写入统一线性顶点色，便于全蟹共用单一高清漆物理材质合批 */
 function paintGeometry(geo, hexColor) {

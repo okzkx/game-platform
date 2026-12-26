@@ -7,6 +7,7 @@ import { clamp, lerp, smoothstep } from './mathNoise.js';
 export const TIDE_MIN_Y = 1.88;
 export const TIDE_MAX_Y = 2.30;
 export const DEFAULT_TIDE_SLIDER = 55;
+export const DEFAULT_DAY_NIGHT = 88;
 
 /** 八类潮间带博物物种统一元数据表（原创俏皮童话观察体中文文案，供生态、拾取小卡与 HUD 胶囊共用） */
 export const SPECIES_META = [
@@ -106,42 +107,42 @@ export const GIANT_CRAB_META = {
 
 export const SPECIES_BY_ID = Object.fromEntries(SPECIES_META.map((item) => [item.id, item]));
 
-/** 五关键帧日夜光照与显示空间三段背景色板（暖亚麻宣纸 ↔ 午夜深海蓝星空） */
+/** 五关键帧日夜光照与显示空间三段背景色板（左暗右亮：0 午夜星月 ↔ 100 明朗白昼，默认 88 透亮晴日） */
 const DAY_KEYFRAMES = [
   {
-    t: 0, // 清晨薄雾
-    bgCenter: new THREE.Color('#f7f6ef'),
-    bgMid: new THREE.Color('#eae8df'),
-    bgEdge: new THREE.Color('#d7d7cd'),
-    sunColor: new THREE.Color('#ffe8cf'),
-    sunIntensity: 1.55,
-    sunAzimuthDeg: -50,
-    sunElevDeg: 28,
-    hemiSky: new THREE.Color('#e3eff4'),
-    hemiGround: new THREE.Color('#c2ad8c'),
-    hemiIntensity: 0.48,
-    rimColor: new THREE.Color('#d2e4fa'),
-    rimIntensity: 0.38,
-    exposure: 0.99,
+    t: 0, // 午夜星月（深海星空 #1c2639 → #101726 → #080d16）
+    bgCenter: new THREE.Color('#1c2639'),
+    bgMid: new THREE.Color('#101726'),
+    bgEdge: new THREE.Color('#080d16'),
+    sunColor: new THREE.Color('#9fb8ff'),
+    sunIntensity: 0.66,
+    sunAzimuthDeg: -42,
+    sunElevDeg: 38,
+    hemiSky: new THREE.Color('#304064'),
+    hemiGround: new THREE.Color('#0c111c'),
+    hemiIntensity: 0.28,
+    rimColor: new THREE.Color('#7494d0'),
+    rimIntensity: 0.34,
+    exposure: 0.84,
   },
   {
-    t: 30, // 透亮晴日（明净暖宣纸 #fcf8ef → #f2ebdd → #e6dbc6）
-    bgCenter: new THREE.Color('#fcf8ef'),
-    bgMid: new THREE.Color('#f2ebdd'),
-    bgEdge: new THREE.Color('#e6dbc6'),
-    sunColor: new THREE.Color('#fff1d6'),
-    sunIntensity: 2.35,
-    sunAzimuthDeg: -34,
-    sunElevDeg: 54,
-    hemiSky: new THREE.Color('#dfeef5'),
-    hemiGround: new THREE.Color('#c9a77a'),
-    hemiIntensity: 0.52,
-    rimColor: new THREE.Color('#cfe3ff'),
+    t: 22, // 蓝调暮色
+    bgCenter: new THREE.Color('#32415c'),
+    bgMid: new THREE.Color('#1d273c'),
+    bgEdge: new THREE.Color('#101726'),
+    sunColor: new THREE.Color('#9db4e6'),
+    sunIntensity: 0.70,
+    sunAzimuthDeg: -36,
+    sunElevDeg: 26,
+    hemiSky: new THREE.Color('#3b4c70'),
+    hemiGround: new THREE.Color('#181f2c'),
+    hemiIntensity: 0.34,
+    rimColor: new THREE.Color('#80a0dc'),
     rimIntensity: 0.36,
-    exposure: 1.0,
+    exposure: 0.88,
   },
   {
-    t: 58, // 暖金黄昏
+    t: 44, // 暖金黄昏
     bgCenter: new THREE.Color('#f6dfc4'),
     bgMid: new THREE.Color('#e4c09c'),
     bgEdge: new THREE.Color('#c69d7e'),
@@ -157,36 +158,36 @@ const DAY_KEYFRAMES = [
     exposure: 0.96,
   },
   {
-    t: 78, // 蓝调暮色
-    bgCenter: new THREE.Color('#32415c'),
-    bgMid: new THREE.Color('#1d273c'),
-    bgEdge: new THREE.Color('#101726'),
-    sunColor: new THREE.Color('#9db4e6'),
-    sunIntensity: 0.68,
-    sunAzimuthDeg: -36,
-    sunElevDeg: 26,
-    hemiSky: new THREE.Color('#3b4c70'),
-    hemiGround: new THREE.Color('#181f2c'),
-    hemiIntensity: 0.34,
-    rimColor: new THREE.Color('#80a0dc'),
+    t: 88, // 透亮晴日（默认：明净暖宣纸 #fcf8ef → #f2ebdd → #e6dbc6）
+    bgCenter: new THREE.Color('#fcf8ef'),
+    bgMid: new THREE.Color('#f2ebdd'),
+    bgEdge: new THREE.Color('#e6dbc6'),
+    sunColor: new THREE.Color('#fff1d6'),
+    sunIntensity: 2.35,
+    sunAzimuthDeg: -34,
+    sunElevDeg: 54,
+    hemiSky: new THREE.Color('#dfeef5'),
+    hemiGround: new THREE.Color('#c9a77a'),
+    hemiIntensity: 0.52,
+    rimColor: new THREE.Color('#cfe3ff'),
     rimIntensity: 0.36,
-    exposure: 0.88,
+    exposure: 1.0,
   },
   {
-    t: 100, // 午夜星月（深海星空 #1c2639 → #101726 → #080d16）
-    bgCenter: new THREE.Color('#1c2639'),
-    bgMid: new THREE.Color('#101726'),
-    bgEdge: new THREE.Color('#080d16'),
-    sunColor: new THREE.Color('#9fb8ff'),
-    sunIntensity: 0.66,
-    sunAzimuthDeg: -42,
-    sunElevDeg: 38,
-    hemiSky: new THREE.Color('#304064'),
-    hemiGround: new THREE.Color('#0c111c'),
-    hemiIntensity: 0.28,
-    rimColor: new THREE.Color('#7494d0'),
-    rimIntensity: 0.34,
-    exposure: 0.84,
+    t: 100, // 清爽正午
+    bgCenter: new THREE.Color('#fdfaf2'),
+    bgMid: new THREE.Color('#f5efe1'),
+    bgEdge: new THREE.Color('#eae1ce'),
+    sunColor: new THREE.Color('#fff6e4'),
+    sunIntensity: 2.48,
+    sunAzimuthDeg: -24,
+    sunElevDeg: 62,
+    hemiSky: new THREE.Color('#e6f2f8'),
+    hemiGround: new THREE.Color('#cfb28a'),
+    hemiIntensity: 0.55,
+    rimColor: new THREE.Color('#d8e8ff'),
+    rimIntensity: 0.38,
+    exposure: 1.01,
   },
 ];
 
@@ -201,7 +202,7 @@ export function createDefaultSettings() {
     waveStrength: 38,
     waterClarity: 80,
     jellySoftness: 60,
-    dayNight: 30,
+    dayNight: DEFAULT_DAY_NIGHT,
     species: {
       crab: true,
       starfish: true,
@@ -226,7 +227,7 @@ export function createLightingState() {
   let warmBeigeWeight = 0;
 
   const snapshot = {
-    dayNight: 30,
+    dayNight: DEFAULT_DAY_NIGHT,
     nightFactor: 0,
     lampFactor: 0.15,
     starAlpha: 0,
@@ -267,9 +268,9 @@ export function createLightingState() {
   function applyTheme(nextTheme, instant = false) {
     themeId = nextTheme === 'dark' || nextTheme === 'warm_beige' ? nextTheme : 'light';
     if (themeId === 'dark') {
-      dayNightTarget = 100;
-    } else if (dayNightTarget > 72) {
-      dayNightTarget = 30;
+      dayNightTarget = 0;
+    } else if (dayNightTarget < 42) {
+      dayNightTarget = DEFAULT_DAY_NIGHT;
     }
     settings.dayNight = Math.round(dayNightTarget);
     if (instant) {
@@ -324,7 +325,7 @@ export function createLightingState() {
     tmpBgMid.copy(k0.bgMid).lerp(k1.bgMid, localU);
     tmpBgEdge.copy(k0.bgEdge).lerp(k1.bgEdge, localU);
 
-    const nightFactor = smoothstep(54, 82, t);
+    const nightFactor = 1 - smoothstep(18, 48, t);
     const dayWeight = 1 - nightFactor;
     if (warmBeigeWeight > 0.001 && dayWeight > 0.001) {
       const wb = warmBeigeWeight * dayWeight;
@@ -342,9 +343,9 @@ export function createLightingState() {
 
     snapshot.dayNight = t;
     snapshot.nightFactor = nightFactor;
-    snapshot.lampFactor = Math.max(0.12, smoothstep(48, 78, t));
-    snapshot.starAlpha = smoothstep(66, 92, t);
-    snapshot.moonAlpha = smoothstep(58, 86, t);
+    snapshot.lampFactor = Math.max(0.12, 1 - smoothstep(24, 54, t));
+    snapshot.starAlpha = 1 - smoothstep(8, 34, t);
+    snapshot.moonAlpha = 1 - smoothstep(14, 42, t);
 
     snapshot.sunColor.copy(k0.sunColor).lerp(k1.sunColor, localU);
     snapshot.sunIntensity = lerp(k0.sunIntensity, k1.sunIntensity, localU);
@@ -381,7 +382,7 @@ export function createLightingState() {
     const def = createDefaultSettings();
     Object.assign(settings, def);
     settings.species = { ...def.species };
-    dayNightTarget = themeId === 'dark' ? 100 : def.dayNight;
+    dayNightTarget = themeId === 'dark' ? 0 : def.dayNight;
     settings.dayNight = dayNightTarget;
     autoTidePhase = 0;
     turbidity = 0;
