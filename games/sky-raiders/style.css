@@ -1,0 +1,47 @@
+/* 柴油朋克空战王牌 · 复古黄铜航空仪表与 3D 机库基础样式 */
+*, *::before, *::after {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1d65b8;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  touch-action: none;
+}
+
+.sr-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 穿云克制半透柔白水雾晕（绝不白屏遮挡视野） */
+.sr-cloud-mist {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 250, 240, 0.08) 20%, rgba(232, 244, 252, 0.36) 85%, rgba(216, 240, 248, 0.44) 100%);
+  transition: opacity 0.14s ease-out;
+}
+
+.sr-hud-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
