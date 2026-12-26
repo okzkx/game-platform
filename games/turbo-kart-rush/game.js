@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createProceduralTextures } from './src/proceduralTextures.js';
 import { createStageAndPost } from './src/stageAndPost.js';
 import { createTrackWorld } from './src/trackBuilder.js';
-import { createKartPhysics, KART_COUNT } from './src/kartPhysics.js';
+import { createKartPhysics, FIXED_DT, KART_COUNT } from './src/kartPhysics.js';
 import { createKartGarage, KART_ARCHETYPES } from './src/kartFactory.js';
 import { createVfxPools } from './src/vfxPools.js';
 import { createItemSystem } from './src/itemSystem.js';
@@ -15,7 +15,6 @@ import { createRaceHud } from './src/raceHud.js';
 import { createAudioEngine } from './src/audioEngine.js';
 import { installAutotestHook } from './src/autotestHook.js';
 
-const FIXED_DT = 1 / 120;
 const STORAGE_KEY = 'gp_turbo_kart_rush_v1';
 const SAVE_SCHEMA_VERSION = 1;
 
@@ -44,16 +43,18 @@ let activeTrackId = hostTheme === 'dark' ? 'neon_skyline' : 'palm_cove';
 let selectedArchIdx = 0;
 let camViewIndex = 0;
 let userPaused = false;
-let hostPaused = false;
+let hostPaused = Boolean(sdk?.isPaused?.());
 let localMuted = false;
 let hostMuted = Boolean(sdk?.isMuted?.());
 let hostVolume = typeof sdk?.getRawVolume === 'function' ? sdk.getRawVolume() : 0.75;
 let countdownTimer = 0;
 let lastCountdownBeep = -1;
-let garageYaw = -2.42; // 首帧展示 3/4 车头英雄角度（面罩、鲨鳍、前翼清晰可读）
+let garageYaw = -2.42; // 首帧以 3/4 英雄前视角展示车头、面罩与鲨鳍，背景为开阔海湾与实景 AI 车群
 let snapCamNext = true;
 let shake = 0;
 let elapsed = 0;
+let autotestInputOverride = null;
+let podiumConfettiAccum = 0;
 let bestLapByTrack = { palm_cove: 0, neon_skyline: 0 };
 let bestRaceScore = 0;
 let saveDebounceTimer = 0;
@@ -199,9 +200,10 @@ const hud = createRaceHud({
 });
 
 function updateShowcaseAnchor() {
-  trackWorld.sampleFrameAtS(0.03, showcaseAnchor, tmpT, tmpN, tmpR);
-  showcaseAnchor.addScaledVector(tmpR, -12.0);
-  showcaseAnchor.y += 2.2;
+  // 选车台放置于开阔海岸弯道观海高台（完全避开看台背面，背景为碧海、棕榈与飞驰 AI 车阵）
+  trackWorld.sampleFrameAtS(0.24, showcaseAnchor, tmpT, tmpN, tmpR);
+  showcaseAnchor.addScaledVector(tmpR, -13.5);
+  showcaseAnchor.y += 1.6;
 }
 
 function applyTrackPreview() {
@@ -221,6 +223,7 @@ function applyTrackPreview() {
 function enterShowcase() {
   mode = 'showcase';
   userPaused = false;
+  autotestInputOverride = null;
   garage.showcaseGroup.visible = true;
   applyTrackPreview();
   hud.setMode('showcase');
@@ -229,6 +232,7 @@ function enterShowcase() {
 
 function prepareRaceCommon(trackId) {
   activeTrackId = trackId || activeTrackId;
+  autotestInputOverride = null;
   garage.showcaseGroup.visible = false;
   trackWorld.setActiveTrack(activeTrackId);
   stage.setTrackMood(activeTrackId);
@@ -294,6 +298,7 @@ function renderSingleFrame(snap = false) {
       up: p.normal,
       speedRatio: Math.min(1, Math.max(0, p.forwardSpeed / 56)),
       isBoosting: p.boostTimer > 0 || p.starTimer > 0,
+      isAirborne: p.isAirborne,
       driftDir: p.driftDir,
       driftActive: p.isDrifting,
       countdownT: countdownTimer,
@@ -326,6 +331,7 @@ stage.warmupPipeline([
   ...vfx.warmupObjects,
   ...items.warmupObjects,
 ]);
+renderSingleFrame(true);
 
 // 异步回读平台隔离存档并安全合并（不覆盖当前宿主深色推荐赛道）
 sdk?.loadState?.()?.then?.((saved) => {
@@ -334,6 +340,7 @@ sdk?.loadState?.()?.then?.((saved) => {
   syncAudioBus();
   if (mode === 'showcase') {
     applyTrackPreview();
+    if (isPausedNow()) renderSingleFrame(true);
   }
 })?.catch?.(() => {});
 
@@ -343,6 +350,7 @@ if (sdk) {
   sdkUnsubs.push(
     sdk.onPause(() => {
       hostPaused = true;
+      keys.clear();
       audio.suspend();
       flushSaveState();
     }),
@@ -359,6 +367,7 @@ if (sdk) {
       userPaused = false;
       hud.setPausedUI(false);
       beginRaceCountdown();
+      if (isPausedNow()) renderSingleFrame(true);
     }),
   );
   sdkUnsubs.push(
@@ -382,15 +391,20 @@ if (sdk) {
   );
 }
 
-// 3. 键盘与鼠标输入（严格放行 F11）
+// 3. 键盘与鼠标输入（放行 F11；竞速/倒计时拦截 Space 与方向键默认行为防误触聚焦按钮）
 const keys = new Set();
+const PREVENT_CODES = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const onKeyDown = (e) => {
   if (e.key === 'F11') return;
+  if ((mode === 'racing' || mode === 'countdown') && PREVENT_CODES.has(e.code)) {
+    e.preventDefault();
+  }
   audio.unlock();
   keys.add(e.code);
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (mode === 'racing') {
       userPaused = !userPaused;
+      if (userPaused) keys.clear();
       hud.setPausedUI(userPaused);
       if (isPausedNow()) {
         audio.suspend();
@@ -409,6 +423,7 @@ const onKeyDown = (e) => {
   }
 };
 const onKeyUp = (e) => keys.delete(e.code);
+const onWindowBlur = () => keys.clear();
 const onCanvasMouseDown = (e) => {
   audio.unlock();
   if (e.button === 0 && mode === 'racing' && !isPausedNow()) {
@@ -417,6 +432,7 @@ const onCanvasMouseDown = (e) => {
 };
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
+window.addEventListener('blur', onWindowBlur);
 container.addEventListener('mousedown', onCanvasMouseDown);
 
 const inputs = Array.from({ length: KART_COUNT }, () => ({
@@ -424,7 +440,20 @@ const inputs = Array.from({ length: KART_COUNT }, () => ({
   throttle: 0,
   brake: 0,
   drift: false,
+  useItem: false,
 }));
+
+function executeFixedStep(stepDt, simElapsed, includePlayerAuto, raceRunning) {
+  ai.computeInputs(stepDt, physics, trackWorld, items.getActiveBananas(), inputs, includePlayerAuto);
+  for (let i = includePlayerAuto ? 0 : 1; i < KART_COUNT; i++) {
+    if (inputs[i].useItem) {
+      items.tryUseItem(i, physics, trackWorld, vfx);
+      inputs[i].useItem = false;
+    }
+  }
+  physics.stepFixed(stepDt, trackWorld, inputs, raceRunning);
+  items.stepFixed(stepDt, simElapsed, physics, trackWorld, vfx);
+}
 
 // 4. 仅当 ?autotest=1 时挂载隔离的 8 视角验图挂钩
 if (new URLSearchParams(location.search).get('autotest') === '1') {
@@ -451,6 +480,7 @@ if (new URLSearchParams(location.search).get('autotest') === '1') {
       if (typeof opts.camViewIndex === 'number') camViewIndex = opts.camViewIndex;
       if (typeof opts.garageYaw === 'number') garageYaw = opts.garageYaw;
       if (typeof opts.paused === 'boolean') userPaused = opts.paused;
+      if ('inputOverride' in opts) autotestInputOverride = opts.inputOverride || null;
       if (opts.theme) {
         hostTheme = opts.theme;
         hud.setThemeUI(opts.theme);
@@ -458,9 +488,7 @@ if (new URLSearchParams(location.search).get('autotest') === '1') {
     },
     stepSim(stepCount, includePlayerAuto) {
       for (let i = 0; i < stepCount; i++) {
-        ai.computeInputs(FIXED_DT, physics, trackWorld, items, vfx, inputs, includePlayerAuto);
-        physics.stepFixed(FIXED_DT, trackWorld, inputs, !includePlayerAuto);
-        items.stepFixed(FIXED_DT, elapsed + i * FIXED_DT, physics, trackWorld, vfx);
+        executeFixedStep(FIXED_DT, elapsed + i * FIXED_DT, includePlayerAuto, !includePlayerAuto);
         vfx.update(FIXED_DT, elapsed + i * FIXED_DT, physics.karts, stage.camera);
       }
     },
@@ -506,9 +534,7 @@ function tick(now) {
     acc += dt;
     let steps = 0;
     while (acc >= FIXED_DT && steps < 4) {
-      ai.computeInputs(FIXED_DT, physics, trackWorld, items, vfx, inputs, true);
-      physics.stepFixed(FIXED_DT, trackWorld, inputs, false);
-      items.stepFixed(FIXED_DT, elapsed, physics, trackWorld, vfx);
+      executeFixedStep(FIXED_DT, elapsed, true, false);
       acc -= FIXED_DT;
       steps++;
     }
@@ -545,7 +571,8 @@ function tick(now) {
       lastCountdownBeep = beepIdx;
       audio.playSfx('countdown', beepIdx);
     }
-    const throttlePressed = keys.has('KeyW') || keys.has('ArrowUp') || hud.touchState.activeTouch;
+    // 倒计时仅读取实时按键或实时触控按压态，绝不因上局触控标记导致倒计时全程死按油门失速
+    const throttlePressed = keys.has('KeyW') || keys.has('ArrowUp') || hud.touchState.pressing;
     physics.stepCountdown(dt, countdownTimer, throttlePressed);
     hud.syncCountdown(countdownTimer, physics.karts[0].rocketState);
 
@@ -581,22 +608,27 @@ function tick(now) {
 
   const isPodium = mode === 'podium';
   if (!isPodium) {
-    const touchAutoGas = hud.touchState.activeTouch ? 1 : 0;
-    inputs[0].throttle = keys.has('KeyW') || keys.has('ArrowUp') || touchAutoGas ? 1 : 0;
-    inputs[0].brake = keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0;
-    inputs[0].steer =
-      (keys.has('KeyD') || keys.has('ArrowRight') || hud.touchState.right ? 1 : 0) -
-      (keys.has('KeyA') || keys.has('ArrowLeft') || hud.touchState.left ? 1 : 0);
-    inputs[0].drift = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight') || hud.touchState.drift;
+    if (autotestInputOverride) {
+      inputs[0].throttle = autotestInputOverride.throttle ?? 1;
+      inputs[0].brake = autotestInputOverride.brake ?? 0;
+      inputs[0].steer = autotestInputOverride.steer ?? 0;
+      inputs[0].drift = Boolean(autotestInputOverride.drift);
+    } else {
+      const touchAutoGas = hud.touchState.activeTouch ? 1 : 0;
+      inputs[0].throttle = keys.has('KeyW') || keys.has('ArrowUp') || touchAutoGas ? 1 : 0;
+      inputs[0].brake = keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0;
+      inputs[0].steer =
+        (keys.has('KeyD') || keys.has('ArrowRight') || hud.touchState.right ? 1 : 0) -
+        (keys.has('KeyA') || keys.has('ArrowLeft') || hud.touchState.left ? 1 : 0);
+      inputs[0].drift = keys.has('Space') || keys.has('ShiftLeft') || keys.has('ShiftRight') || hud.touchState.drift;
+    }
   }
 
   const simDt = isPodium ? dt * 0.45 : dt;
   acc += simDt;
   let steps = 0;
   while (acc >= FIXED_DT && steps < 4) {
-    ai.computeInputs(FIXED_DT, physics, trackWorld, items, vfx, inputs, isPodium);
-    physics.stepFixed(FIXED_DT, trackWorld, inputs, !isPodium);
-    items.stepFixed(FIXED_DT, elapsed, physics, trackWorld, vfx);
+    executeFixedStep(FIXED_DT, elapsed, isPodium, !isPodium);
     acc -= FIXED_DT;
     steps++;
   }
@@ -672,8 +704,15 @@ function tick(now) {
     }
   });
 
-  if (isPodium && Math.random() < 0.08) {
-    vfx.emitConfetti(physics.karts[0].pos, 16);
+  // 冲线领奖台彩带按固定时间步长触发，保证 60Hz 与 240Hz 喷洒密度一致
+  if (isPodium) {
+    podiumConfettiAccum += dt;
+    if (podiumConfettiAccum >= 0.22) {
+      podiumConfettiAccum %= 0.22;
+      vfx.emitConfetti(physics.karts[0].pos, 26);
+    }
+  } else {
+    podiumConfettiAccum = 0;
   }
   shake = Math.max(0, shake - dt * 2.4);
 
@@ -705,6 +744,7 @@ function tick(now) {
     up: player.normal,
     speedRatio: Math.min(1, Math.max(0, player.forwardSpeed / 56)),
     isBoosting: player.boostTimer > 0 || player.starTimer > 0,
+    isAirborne: player.isAirborne,
     driftDir: player.driftDir,
     driftActive: player.isDrifting,
     shake,
@@ -726,6 +766,7 @@ window.addEventListener('pagehide', () => {
   window.removeEventListener('resize', onResize);
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('blur', onWindowBlur);
   container.removeEventListener('mousedown', onCanvasMouseDown);
   for (const unsub of sdkUnsubs) {
     try { unsub(); } catch {}

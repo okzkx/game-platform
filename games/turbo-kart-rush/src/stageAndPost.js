@@ -121,11 +121,11 @@ const COMPOSITE_FRAG = /* glsl */ `
   }
 
   vec3 computeDaySky(vec3 dir) {
-    // 棕榈海湾三段显示空间晴空渐变：#2d8ae8 -> #7ec8f2 -> #f8ebd2
-    float elev = clamp(dir.y * 1.15 + 0.08, 0.0, 1.0);
-    vec3 horizon = vec3(0.9725, 0.9216, 0.8235);
-    vec3 midSky = vec3(0.4941, 0.7843, 0.9490);
-    vec3 zenith = vec3(0.1765, 0.5412, 0.9098);
+    // 棕榈海湾三段显示空间晴空渐变：#2484e6 -> #6cc2f2 -> #cdeaf7（地平线清澈通透不发奶白）
+    float elev = clamp(dir.y * 1.18 + 0.06, 0.0, 1.0);
+    vec3 horizon = vec3(0.8039, 0.9176, 0.9686);
+    vec3 midSky = vec3(0.4235, 0.7608, 0.9490);
+    vec3 zenith = vec3(0.1412, 0.5176, 0.9020);
     vec3 sky = elev < 0.45
       ? mix(horizon, midSky, smoothstep(0.0, 0.45, elev))
       : mix(midSky, zenith, smoothstep(0.45, 1.0, elev));
@@ -274,9 +274,9 @@ export function createStageAndPost(container) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const dayFog = new THREE.Fog(0xcfe6f2, 130, 540);
-  const nightFog = new THREE.FogExp2(0x0e0a24, 0.0026);
-  scene.fog = dayFog;
+  // 全程复用单个 THREE.Fog，切换昼夜仅原地改色与起止距离，彻底避免 Fog/FogExp2 宏键变更引发重编译
+  const sceneFog = new THREE.Fog(0xc6e4f2, 145, 560);
+  scene.fog = sceneFog;
 
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.35, 1100);
   camera.position.set(0, 14, -26);
@@ -287,13 +287,13 @@ export function createStageAndPost(container) {
   scene.environment = envDayRT.texture;
 
   // 9 盏常驻零重编译光源（永不增删、永不切 castShadow）
-  const sunLight = new THREE.DirectionalLight(0xfff1dc, 3.0);
-  sunLight.position.set(42, 62, -38);
+  const sunLight = new THREE.DirectionalLight(0xfff1d6, 3.25);
+  sunLight.position.set(42, 48, -36);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 6;
-  sunLight.shadow.camera.far = 170;
-  const sc = 38;
+  sunLight.shadow.camera.far = 175;
+  const sc = 40;
   sunLight.shadow.camera.left = -sc;
   sunLight.shadow.camera.right = sc;
   sunLight.shadow.camera.top = sc;
@@ -303,14 +303,14 @@ export function createStageAndPost(container) {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0xe8cf9a, 1.05);
+  const hemiLight = new THREE.HemisphereLight(0xb2dcff, 0xc9b48a, 0.56);
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight(0x6fa8ff, 0.0);
+  const rimLight = new THREE.DirectionalLight(0x6fa8ff, 0.25);
   rimLight.position.set(-20, 24, 42);
   scene.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0xffd9a8, 0.35);
+  const fillLight = new THREE.DirectionalLight(0xffd9a8, 0.26);
   fillLight.position.set(-34, 14, -22);
   scene.add(fillLight);
 
@@ -459,38 +459,43 @@ export function createStageAndPost(container) {
   function setTrackMood(trackId) {
     nightMode = trackId === 'neon_skyline';
     scene.environment = nightMode ? envNightRT.texture : envDayRT.texture;
-    scene.fog = nightMode ? nightFog : dayFog;
 
     if (!nightMode) {
-      sunLight.color.setHex(0xfff1dc);
-      sunLight.intensity = 3.0;
-      hemiLight.color.setHex(0xbfe3ff);
-      hemiLight.groundColor.setHex(0xe8cf9a);
-      hemiLight.intensity = 1.05;
-      rimLight.color.setHex(0x6fa8ff);
-      rimLight.intensity = 0.0;
+      sceneFog.color.setHex(0xc6e4f2);
+      sceneFog.near = 145;
+      sceneFog.far = 560;
+      sunLight.color.setHex(0xfff1d6);
+      sunLight.intensity = 3.25;
+      hemiLight.color.setHex(0xb2dcff);
+      hemiLight.groundColor.setHex(0xc9b48a);
+      hemiLight.intensity = 0.56;
+      rimLight.color.setHex(0x8fd3ff);
+      rimLight.intensity = 0.28;
       fillLight.color.setHex(0xffd9a8);
-      fillLight.intensity = 0.35;
+      fillLight.intensity = 0.24;
       headSpot.intensity = 0.0001;
       for (const pt of poolLights) {
         pt.color.setHex(0xffa94d);
         pt.intensity = 0.0001;
       }
-      prefilterMat.uniforms.uThreshold.value = 1.35;
+      prefilterMat.uniforms.uThreshold.value = 1.15;
       compositeMat.uniforms.uNightMix.value = 0.0;
-      compositeMat.uniforms.uBloomStrength.value = 0.06;
-      compositeMat.uniforms.uExposure.value = 1.0;
-      upMat.uniforms.uRadius.value = 0.4;
+      compositeMat.uniforms.uBloomStrength.value = 0.14;
+      compositeMat.uniforms.uExposure.value = 0.94;
+      upMat.uniforms.uRadius.value = 0.42;
     } else {
+      sceneFog.color.setHex(0x0e0a24);
+      sceneFog.near = 95;
+      sceneFog.far = 450;
       sunLight.color.setHex(0xb9c8ff);
-      sunLight.intensity = 0.48;
+      sunLight.intensity = 0.50;
       hemiLight.color.setHex(0x3a3f8f);
       hemiLight.groundColor.setHex(0x120c26);
       hemiLight.intensity = 0.36;
-      rimLight.color.setHex(0x6fa8ff);
-      rimLight.intensity = 0.95;
+      rimLight.color.setHex(0x4de8ff);
+      rimLight.intensity = 1.42;
       fillLight.color.setHex(0xff7ac0);
-      fillLight.intensity = 0.2;
+      fillLight.intensity = 0.22;
       headSpot.intensity = 24.0;
       for (let i = 0; i < poolLights.length; i++) {
         poolLights[i].color.setHex(i % 2 === 0 ? 0x2de2e6 : 0xff3898);
@@ -498,9 +503,9 @@ export function createStageAndPost(container) {
       }
       prefilterMat.uniforms.uThreshold.value = 0.82;
       compositeMat.uniforms.uNightMix.value = 1.0;
-      compositeMat.uniforms.uBloomStrength.value = 0.54;
-      compositeMat.uniforms.uExposure.value = 1.08;
-      upMat.uniforms.uRadius.value = 0.65;
+      compositeMat.uniforms.uBloomStrength.value = 0.52;
+      compositeMat.uniforms.uExposure.value = 1.06;
+      upMat.uniforms.uRadius.value = 0.62;
     }
     renderer.shadowMap.needsUpdate = true;
   }
@@ -508,6 +513,7 @@ export function createStageAndPost(container) {
   // 相机阻尼与临时向量（热循环零分配）
   const camPos = new THREE.Vector3(0, 14, -26);
   const camLook = new THREE.Vector3(0, 4, 0);
+  let camRoll = 0;
   const targetPos = new THREE.Vector3();
   const targetLook = new THREE.Vector3();
   const tmpFwd = new THREE.Vector3();
@@ -561,6 +567,7 @@ export function createStageAndPost(container) {
       up,
       speedRatio = 0,
       isBoosting = false,
+      isAirborne = false,
       driftDir = 0,
       driftActive = false,
       shake = 0,
@@ -574,65 +581,69 @@ export function createStageAndPost(container) {
     let desiredRoll = 0;
 
     if (mode === 'showcase') {
-      const r = 6.2;
+      const r = 5.6;
       targetPos.set(
         pos.x + Math.sin(garageYaw) * r,
-        pos.y + 2.35,
+        pos.y + 1.95,
         pos.z + Math.cos(garageYaw) * r,
       );
-      targetLook.set(pos.x, pos.y + 0.72, pos.z);
-      desiredFov = 46;
+      targetLook.set(pos.x, pos.y + 0.68, pos.z);
+      desiredFov = 45;
     } else if (mode === 'countdown') {
-      // 发车格从车阵前侧低角弧线平滑拉回玩家车尾
+      // 低角仰拍发车格（高 1.05m、仰视车阵与拱门，随后平滑拉回玩家车尾）
       const t = clamp(countdownT / 3.0, 0, 1);
       const ease = t * t * (3 - 2 * t);
-      const angle = lerp(Math.PI * 0.82, 0.0, ease);
-      const dist = lerp(9.2, 7.2, ease);
-      const heightOff = lerp(2.6, 3.15, ease);
+      const angle = lerp(Math.PI * 0.72, 0.0, ease);
+      const dist = lerp(7.8, 6.8, ease);
+      const heightOff = lerp(1.15, 2.55, ease);
       targetPos
         .copy(pos)
         .addScaledVector(forward, -Math.cos(angle) * dist)
         .addScaledVector(right, Math.sin(angle) * dist)
         .addScaledVector(up, heightOff);
-      targetLook.copy(pos).addScaledVector(forward, 3.0).addScaledVector(up, 0.7);
-      desiredFov = lerp(56, 62, ease);
+      targetLook.copy(pos).addScaledVector(forward, 4.2).addScaledVector(up, 1.35);
+      desiredFov = lerp(55, 62, ease);
     } else if (mode === 'podium') {
-      const ang = elapsed * 0.65;
-      targetPos.set(pos.x + Math.sin(ang) * 7.8, pos.y + 3.1, pos.z + Math.cos(ang) * 7.8);
-      targetLook.copy(pos).addScaledVector(up, 0.85);
-      desiredFov = 54;
+      const ang = elapsed * 0.55 + 0.45;
+      targetPos.set(pos.x + Math.sin(ang) * 5.6, pos.y + 2.1, pos.z + Math.cos(ang) * 5.6);
+      targetLook.copy(pos).addScaledVector(up, 0.95);
+      desiredFov = 52;
     } else {
-      // 局内三档视角：0 标准追尾 / 1 远距广角 / 2 低角贴地速度视角
-      const baseDist = camViewIndex === 1 ? 9.4 : camViewIndex === 2 ? 4.8 : 7.0;
-      const baseHeight = camViewIndex === 1 ? 3.9 : camViewIndex === 2 ? 1.85 : 2.95;
-      const boostDist = isBoosting ? 1.15 : 0.0;
-      const dist = baseDist + speedRatio * 0.55 + boostDist;
-      const driftSide = driftActive ? -driftDir * 1.15 : 0;
+      // 局内三档视角：0 标准追尾 / 1 远距广角 / 2 低角贴地速度视角（漂移贴近后轮外侧且保持 62°→78° 视野拉宽与 6° 内倾）
+      const baseDist = camViewIndex === 1 ? 8.8 : camViewIndex === 2 ? 4.8 : driftActive ? 4.55 : 6.4;
+      const baseHeight = camViewIndex === 1 ? 3.5 : camViewIndex === 2 ? 1.75 : isAirborne ? 2.15 : driftActive ? 1.65 : 2.45;
+      const boostDist = isBoosting ? 0.85 : 0.0;
+      const dist = baseDist + speedRatio * (driftActive ? 0.25 : 0.45) + boostDist;
+      const driftSide = driftActive ? -driftDir * 1.10 : isAirborne ? 1.25 : 0;
 
       targetPos
         .copy(pos)
         .addScaledVector(forward, -dist)
         .addScaledVector(right, driftSide)
-        .addScaledVector(up, baseHeight - speedRatio * 0.25);
+        .addScaledVector(up, baseHeight - speedRatio * (driftActive ? 0.08 : 0.16));
 
       targetLook
         .copy(pos)
-        .addScaledVector(forward, 3.4)
-        .addScaledVector(right, driftActive ? driftDir * 0.85 : 0)
-        .addScaledVector(up, 0.72);
+        .addScaledVector(forward, driftActive ? 2.8 : 3.6)
+        .addScaledVector(right, driftActive ? driftDir * 0.55 : 0)
+        .addScaledVector(up, isAirborne ? 0.35 : driftActive ? 0.62 : 0.72);
 
-      desiredFov = isBoosting ? 78 : lerp(62, 68, speedRatio);
-      // 赛道侧倾 12° 时镜头仅温和跟随 1/3 角度，兼顾动感与防晕
-      desiredRoll = clamp(-right.y * 0.33, -0.09, 0.09);
+      desiredFov = isBoosting ? 78 : isAirborne ? 70 : driftActive ? 66 : lerp(62, 68, speedRatio);
+      // 沿相机局部右轴叠加赛道内倾与漂移 6° 侧倾角（左弯 right.y > 0 时向 -right 顺弯心内倾）
+      const trackRoll = clamp(-right.y * 0.42, -0.10, 0.10);
+      const driftRoll = driftActive ? driftDir * 0.115 : 0;
+      desiredRoll = clamp(trackRoll + driftRoll, -0.17, 0.17);
     }
 
-    const posAlpha = snap ? 1 : expDampFactor(10.5, dt);
-    const lookAlpha = snap ? 1 : expDampFactor(14.0, dt);
-    const fovLambda = desiredFov > camera.fov ? 8.0 : 4.6;
+    const posAlpha = snap ? 1 : expDampFactor(12.0, dt);
+    const lookAlpha = snap ? 1 : expDampFactor(15.0, dt);
+    const rollAlpha = snap ? 1 : expDampFactor(10.0, dt);
+    const fovLambda = desiredFov > camera.fov ? 8.5 : 4.8;
     const fovAlpha = snap ? 1 : expDampFactor(fovLambda, dt);
 
     camPos.lerp(targetPos, posAlpha);
     camLook.lerp(targetLook, lookAlpha);
+    camRoll = snap ? desiredRoll : lerp(camRoll, desiredRoll, rollAlpha);
     camera.fov = lerp(camera.fov, desiredFov, fovAlpha);
     camera.updateProjectionMatrix();
 
@@ -641,11 +652,15 @@ export function createStageAndPost(container) {
       camera.position.x += Math.sin(elapsed * 58) * shake * 0.16;
       camera.position.y += Math.cos(elapsed * 73) * shake * 0.12;
     }
-    camera.up.set(Math.sin(desiredRoll), Math.cos(desiredRoll), 0).normalize();
+    if (mode === 'racing' && Math.abs(camRoll) > 1e-4) {
+      camera.up.set(0, 1, 0).addScaledVector(right, camRoll).normalize();
+    } else {
+      camera.up.set(0, 1, 0);
+    }
     camera.lookAt(camLook);
   }
 
-  /** 启动前一次性全管线 PSO 预热，杜绝赛中首抽无敌星或切换赛道卡顿 */
+  /** 启动前一次性全管线 PSO 预热，随后恢复初始可见性并输出干净首帧 */
   function warmupPipeline(warmupObjects = []) {
     const saved = [];
     for (const obj of warmupObjects) {
@@ -663,6 +678,7 @@ export function createStageAndPost(container) {
       entry.obj.frustumCulled = entry.culled;
     }
     renderer.info.reset();
+    renderFrame(0.016, 0, true);
   }
 
   /** 渲染一帧（隔帧阴影 + sceneRT + 4 级金字塔 Bloom + 显示空间晴空终合成） */
@@ -766,7 +782,6 @@ export function createStageAndPost(container) {
     renderer,
     scene,
     camera,
-    getEnvTexture: () => (nightMode ? envNightRT.texture : envDayRT.texture),
     isNightMode: () => nightMode,
     setTrackMood,
     updateDynamicLights,

@@ -7,6 +7,16 @@ import { KART_ARCHETYPES } from './kartFactory.js';
 
 const RANK_SUFFIX = ['th', 'st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th'];
 
+/** 6 种道具定制矢量图标 */
+const ITEM_SVGS = {
+  mushroom: `<svg viewBox="0 0 36 36" width="32" height="32"><path d="M5 19C5 10 11 5 18 5s13 5 13 14z" fill="#e8392f" stroke="#7d1612" stroke-width="2"/><circle cx="13" cy="12" r="3" fill="#fff"/><circle cx="23" cy="12" r="3" fill="#fff"/><rect x="12" y="19" width="12" height="11" rx="4" fill="#f5e3c2" stroke="#8a6d45" stroke-width="2"/><circle cx="15.5" cy="24" r="1.4" fill="#222"/><circle cx="20.5" cy="24" r="1.4" fill="#222"/></svg>`,
+  green_shell: `<svg viewBox="0 0 36 36" width="32" height="32"><ellipse cx="18" cy="23" rx="13" ry="6" fill="#f3e3c2" stroke="#6c5938" stroke-width="2"/><path d="M6 22C6 12 11 7 18 7s12 5 12 15z" fill="#2fbf4a" stroke="#186628" stroke-width="2"/><path d="M12 15l6-4 6 4-2 6h-8z" fill="#52e06e" opacity="0.7"/></svg>`,
+  red_shell: `<svg viewBox="0 0 36 36" width="32" height="32"><ellipse cx="18" cy="23" rx="13" ry="6" fill="#f7ebd2" stroke="#7c201b" stroke-width="2"/><path d="M6 22C6 12 11 7 18 7s12 5 12 15z" fill="#e82e26" stroke="#7c1410" stroke-width="2"/><path d="M12 15l6-4 6 4-2 6h-8z" fill="#ff6b62" opacity="0.82"/><ellipse cx="13" cy="12" rx="3" ry="1.6" fill="#fff" opacity="0.7"/></svg>`,
+  banana: `<svg viewBox="0 0 36 36" width="32" height="32"><path d="M18 7c1 6 7 14 12 17-4 3-9 2-12-2-3 4-8 5-12 2 5-3 11-11 12-17z" fill="#f7d23a" stroke="#8a6510" stroke-width="2" stroke-linejoin="round"/><rect x="16" y="4" width="4" height="5" rx="1.5" fill="#6b4a22"/></svg>`,
+  star: `<svg viewBox="0 0 36 36" width="32" height="32"><polygon points="18,4 22,13 32,14 24.5,20.5 26.8,30.5 18,25.5 9.2,30.5 11.5,20.5 4,14 14,13" fill="#ffd84a" stroke="#b8760a" stroke-width="2" stroke-linejoin="round"/><circle cx="15" cy="17.5" r="1.6" fill="#222"/><circle cx="21" cy="17.5" r="1.6" fill="#222"/></svg>`,
+  lightning: `<svg viewBox="0 0 36 36" width="32" height="32"><polygon points="21,4 9,20 17,20 14,32 27,15 19,15" fill="#ffe44d" stroke="#c27808" stroke-width="2" stroke-linejoin="round"/></svg>`,
+};
+
 /** 将毫秒格式化为 mm:ss.cc */
 export function formatLapMs(ms) {
   if (!ms || ms <= 0 || !Number.isFinite(ms)) return '--:--.--';
@@ -109,9 +119,18 @@ export function createRaceHud(callbacks) {
   btnNextKart.addEventListener('click', () => callbacks.onCycleKart(1));
   btnStartRace.addEventListener('click', () => callbacks.onStartRace());
   btnShowcaseAudio.addEventListener('click', () => callbacks.onToggleAudio());
-  btnHudAudio.addEventListener('click', () => callbacks.onToggleAudio());
-  btnHudCam.addEventListener('click', () => callbacks.onCycleCamera());
-  btnHudPause.addEventListener('click', () => callbacks.onTogglePause());
+  btnHudAudio.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    callbacks.onToggleAudio();
+  });
+  btnHudCam.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    callbacks.onCycleCamera();
+  });
+  btnHudPause.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    callbacks.onTogglePause();
+  });
   btnResume.addEventListener('click', () => callbacks.onTogglePause());
   btnPauseCam.addEventListener('click', () => callbacks.onCycleCamera());
   btnPauseRestart.addEventListener('click', () => callbacks.onRestartRace());
@@ -142,19 +161,20 @@ export function createRaceHud(callbacks) {
   canvasWrap.addEventListener('pointerup', onCanvasUp);
   canvasWrap.addEventListener('pointercancel', onCanvasUp);
 
-  // 窄屏触控虚拟键状态
-  const touchState = { left: false, right: false, drift: false, activeTouch: false };
+  // 窄屏触控虚拟键状态：区分局内自动巡航(activeTouch)与当前实时按压(pressing)，避免跨局倒计时必失速
+  const touchState = { left: false, right: false, drift: false, activeTouch: false, pressing: false };
   const touchBtns = Array.from(document.querySelectorAll('.touch-btn'));
   touchBtns.forEach((btn) => {
     const key = btn.dataset.key;
     const setDown = (down) => {
-      touchState.activeTouch = true;
+      if (down) touchState.activeTouch = true;
       btn.classList.toggle('active', down);
       if (key === 'item') {
         if (down) callbacks.onUseItem?.();
       } else if (key in touchState) {
         touchState[key] = down;
       }
+      touchState.pressing = touchState.left || touchState.right || touchState.drift;
     };
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -164,6 +184,14 @@ export function createRaceHud(callbacks) {
     btn.addEventListener('pointercancel', () => setDown(false));
     btn.addEventListener('pointerleave', () => setDown(false));
   });
+
+  function clearTouchPressing() {
+    touchState.left = false;
+    touchState.right = false;
+    touchState.drift = false;
+    touchState.pressing = false;
+    touchBtns.forEach((b) => b.classList.remove('active'));
+  }
 
   // 小地图赛道路径离线缓存（仅切赛道时重建一次，热循环只重绘 8 个圆点）
   let minimapTrackId = '';
@@ -205,12 +233,21 @@ export function createRaceHud(callbacks) {
     toastTimer = durationSec;
   }
 
+  function clearToast() {
+    toastTimer = 0;
+    hudToast.hidden = true;
+  }
+
   /** 切换顶层界面模式：showcase | countdown | racing | podium */
   function setMode(mode) {
     htmlEl.dataset.mode = mode;
+    clearTouchPressing();
+    clearToast();
     showcaseEl.hidden = mode !== 'showcase';
     countdownEl.hidden = mode !== 'countdown';
     raceHudEl.hidden = mode !== 'racing' && mode !== 'countdown';
+    // 倒计时期间隐藏顶部道具槽，杜绝红绿灯舱遮挡道具栏
+    hudItemSlot.hidden = mode === 'countdown';
     finishEl.hidden = mode !== 'podium';
     if (mode !== 'racing') {
       pauseEl.hidden = true;
@@ -253,6 +290,7 @@ export function createRaceHud(callbacks) {
   }
 
   function syncCountdown(t, rocketState) {
+    // 3/2/1 严格依次点亮 1 -> 2 -> 3 盏红灯，GO 时三灯齐绿
     if (t < 1.0) {
       lamps[0].className = 'lamp red';
       lamps[1].className = 'lamp';
@@ -264,13 +302,13 @@ export function createRaceHud(callbacks) {
       lamps[1].className = 'lamp red';
       lamps[2].className = 'lamp';
       countdownTextEl.textContent = '2';
-      countdownTipEl.textContent = rocketState === 'fault' ? '⚠ 油门过早！快松开防冒烟失速' : '准备——2 熄灭瞬间按下油门！';
+      countdownTipEl.textContent = rocketState === 'fault' ? '⚠ 油门过早！快松开防冒烟失速' : '准备——2 结束瞬间按下油门！';
     } else if (t < 2.95) {
       lamps[0].className = 'lamp red';
-      lamps[1].className = 'lamp';
+      lamps[1].className = 'lamp red';
       lamps[2].className = 'lamp red';
       countdownTextEl.textContent = '1';
-      countdownTipEl.textContent = rocketState === 'armed' ? '🔥 火箭窗口已锁定！' : '就是现在！按住油门！';
+      countdownTipEl.textContent = rocketState === 'armed' ? '🔥 火箭起步窗口已锁定！' : '就是现在！按住油门！';
     } else {
       lamps[0].className = 'lamp green';
       lamps[1].className = 'lamp green';
@@ -299,13 +337,13 @@ export function createRaceHud(callbacks) {
     const showBest = p.bestLapMs > 0 && (!bestRecordMs || p.bestLapMs < bestRecordMs) ? p.bestLapMs : bestRecordMs;
     hudBestEl.textContent = `BEST ${formatLapMs(showBest)}`;
 
-    // 道具轮盘与当前道具槽
+    // 道具轮盘与当前道具槽（采用定制矢量图标）
     const itemId = p.rouletteTimer > 0 ? p.roulettePreviewItem : p.heldItem;
     const itemKey = `${p.rouletteTimer > 0 ? 'r' : 's'}_${itemId || 'none'}`;
     if (itemKey !== lastItemKey) {
       lastItemKey = itemKey;
       const meta = itemId ? itemSystem.getItemMeta(itemId) : null;
-      hudItemIcon.textContent = meta ? meta.icon : '?';
+      hudItemIcon.innerHTML = itemId && ITEM_SVGS[itemId] ? ITEM_SVGS[itemId] : '?';
       hudItemName.textContent = meta ? (p.rouletteTimer > 0 ? '抽取中' : meta.name) : '空槽';
       hudItemSlot.classList.toggle('rolling', p.rouletteTimer > 0);
       hudItemSlot.classList.toggle('ready', Boolean(p.heldItem && p.rouletteTimer <= 0));
@@ -366,16 +404,16 @@ export function createRaceHud(callbacks) {
     minimapCtx.strokeStyle = isDark ? '#8fe9ff' : '#39404b';
     minimapCtx.stroke();
 
-    // 绘制 7 名对手与玩家高亮标记
+    // 绘制 7 名对手与玩家高亮标记（直接使用预缓存十六进制色串，零每帧字符串拼接）
     for (let i = karts.length - 1; i >= 0; i--) {
       const k = karts[i];
       const mx = k.pos.x * minimapScale + minimapOffX;
       const my = k.pos.z * minimapScale + minimapOffY;
       const arch = KART_ARCHETYPES[k.archetypeIndex];
-      const hex = (k.liveryVariant === 1 ? arch.aiAlt.main : arch.primary.main).toString(16).padStart(6, '0');
+      const hex = k.liveryVariant === 1 ? arch.aiAlt.hex : arch.primary.hex;
       minimapCtx.beginPath();
       minimapCtx.arc(mx, my, k.isPlayer ? 5.6 : 3.6, 0, Math.PI * 2);
-      minimapCtx.fillStyle = k.isPlayer ? '#e0433e' : `#${hex}`;
+      minimapCtx.fillStyle = k.isPlayer ? '#e0433e' : hex;
       minimapCtx.fill();
       if (k.isPlayer) {
         minimapCtx.lineWidth = 2;
@@ -385,19 +423,27 @@ export function createRaceHud(callbacks) {
     }
   }
 
-  /** 弹出 8 人完赛彩带榜单 */
+  /** 弹出 8 人完赛彩带榜单（严格按完赛状态/用时/进度排序并分配唯一 1..8 名次，绝不重牌跳号） */
   function showFinishBoard(karts, score) {
-    const sorted = [...karts].sort((a, b) => a.rank - b.rank);
-    const p = karts[0];
-    finishHeadlineEl.textContent = `第 ${p.rank} 名冲线！`;
+    const sorted = [...karts].sort((a, b) => {
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      if (a.finished && b.finished) return a.finishTimeMs - b.finishTimeMs;
+      return b.raceProgress - a.raceProgress;
+    });
+    const playerIdx = sorted.findIndex((k) => k.isPlayer);
+    const playerRank = playerIdx >= 0 ? playerIdx + 1 : 1;
+    finishHeadlineEl.textContent = `第 ${playerRank} 名冲线！`;
     finishScoreEl.textContent = `综合得分 ${score}`;
     finishTableEl.innerHTML = '';
 
-    for (const k of sorted) {
+    for (let idx = 0; idx < sorted.length; idx++) {
+      const k = sorted[idx];
+      const displayRank = idx + 1;
       const li = document.createElement('li');
       li.className = `finish-row${k.isPlayer ? ' player' : ''}`;
-      const medal = k.rank === 1 ? '🥇' : k.rank === 2 ? '🥈' : k.rank === 3 ? '🥉' : `#${k.rank}`;
-      const timeLabel = k.finished ? formatLapMs(k.finishTimeMs) : '竞速中';
+      const medal = displayRank === 1 ? '🥇' : displayRank === 2 ? '🥈' : displayRank === 3 ? '🥉' : `#${displayRank}`;
+      const pct = Math.min(99, Math.max(1, Math.round((Math.max(0, k.raceProgress) / 3) * 100)));
+      const timeLabel = k.finished ? formatLapMs(k.finishTimeMs) : `竞速中 · ${pct}%`;
       li.innerHTML = `<span class="finish-pos">${medal}</span><span>${k.name}</span><span class="finish-time">${timeLabel}</span>`;
       finishTableEl.appendChild(li);
     }
@@ -421,6 +467,7 @@ export function createRaceHud(callbacks) {
     syncCountdown,
     syncRaceHud,
     showToast,
+    clearToast,
     showFinishBoard,
     dispose,
   };

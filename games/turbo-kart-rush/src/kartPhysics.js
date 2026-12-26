@@ -4,32 +4,14 @@
  */
 import * as THREE from 'three';
 import { clamp, expDampFactor, lerp, signedWrapDelta, wrap01 } from './mathSpline.js';
+import { createTrackSample } from './trackBuilder.js';
 
+export const FIXED_DT = 1 / 120; // 全项目统一固定物理子步长
 export const WHEEL_RADIUS = 0.24; // 轮径 0.48，用于严格无滑滚动 wheelSpinAngle += (v * dt) / r
 export const TOTAL_LAPS = 3;
 export const KART_COUNT = 8;
 const GRAVITY = 28.0;
 const CHECKPOINTS = [0.0, 0.25, 0.5, 0.75];
-
-/** 创建空 TrackSample 结构供零分配原地复用 */
-function createSampleStruct() {
-  return {
-    s: 0,
-    lateralOffset: 0,
-    heightOffset: 0,
-    groundY: 0,
-    point: new THREE.Vector3(),
-    tangent: new THREE.Vector3(0, 0, 1),
-    normal: new THREE.Vector3(0, 1, 0),
-    right: new THREE.Vector3(1, 0, 0),
-    curvature: 0,
-    surfaceKind: 'asphalt',
-    leftWallOffset: -9.2,
-    rightWallOffset: 9.2,
-    rampLaunchVy: 0,
-    inTunnel: false,
-  };
-}
 
 /** 构造单辆赛车状态数据（全生命周期原地复用，零热循环分配） */
 function createKartState(index) {
@@ -53,8 +35,10 @@ function createKartState(index) {
     lateralVel: 0,
     verticalVel: 0,
     isAirborne: false,
+    groundY: 0,
     trickTimer: 0,
     trickArmed: false,
+    trickPerformed: false,
     yawOffset: 0,
     rollLean: 0,
     pitchLean: 0,
@@ -114,7 +98,7 @@ export function createKartPhysics() {
 
   // 预分配事件队列，避免每帧产生临时事件对象数组
   const events = [];
-  const sample = createSampleStruct();
+  const sample = createTrackSample();
   const tmpBasis = new THREE.Matrix4();
   const tmpUp = new THREE.Vector3();
   const tmpFwd = new THREE.Vector3();
@@ -152,7 +136,7 @@ export function createKartPhysics() {
         k.stats = { ...meta.stats };
       }
 
-      // 玩家默认排在第 4 排或第 1 排？排在第 6 位（后段起跑更有逆袭超车爽感，玩家视野直视前车群）
+      // 玩家安排在第 6 发车位，开局前方车阵层次丰富且具备强烈超车驱动力
       const gridSlot = i === 0 ? 5 : i <= 5 ? i - 1 : i;
       const row = Math.floor(gridSlot / 2);
       const col = gridSlot % 2 === 0 ? -1 : 1;
@@ -162,6 +146,7 @@ export function createKartPhysics() {
       trackWorld.sampleFrameAtS(startS, sample.point, sample.tangent, sample.normal, sample.right);
       k.pos.copy(sample.point).addScaledVector(sample.right, startLat);
       k.pos.y = sample.point.y + startLat * sample.right.y;
+      k.groundY = k.pos.y;
       k.forward.copy(sample.tangent);
       k.right.copy(sample.right);
       k.normal.copy(sample.normal);
@@ -175,6 +160,7 @@ export function createKartPhysics() {
       k.isAirborne = false;
       k.trickTimer = 0;
       k.trickArmed = false;
+      k.trickPerformed = false;
       k.yawOffset = 0;
       k.rollLean = 0;
       k.pitchLean = 0;
@@ -238,6 +224,7 @@ export function createKartPhysics() {
     trackWorld.sampleFrameAtS(sn, sample.point, sample.tangent, sample.normal, sample.right);
     k.pos.copy(sample.point).addScaledVector(sample.right, lateral);
     k.pos.y = sample.point.y + lateral * sample.right.y;
+    k.groundY = k.pos.y;
     k.s = sn;
     k.prevS = sn;
     k.lateralOffset = lateral;
@@ -248,6 +235,9 @@ export function createKartPhysics() {
     k.lateralVel = 0;
     k.verticalVel = 0;
     k.isAirborne = false;
+    k.trickTimer = 0;
+    k.trickArmed = false;
+    k.trickPerformed = false;
     k.yawOffset = 0;
     k.spinTimer = 0;
     k.spinAngle = 0;
@@ -353,6 +343,8 @@ export function createKartPhysics() {
       k.forwardSpeed *= 0.28;
       k.verticalVel = 7.5;
       k.isAirborne = true;
+      k.trickArmed = false;
+      k.trickPerformed = false;
       k.isDrifting = false;
       k.driftChargeSec = 0;
       k.driftTier = 0;
@@ -415,10 +407,10 @@ export function createKartPhysics() {
         k.raceProgress = 1000 - k.finishOrder;
       } else {
         let effS = k.s;
-        if (k.completedLaps === 0 && k.nextCheckpoint === 1 && k.s > 0.78) {
+        if (k.nextCheckpoint === 1 && k.s > 0.78) {
+          // 涵盖全部圈数：起跑线后方退线不跳变虚增进度
           effS = k.s - 1.0;
         } else {
-          // 防逆向绕回抬高进度：钳制在下一未过检查点上限
           const cap = k.nextCheckpoint === 0 ? 1.0 : CHECKPOINTS[k.nextCheckpoint] + 0.04;
           if (effS > cap) effS = Math.max(0, cap - 0.02);
         }
@@ -518,6 +510,7 @@ export function createKartPhysics() {
         // 跳台腾空期间按跳键触发 360° 滞空特技翻滚
         k.trickTimer = 0.55;
         k.trickArmed = false;
+        k.trickPerformed = true;
         pushEvent('air_trick', i);
       }
 
@@ -632,9 +625,9 @@ export function createKartPhysics() {
         if (k.isDrifting) {
           const sameSign = k.steerInput * k.driftDir > 0.15;
           const oppSign = k.steerInput * k.driftDir < -0.15;
-          const steerMag = sameSign ? 1.32 : oppSign ? 0.56 : 0.94;
+          const steerMag = sameSign ? 1.28 : oppSign ? 0.08 : 0.65;
           desiredLatVel = k.driftDir * 14.2 * steerMag * handlingScale * speedFactor;
-          targetYawVisual = -k.driftDir * (sameSign ? 0.34 : oppSign ? 0.19 : 0.27);
+          targetYawVisual = -k.driftDir * (sameSign ? 0.35 : oppSign ? 0.22 : 0.28);
         } else {
           desiredLatVel = k.steerInput * 13.8 * handlingScale * speedFactor;
           targetYawVisual = -k.steerInput * 0.11 * speedFactor;
@@ -655,9 +648,10 @@ export function createKartPhysics() {
       const targetPitch = k.boostTimer > 0 ? -0.045 : k.brakeInput > 0.2 ? 0.035 : 0.0;
       k.pitchLean = lerp(k.pitchLean, targetPitch, expDampFactor(9.0, dt));
 
-      // 7. 沿样条推进 s 与横向偏移，并执行柔性护栏弹性反射（零穿墙/零卡死）
+      // 7. 引入曲线弧长度量因子 (1 - κ·d)，切内弯与抄内侧沙滩近道可真实缩短单圈路径
       k.prevS = k.s;
-      k.s = wrap01(k.s + (k.forwardSpeed * dt) / totalLength);
+      const arcMetric = clamp(1 - sample.curvature * k.lateralOffset, 0.62, 1.38);
+      k.s = wrap01(k.s + (k.forwardSpeed * dt) / (totalLength * arcMetric));
       k.lateralOffset += k.lateralVel * dt;
 
       const kartHalfW = 0.92 * k.visualScale;
@@ -695,6 +689,7 @@ export function createKartPhysics() {
       k.pos.x = worldX;
       k.pos.z = worldZ;
       trackWorld.projectToTrack(k.pos, k.s, sample, 0.025);
+      k.groundY = sample.groundY;
 
       if (!k.isAirborne) {
         k.pos.y = sample.groundY + k.hopHeight;
@@ -702,6 +697,7 @@ export function createKartPhysics() {
           k.isAirborne = true;
           k.verticalVel = sample.rampLaunchVy * clamp(k.forwardSpeed / 44.0, 0.72, 1.25);
           k.trickArmed = true;
+          k.trickPerformed = false;
           k.isDrifting = false;
           k.driftChargeSec = 0;
           k.driftTier = 0;
@@ -710,13 +706,15 @@ export function createKartPhysics() {
       } else {
         k.verticalVel -= GRAVITY * dt;
         k.pos.y += k.verticalVel * dt;
+        // 腾空初段抬头仰角，呈现清晰起跳飞跃姿态
+        k.pitchLean = clamp(-k.verticalVel * 0.018, -0.24, 0.16);
         if (k.pos.y <= sample.groundY) {
           k.pos.y = sample.groundY;
           k.verticalVel = 0;
           k.isAirborne = false;
           k.landSquash = 1.0;
-          if (!k.trickArmed && k.trickTimer >= 0) {
-            // 完成特技平稳落地触发 0.75s 落地冲刺
+          if (k.trickPerformed && k.spinTimer <= 0 && k.tumbleTimer <= 0) {
+            // 仅真正完成跳台特技且非受击摔落时，平稳落地奖励 0.75s 冲刺
             k.boostTimer = Math.max(k.boostTimer, 0.75);
             k.boostPower = Math.max(k.boostPower, 0.30);
             k.boostKind = 'trick';
@@ -725,6 +723,7 @@ export function createKartPhysics() {
             pushEvent('land', i);
           }
           k.trickArmed = false;
+          k.trickPerformed = false;
         }
       }
 
@@ -796,10 +795,10 @@ export function createKartPhysics() {
           const distSq = a.pos.distanceToSquared(b.pos);
           const minDist = 1.65 * (a.visualScale + b.visualScale) * 0.5;
           if (distSq < minDist * minDist && distSq > 1e-6) {
-            // 无敌星撞飞对手
-            if (a.starTimer > 0 && b.starTimer <= 0) {
+            // 无敌星撞飞对手（保护正在翻滚中的目标不被 120Hz 子步重复命中）
+            if (a.starTimer > 0 && b.starTimer <= 0 && b.tumbleTimer <= 0) {
               applyItemEffect(j, 'shell_hit');
-            } else if (b.starTimer > 0 && a.starTimer <= 0) {
+            } else if (b.starTimer > 0 && a.starTimer <= 0 && a.tumbleTimer <= 0) {
               applyItemEffect(i, 'shell_hit');
             } else {
               const pushSign = a.lateralOffset <= b.lateralOffset ? -1 : 1;

@@ -4,14 +4,15 @@
  */
 import * as THREE from 'three';
 import { clamp, configureAdditiveAlphaSafe, lerp, signedWrapDelta, wrap01 } from './mathSpline.js';
+import { createTrackSample } from './trackBuilder.js';
 
-export const ITEM_TYPES = [
-  { id: 'mushroom', name: '涡轮蘑菇', icon: '🍄', color: 0xe8392f },
-  { id: 'green_shell', name: '绿龟壳', icon: '🐢', color: 0x2fbf4a },
-  { id: 'red_shell', name: '追踪红壳', icon: '🎯', color: 0xe2342d },
-  { id: 'banana', name: '香蕉皮', icon: '🍌', color: 0xf7d23a },
-  { id: 'star', name: '无敌星星', icon: '⭐', color: 0xffd64a },
-  { id: 'lightning', name: '全图闪电', icon: '⚡', color: 0x5ce1ff },
+const ITEM_TYPES = [
+  { id: 'mushroom', name: '涡轮蘑菇' },
+  { id: 'green_shell', name: '绿龟壳' },
+  { id: 'red_shell', name: '追踪红壳' },
+  { id: 'banana', name: '香蕉皮' },
+  { id: 'star', name: '无敌星星' },
+  { id: 'lightning', name: '全图闪电' },
 ];
 
 const ITEM_MAP = Object.fromEntries(ITEM_TYPES.map((it) => [it.id, it]));
@@ -40,35 +41,51 @@ function pickWeightedItemForRank(rank) {
   return 'mushroom';
 }
 
-/** 构造单个龟壳网格（壳背 + 奶油裙边，绿/红双用） */
-function createShellMesh(shellHex) {
+/** 构造单个龟壳网格（壳背高光自发光 + 白色高对比裙边 + 壳脊棱带，绿/红双用） */
+function createShellMesh(shellHex, emissiveStrength = 0.0, scaleFactor = 1.0) {
   const g = new THREE.Group();
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.54, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    new THREE.SphereGeometry(0.68 * scaleFactor, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
     new THREE.MeshPhysicalMaterial({
       color: shellHex,
-      roughness: 0.25,
+      emissive: new THREE.Color(shellHex),
+      emissiveIntensity: emissiveStrength,
+      roughness: 0.18,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.1,
+      clearcoatRoughness: 0.06,
     }),
   );
-  dome.position.y = 0.08;
+  dome.position.y = 0.10 * scaleFactor;
   dome.castShadow = true;
   g.add(dome);
 
+  // 高对比白奶油裙边 + 顶环装饰带，使远景一眼辨认出立体龟壳轮廓
   const rim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.52, 0.11, 10, 20),
-    new THREE.MeshStandardMaterial({ color: 0xf3e3c2, roughness: 0.55 }),
+    new THREE.TorusGeometry(0.64 * scaleFactor, 0.14 * scaleFactor, 12, 24),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new THREE.Color(0xfff5e4),
+      emissiveIntensity: 0.25,
+      roughness: 0.42,
+    }),
   );
   rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.16;
+  rim.position.y = 0.18 * scaleFactor;
   g.add(rim);
 
+  const ridge = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42 * scaleFactor, 0.055 * scaleFactor, 10, 18),
+    new THREE.MeshStandardMaterial({ color: 0xfff3de, roughness: 0.35 }),
+  );
+  ridge.rotation.x = Math.PI / 2;
+  ridge.position.y = 0.54 * scaleFactor;
+  g.add(ridge);
+
   const belly = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.42, 0.14, 16),
+    new THREE.CylinderGeometry(0.56 * scaleFactor, 0.50 * scaleFactor, 0.16 * scaleFactor, 16),
     new THREE.MeshStandardMaterial({ color: 0xe6d4ae, roughness: 0.7 }),
   );
-  belly.position.y = 0.08;
+  belly.position.y = 0.08 * scaleFactor;
   g.add(belly);
   return g;
 }
@@ -138,10 +155,10 @@ export function createItemSystem(textures) {
     });
   }
 
-  // 2. 绿/红龟壳定长共享池（16 枚）
+  // 2. 绿/红龟壳定长共享池（16 枚，红壳放大 1.25x 并强化 1.95 自发光，远景清晰一眼可辨）
   const shells = [];
-  const greenTemplate = createShellMesh(0x2fbf4a);
-  const redTemplate = createShellMesh(0xe2342d);
+  const greenTemplate = createShellMesh(0x2fbf4a, 0.45, 1.05);
+  const redTemplate = createShellMesh(0xff2424, 1.95, 1.28);
   for (let i = 0; i < MAX_SHELLS; i++) {
     const gMesh = greenTemplate.clone();
     const rMesh = redTemplate.clone();
@@ -169,9 +186,9 @@ export function createItemSystem(textures) {
 
   // 红龟壳锁定目标头顶红色准星环（加色 + Alpha 保护）
   const lockRingMat = configureAdditiveAlphaSafe(
-    new THREE.MeshBasicMaterial({ color: 0xff4038, opacity: 0.92, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3830).multiplyScalar(2.4), opacity: 0.96, side: THREE.DoubleSide }),
   );
-  const lockRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.92, 24), lockRingMat);
+  const lockRing = new THREE.Mesh(new THREE.RingGeometry(0.84, 1.18, 28), lockRingMat);
   lockRing.rotation.x = -Math.PI / 2;
   lockRing.visible = false;
   group.add(lockRing);
@@ -194,26 +211,11 @@ export function createItemSystem(textures) {
     });
   }
 
-  // 预分配样条查询结构与辅助向量
-  const tmpSample = {
-    s: 0,
-    lateralOffset: 0,
-    heightOffset: 0,
-    groundY: 0,
-    point: new THREE.Vector3(),
-    tangent: new THREE.Vector3(),
-    normal: new THREE.Vector3(),
-    right: new THREE.Vector3(),
-    curvature: 0,
-    surfaceKind: 'asphalt',
-    leftWallOffset: -9.2,
-    rightWallOffset: 9.2,
-    rampLaunchVy: 0,
-    inTunnel: false,
-  };
+  // 复用 trackBuilder 统一导出的 TrackSample 结构
+  const tmpSample = createTrackSample();
   const tmpSparkVel = new THREE.Vector3();
-  const tmpRedColor = new THREE.Color(0xff4a42);
-  const tmpGreenColor = new THREE.Color(0x42e868);
+  const tmpRedColor = new THREE.Color(0xff3830).multiplyScalar(2.4);
+  const tmpGreenColor = new THREE.Color(0x42e868).multiplyScalar(2.0);
 
   let lightningFlashAlpha = 0;
   let activeBoxCount = 0;
@@ -262,14 +264,13 @@ export function createItemSystem(textures) {
     }
   }
 
-  /** 查找距离发射者前方最近且排名更靠前的红龟壳追踪目标 */
-  function findRedShellTarget(casterIndex, karts) {
-    const caster = karts[casterIndex];
+  /** 按给定起点弧长 originS 沿样条前方搜寻最近的未完赛对手（避免飞行重锁错用发射者位置） */
+  function findRedShellTarget(originS, excludeIndex, karts) {
     let bestIdx = -1;
     let bestAhead = 1.0;
     for (let i = 0; i < karts.length; i++) {
-      if (i === casterIndex) continue;
-      const d = signedWrapDelta(caster.s, karts[i].s);
+      if (i === excludeIndex || karts[i].finished) continue;
+      const d = signedWrapDelta(originS, karts[i].s);
       if (d > 0.002 && d < bestAhead) {
         bestAhead = d;
         bestIdx = i;
@@ -296,7 +297,7 @@ export function createItemSystem(textures) {
 
     if (itemId === 'star') {
       physics.applyItemEffect(kartIndex, 'star', 6.0);
-      vfx.emitBurst(k.pos, 0xffe44d, 22, 12);
+      vfx.emitBurst(k.pos, 0xdff4ff, 18, 10);
       emitItemEvent('use_item', kartIndex, itemId);
       return true;
     }
@@ -338,7 +339,7 @@ export function createItemSystem(textures) {
       slot.active = true;
       slot.kind = itemId;
       slot.ownerIndex = kartIndex;
-      slot.targetIndex = itemId === 'red_shell' ? findRedShellTarget(kartIndex, karts) : -1;
+      slot.targetIndex = itemId === 'red_shell' ? findRedShellTarget(launchS, kartIndex, karts) : -1;
       slot.s = launchS;
       slot.lateral = k.lateralOffset;
       slot.speed = itemId === 'red_shell' ? 74 : 68;
@@ -437,13 +438,13 @@ export function createItemSystem(textures) {
 
       if (sh.kind === 'red_shell') {
         if (sh.targetIndex < 0 || sh.targetIndex >= karts.length) {
-          sh.targetIndex = findRedShellTarget(sh.ownerIndex, karts);
+          sh.targetIndex = findRedShellTarget(sh.s, sh.ownerIndex, karts);
         }
         if (sh.targetIndex >= 0) {
           const target = karts[sh.targetIndex];
           const ds = signedWrapDelta(sh.s, target.s);
           if (ds < -0.02 || ds > 0.35) {
-            sh.targetIndex = findRedShellTarget(sh.ownerIndex, karts);
+            sh.targetIndex = findRedShellTarget(sh.s, sh.ownerIndex, karts);
           } else {
             const trackLerp = ds < 0.06 ? 12.0 : 4.5;
             sh.lateral = lerp(sh.lateral, target.lateralOffset, Math.min(1, dt * trackLerp));
@@ -458,7 +459,7 @@ export function createItemSystem(textures) {
 
       trackWorld.sampleFrameAtS(sh.s, tmpSample.point, tmpSample.tangent, tmpSample.normal, tmpSample.right);
       sh.pos.copy(tmpSample.point).addScaledVector(tmpSample.right, sh.lateral);
-      sh.pos.y = tmpSample.point.y + sh.lateral * tmpSample.right.y + 0.12;
+      sh.pos.y = tmpSample.point.y + sh.lateral * tmpSample.right.y + 0.24;
       trackWorld.projectToTrack(sh.pos, sh.s, tmpSample, 0.03);
 
       // 护栏反弹（最多 3 次，第 4 次碎裂回收）
@@ -485,11 +486,11 @@ export function createItemSystem(textures) {
       mesh.position.copy(sh.pos);
       mesh.rotation.y += dt * 11.5;
 
-      // 龟壳彩色拉丝尾迹
-      if (Math.random() < 0.45) {
-        tmpSparkVel.copy(tmpSample.tangent).multiplyScalar(-8);
-        tmpSparkVel.y += 1.2;
-        vfx.emitSpark(sh.pos, tmpSparkVel, sh.kind === 'red_shell' ? tmpRedColor : tmpGreenColor, 0.16, 0.9);
+      // 龟壳彩色拉丝尾迹（红壳连贯醒目拖尾）
+      if (sh.kind === 'red_shell' || Math.random() < 0.55) {
+        tmpSparkVel.copy(tmpSample.tangent).multiplyScalar(-10);
+        tmpSparkVel.y += 1.0;
+        vfx.emitSpark(sh.pos, tmpSparkVel, sh.kind === 'red_shell' ? tmpRedColor : tmpGreenColor, 0.24, 1.35);
       }
 
       // 碰撞赛车检测（发射前 0.25s 豁免发射者自身）
@@ -573,12 +574,12 @@ export function createItemSystem(textures) {
 
   return {
     group,
-    ITEM_TYPES,
     getItemMeta: (id) => ITEM_MAP[id] || null,
     resetForTrack,
     tryUseItem,
     stepFixed,
     getActiveBananas,
+    getActiveShellCount: () => shells.filter((s) => s.active).length,
     getLightningFlashAlpha: () => lightningFlashAlpha,
     drainEvents,
     warmupObjects: [group],

@@ -10,26 +10,26 @@ import {
 } from './mathSpline.js';
 import { WHEEL_RADIUS } from './kartPhysics.js';
 
-/** 4 款差异化原型卡丁车配置（8 辆参赛车 = 4 车型 × 2 涂装） */
+/** 4 款差异化原型卡丁车配置（8 辆参赛车 = 4 车型 × 2 涂装，属性明显区分且预缓存十六进制色串） */
 export const KART_ARCHETYPES = [
   {
     id: 'blaze_shark',
     name: '烈焰鲨 · Blaze Shark',
     shortName: '烈焰鲨',
-    tagline: '均衡全能 · 楔形鲨鳍与犀利入弯',
-    stats: { topSpeed: 7, accel: 7, drift: 7, handling: 7 },
-    primary: { main: 0xe23a34, sub: 0xf5f2ea, accent: 0xf2b632, suit: 0xd9342e, helmet: 0xf5f2ea },
-    aiAlt: { main: 0x1f3a8a, sub: 0xf5f2ea, accent: 0xf2b632, suit: 0x1e3882, helmet: 0xf2b632 },
+    tagline: '精准均衡 · 楔形鲨鳍与犀利入弯',
+    stats: { topSpeed: 8, accel: 7, drift: 8, handling: 6 },
+    primary: { main: 0xd92620, hex: '#d92620', sub: 0xf5f2ea, accent: 0xf2b632, suit: 0xc9221d, helmet: 0xf5f2ea },
+    aiAlt: { main: 0x1d3a96, hex: '#1d3a96', sub: 0xf5f2ea, accent: 0xf2b632, suit: 0x1a3485, helmet: 0xf2b632 },
     aiName: '海神蓝鲨',
   },
   {
     id: 'surf_rider',
     name: '碧浪冲浪者 · Surf Rider',
     shortName: '碧浪冲浪者',
-    tagline: '漂移大师 · 弧形尾翼与斜背冲浪板',
-    stats: { topSpeed: 6, accel: 7, drift: 9, handling: 6 },
-    primary: { main: 0x19b5a8, sub: 0xff7a4d, accent: 0xf4ead2, suit: 0x169c91, helmet: 0xff7a4d },
-    aiAlt: { main: 0xf6d33c, sub: 0x19b5a8, accent: 0xf4ead2, suit: 0xe6be25, helmet: 0x19b5a8 },
+    tagline: '漂移之王 · 弧形尾翼与斜背冲浪板',
+    stats: { topSpeed: 6, accel: 7, drift: 10, handling: 6 },
+    primary: { main: 0x12a89c, hex: '#12a89c', sub: 0xff6b3d, accent: 0xf4ead2, suit: 0x0f8f85, helmet: 0xff6b3d },
+    aiAlt: { main: 0xf2c622, hex: '#f2c622', sub: 0x12a89c, accent: 0xf4ead2, suit: 0xdcb014, helmet: 0x12a89c },
     aiName: '柠檬浪客',
   },
   {
@@ -37,9 +37,9 @@ export const KART_ARCHETYPES = [
     name: '雷霆犀牛 · Thunder Rhino',
     shortName: '雷霆犀牛',
     tagline: '极速重甲 · 犀角推杆与超大后胎',
-    stats: { topSpeed: 10, accel: 6, drift: 5, handling: 7 },
-    primary: { main: 0x3f6b3a, sub: 0xf4c21b, accent: 0x22252b, suit: 0x365b32, helmet: 0xf4c21b },
-    aiAlt: { main: 0xe8642a, sub: 0x22252b, accent: 0xf4c21b, suit: 0xcf5520, helmet: 0x22252b },
+    stats: { topSpeed: 10, accel: 5, drift: 5, handling: 7 },
+    primary: { main: 0x366932, hex: '#366932', sub: 0xf4c21b, accent: 0x22252b, suit: 0x2d582a, helmet: 0xf4c21b },
+    aiAlt: { main: 0xe65b20, hex: '#e65b20', sub: 0x22252b, accent: 0xf4c21b, suit: 0xc94d18, helmet: 0x22252b },
     aiName: '熔岩猛犀',
   },
   {
@@ -47,9 +47,9 @@ export const KART_ARCHETYPES = [
     name: '霓虹萤火 · Neon Firefly',
     shortName: '霓虹萤火',
     tagline: '闪电加速 · 镂空管架与萤火天线',
-    stats: { topSpeed: 5, accel: 9, drift: 6, handling: 8 },
-    primary: { main: 0x7b3fe4, sub: 0x2de2e6, accent: 0xff3898, suit: 0x6930cc, helmet: 0x2de2e6 },
-    aiAlt: { main: 0xff8fc0, sub: 0xf5f2ea, accent: 0x2de2e6, suit: 0xe874a8, helmet: 0xf5f2ea },
+    stats: { topSpeed: 5, accel: 10, drift: 7, handling: 9 },
+    primary: { main: 0x7632e6, hex: '#7632e6', sub: 0x2de2e6, accent: 0xff3898, suit: 0x6224c7, helmet: 0x2de2e6 },
+    aiAlt: { main: 0xff70b5, hex: '#ff70b5', sub: 0xf5f2ea, accent: 0x2de2e6, suit: 0xe6589c, helmet: 0xf5f2ea },
     aiName: '樱粉萤火',
   },
 ];
@@ -99,11 +99,9 @@ function attachStarRainbowShader(mat, uniformHolder) {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
          if (uStarMix > 0.005) {
-           float hue = fract(uStarTime * 0.95 + vStarWorldPos.y * 0.45 + vStarWorldPos.z * 0.08 + vStarWorldPos.x * 0.05);
-           vec3 rainbow = starHsv(hue);
-           float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
-           diffuseColor.rgb = mix(diffuseColor.rgb, rainbow, uStarMix * 0.65);
-           totalEmissiveRadiance += rainbow * uStarMix * (0.45 + fres * 1.45);
+           float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.4);
+           float pulse = 0.06 + 0.05 * sin(uStarTime * 14.0);
+           totalEmissiveRadiance += vec3(1.0) * uStarMix * (pulse + fres * 0.25);
          }`,
       );
   };
@@ -204,11 +202,11 @@ function buildSculptedKart(archetypeIdx, liveryVariant, textures) {
   const paintParts = [];
   const metalParts = [];
 
-  // 底盘地板与中央脊梁
+  // 底盘地板与中央脊梁（亮金属银灰，跳台腾空仰视时质感清晰非暗棕箱）
   paintParts.push({
     geometry: createRoundedBoxGeometry(1.14, 0.16, 2.38, 0.045),
     matrix: makeMat4([0, 0.25, 0.02]),
-    color: pal.accent === 0x22252b ? 0x22252b : 0x2d323e,
+    color: 0x5c667a,
   });
   // 流线前鼻锥（按车型微调宽度与坡度）
   const noseW = archetypeIdx === 2 ? 0.88 : archetypeIdx === 3 ? 0.58 : 0.72;
@@ -586,19 +584,129 @@ function buildSculptedKart(archetypeIdx, liveryVariant, textures) {
   dizzyGroup.visible = false;
   driverGroup.add(dizzyGroup);
 
-  // 闪电缩小态头顶小乌云（戏剧化可读提示）
+  // 闪电缩小态头顶小乌云（紫灰云团、严禁投射黑影）+ 醒目自发光亮黄 #FFE14D 闪电 + 加色光晕精灵
   const cloudGroup = new THREE.Group();
-  cloudGroup.position.set(0, 1.05, 0);
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0x454d60, roughness: 0.85 });
-  for (const [cx, cy, cz, cr] of [[-0.14, 0, 0, 0.13], [0, 0.06, 0, 0.16], [0.14, 0, 0, 0.13]]) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 12, 10), cloudMat);
+  cloudGroup.position.set(0, 1.95, 0);
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0x626c92,
+    emissive: new THREE.Color(0x363f64),
+    emissiveIntensity: 0.42,
+    roughness: 0.78,
+  });
+  for (const [cx, cy, cz, cr] of [[-0.32, 0, 0, 0.26], [0, 0.14, 0, 0.34], [0.32, 0, 0, 0.26]]) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 14, 10), cloudMat);
     puff.position.set(cx, cy, cz);
+    puff.castShadow = false;
+    puff.receiveShadow = false;
     cloudGroup.add(puff);
   }
+  const boltMat = new THREE.MeshStandardMaterial({
+    color: 0xffe14d,
+    emissive: new THREE.Color(0xffe14d),
+    emissiveIntensity: 2.8,
+    roughness: 0.18,
+  });
+  const boltShape = new THREE.Shape();
+  boltShape.moveTo(0.20, 0.72);
+  boltShape.lineTo(-0.46, -0.04);
+  boltShape.lineTo(0.08, -0.04);
+  boltShape.lineTo(-0.30, -0.96);
+  boltShape.lineTo(0.50, 0.12);
+  boltShape.lineTo(0.02, 0.12);
+  boltShape.closePath();
+  const boltGeo = new THREE.ExtrudeGeometry(boltShape, { depth: 0.16, bevelEnabled: false });
+  boltGeo.center();
+  const boltMesh = new THREE.Mesh(boltGeo, boltMat);
+  boltMesh.position.set(0, -0.62, 0);
+  boltMesh.castShadow = false;
+  cloudGroup.add(boltMesh);
+
+  const boltGlowMat = configureAdditiveAlphaSafe(
+    new THREE.MeshBasicMaterial({
+      map: textures.softSmoke,
+      color: new THREE.Color(0xffe14d).multiplyScalar(1.8),
+      opacity: 0.44,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const boltGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.75), boltGlowMat);
+  boltGlow.position.set(0, -0.58, 0);
+  cloudGroup.add(boltGlow);
   cloudGroup.visible = false;
   driverGroup.add(cloudGroup);
 
   root.add(driverGroup);
+
+  // 无敌星包裹式光滑椭球彩虹轮廓光罩（仅正面纯菲涅耳边缘发光，中心透明度 <=0.08，100% 保住鲜红车壳与藏青底盘本色）
+  const starAuraMat = configureAdditiveAlphaSafe(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uStarMix: starUniforms.uStarMix,
+        uStarTime: starUniforms.uStarTime,
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vNorm;
+        varying vec3 vView;
+        varying vec3 vLocal;
+        void main() {
+          vLocal = position;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNorm = normalize(mat3(modelMatrix) * normal);
+          vView = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uStarMix;
+        uniform float uStarTime;
+        varying vec3 vNorm;
+        varying vec3 vView;
+        varying vec3 vLocal;
+        vec3 hsv2rgb(float h) {
+          vec3 k = vec3(1.0, 2.0/3.0, 1.0/3.0);
+          vec3 p = abs(fract(vec3(h) + k) * 6.0 - 3.0);
+          return mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), 0.92);
+        }
+        void main() {
+          float ndotv = clamp(dot(normalize(vNorm), normalize(vView)), 0.0, 1.0);
+          float rim = pow(1.0 - ndotv, 2.8);
+          float rimMask = smoothstep(0.18, 0.92, rim);
+          float hue = fract(uStarTime * 1.15 + atan(vLocal.y, vLocal.x) / 6.283185 + vLocal.z * 0.18);
+          vec3 col = hsv2rgb(hue) * 2.1;
+          float alpha = clamp(rimMask * 0.92, 0.0, 0.92) * uStarMix;
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `,
+      side: THREE.FrontSide,
+    }),
+  );
+  const starAuraGeo = new THREE.SphereGeometry(1.0, 32, 22);
+  starAuraGeo.scale(1.36, 0.96, 1.92);
+  const starAuraMesh = new THREE.Mesh(starAuraGeo, starAuraMat);
+  starAuraMesh.position.set(0, 0.72, 0.0);
+  starAuraMesh.visible = false;
+  root.add(starAuraMesh);
+
+  // 后轮三段漂移蓄力径向光环 + 外缘细高光环（蓝/橙/紫，克制不糊白，清晰露出轮胎轮廓）
+  const driftHaloMat = configureAdditiveAlphaSafe(
+    new THREE.MeshBasicMaterial({ map: textures.softSmoke, color: 0xb84dff, opacity: 0.58, side: THREE.DoubleSide }),
+  );
+  const driftRingMat = configureAdditiveAlphaSafe(
+    new THREE.MeshBasicMaterial({ color: 0xd875ff, opacity: 0.82, side: THREE.DoubleSide }),
+  );
+  const driftHaloGeo = new THREE.PlaneGeometry(0.92, 0.92);
+  const driftRingGeo = new THREE.RingGeometry(0.24, 0.34, 24);
+  const driftHaloGroup = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const h = new THREE.Mesh(driftHaloGeo, driftHaloMat);
+    h.position.set(side * 0.90, 0.30, -0.92);
+    driftHaloGroup.add(h);
+    const ring = new THREE.Mesh(driftRingGeo, driftRingMat);
+    ring.position.set(side * 0.92, 0.28, -0.90);
+    driftHaloGroup.add(ring);
+  }
+  driftHaloGroup.visible = false;
+  root.add(driftHaloGroup);
 
   // 6. 双排气管发光喷焰锥（加速/火箭起步时显现，加色 + Alpha 保护）
   const flameGroup = new THREE.Group();
@@ -656,50 +764,62 @@ function buildSculptedKart(archetypeIdx, liveryVariant, textures) {
     scarfSegs,
     dizzyGroup,
     cloudGroup,
+    boltMesh,
+    boltMat,
+    starAuraMesh,
+    driftHaloGroup,
+    driftHaloMat,
+    driftRingMat,
     flameGroup,
     flameMat,
     shadowPlane,
   };
 }
 
-/** 创建 8 辆赛场精雕卡丁车与 4 车 3D 旋转选车台 */
+/** 创建 8 辆预建赛场精雕卡丁车（4 车型 × 2 涂装零重建复用）与 3D 选车台 */
 export function createKartGarage(textures) {
   const raceGroup = new THREE.Group();
   raceGroup.name = 'race_karts';
-  const kartRigs = [];
 
-  // 8 辆参赛车：索引 0 为玩家（随选车切换形态），1..7 为差异化对手
+  // 启动期一次性预建全部 8 套唯一卡丁车实例（archetype 0..3 × livery 0..1），开局与切赛道零重建
+  const prebuiltPool = new Map();
+  const kartRigs = [];
+  for (let a = 0; a < 4; a++) {
+    for (let liv = 0; liv < 2; liv++) {
+      const rig = buildSculptedKart(a, liv, textures);
+      raceGroup.add(rig.root);
+      prebuiltPool.set(`${a}_${liv}`, rig);
+    }
+  }
   for (let i = 0; i < 8; i++) {
-    const rig = buildSculptedKart(i % 4, i >= 4 ? 1 : 0, textures);
-    raceGroup.add(rig.root);
-    kartRigs.push(rig);
+    kartRigs.push(prebuiltPool.get(`${i % 4}_${i >= 4 ? 1 : 0}`));
   }
 
-  // 独立 3D 旋转选车台（4 款车型按 90° 间隔陈列于展示转盘上，拖拽旋镜无延迟）
+  // 独立 3D 旋转选车台（圆心按选定车型切换显隐，金属深蓝转盘 + 金/青自发光环带）
   const showcaseGroup = new THREE.Group();
   showcaseGroup.name = 'showcase_turntable';
-  const daisGeo = new THREE.CylinderGeometry(3.6, 4.0, 0.42, 48);
+  const daisGeo = new THREE.CylinderGeometry(3.4, 3.85, 0.44, 48);
   const daisMat = new THREE.MeshPhysicalMaterial({
-    color: 0x252c3e,
-    roughness: 0.25,
-    metalness: 0.45,
-    clearcoat: 0.85,
+    color: 0x262c48,
+    roughness: 0.28,
+    metalness: 0.62,
+    clearcoat: 0.9,
   });
   const dais = new THREE.Mesh(daisGeo, daisMat);
-  dais.position.y = -0.21;
+  dais.position.y = -0.22;
   dais.receiveShadow = true;
   showcaseGroup.add(dais);
 
-  const ringGeo = new THREE.TorusGeometry(3.65, 0.07, 12, 64);
+  const ringGeo = new THREE.TorusGeometry(3.5, 0.085, 12, 64);
   ringGeo.rotateX(Math.PI / 2);
   const ringMat = new THREE.MeshStandardMaterial({
-    color: 0xf2b632,
-    emissive: new THREE.Color(0xf2b632),
-    emissiveIntensity: 0.5,
-    roughness: 0.25,
+    color: 0xffd84a,
+    emissive: new THREE.Color(0xffd84a),
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
   });
   const daisRing = new THREE.Mesh(ringGeo, ringMat);
-  daisRing.position.y = 0.02;
+  daisRing.position.y = 0.03;
   showcaseGroup.add(daisRing);
 
   const showcaseKarts = [];
@@ -743,21 +863,12 @@ export function createKartGarage(textures) {
     return roster;
   }
 
-  /** 按阵容重新同步 8 辆赛场车的车型外观 */
+  /** 按阵容零重建重排 8 套预建赛场车引用（零销毁、零卡顿） */
   function applyRosterVisuals(roster) {
     for (let i = 0; i < 8; i++) {
-      const oldRig = kartRigs[i];
-      raceGroup.remove(oldRig.root);
-      oldRig.root.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          const ms = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of ms) m.dispose();
-        }
-      });
-      const nextRig = buildSculptedKart(roster[i].archetypeIndex, roster[i].liveryVariant, textures);
-      raceGroup.add(nextRig.root);
-      kartRigs[i] = nextRig;
+      const key = `${roster[i].archetypeIndex}_${roster[i].liveryVariant}`;
+      const rig = prebuiltPool.get(key);
+      if (rig) kartRigs[i] = rig;
     }
   }
 
@@ -782,10 +893,21 @@ export function createKartGarage(textures) {
         rig.fireflyOrbMat.emissiveIntensity = isNight ? 1.85 : 0.35;
       }
 
-      // 无敌星流动彩虹 uniform（最后 1.5s 8Hz 闪烁提醒）
+      // 无敌星流动彩虹 uniform + 外层加色彩虹光环罩（最后 1.5s 8Hz 闪烁提醒）
       const blink = k.starTimer > 0 && k.starTimer < 1.5 ? (Math.sin(elapsed * Math.PI * 16) > 0 ? 1.0 : 0.35) : 1.0;
       rig.starUniforms.uStarMix.value = k.starMix * blink;
       rig.starUniforms.uStarTime.value = elapsed;
+      rig.starAuraMesh.visible = k.starMix > 0.04;
+
+      // 后轮三段漂移蓄力径向发光环 + 轮缘细环（蓝/橙/紫）
+      rig.driftHaloGroup.visible = k.isDrifting && k.driftTier > 0;
+      if (rig.driftHaloGroup.visible) {
+        const tierHex = k.driftTier === 3 ? 0xb84dff : k.driftTier === 2 ? 0xff9a2e : 0x4fc3ff;
+        rig.driftHaloMat.color.setHex(tierHex).multiplyScalar(1.45);
+        rig.driftRingMat.color.setHex(tierHex).multiplyScalar(1.95);
+        const hScale = (0.78 + k.driftTier * 0.14) * (0.94 + Math.sin(elapsed * 32) * 0.10);
+        rig.driftHaloGroup.scale.set(hScale, hScale, 1);
+      }
 
       // 四轮无滑滚动 + 前轮独立转向 + 方向盘联动
       rig.steerPivot.rotation.y = -k.wheelSteerAngle * 0.85;
@@ -813,8 +935,16 @@ export function createKartGarage(textures) {
       rig.dizzyGroup.visible = k.spinTimer > 0 || k.tumbleTimer > 0;
       if (rig.dizzyGroup.visible) rig.dizzyGroup.rotation.y = elapsed * 8.5;
 
+      // 闪电头顶乌云反缩放补偿：保证迷你车缩小到 0.5x 时乌云与 #FFE14D 闪电在 12–18m 清晰可见（70% 高亮占空比）
       rig.cloudGroup.visible = k.shrinkTimer > 0;
-      if (rig.cloudGroup.visible) rig.cloudGroup.position.y = 1.06 + Math.sin(elapsed * 8) * 0.05;
+      if (rig.cloudGroup.visible) {
+        const invScale = 1.95 / Math.max(0.45, sc);
+        rig.cloudGroup.scale.setScalar(invScale);
+        rig.cloudGroup.position.y = 2.15 + Math.sin(elapsed * 8) * 0.08;
+        const flashHigh = (elapsed % 0.20) < 0.14;
+        rig.boltMat.emissiveIntensity = flashHigh ? 3.2 : 2.0;
+        rig.boltMesh.scale.setScalar(flashHigh ? 1.12 : 0.94);
+      }
 
       // 双排气管喷焰锥（加速/火箭/紫火显示）
       rig.flameGroup.visible = k.boostTimer > 0;
@@ -826,8 +956,12 @@ export function createKartGarage(textures) {
         );
       }
 
-      // 腾空淡化接触阴影
-      rig.shadowPlane.material.opacity = k.isAirborne ? 0.18 : 0.72;
+      // 贴地接触阴影：腾空时沿垂直方向投射至真实路面高度 groundY 并随离地高度缩小淡出
+      const airH = Math.max(0, k.pos.y - k.groundY);
+      rig.shadowPlane.position.y = 0.03 - airH / Math.max(0.3, sc);
+      const sFactor = 1 / (1 + airH * 0.38);
+      rig.shadowPlane.scale.set(sFactor, sFactor, 1);
+      rig.shadowPlane.material.opacity = Math.max(0.14, 0.78 - airH * 0.11);
     }
   }
 

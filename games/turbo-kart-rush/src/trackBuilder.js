@@ -19,6 +19,26 @@ const RAIL_W = 0.42;
 const RAIL_H = 1.1; // 柔性护栏高 1.1 单位
 const DECK_DEPTH = 1.45; // 路基厚度，避免高架侧面单薄穿帮
 
+/** 创建标准空 TrackSample 结构，供物理层与道具层统一复用零分配投影 */
+export function createTrackSample() {
+  return {
+    s: 0,
+    lateralOffset: 0,
+    heightOffset: 0,
+    groundY: 0,
+    point: new THREE.Vector3(),
+    tangent: new THREE.Vector3(0, 0, 1),
+    normal: new THREE.Vector3(0, 1, 0),
+    right: new THREE.Vector3(1, 0, 0),
+    curvature: 0,
+    surfaceKind: 'asphalt',
+    leftWallOffset: -9.2,
+    rightWallOffset: 9.2,
+    rampLaunchVy: 0,
+    inTunnel: false,
+  };
+}
+
 /** 低掠射角菲涅耳封顶 ≤0.52 的碧蓝海面着色器（严禁侧面泛白成塑料板） */
 const OCEAN_VERT = /* glsl */ `
   varying vec3 vWorldPos;
@@ -185,10 +205,10 @@ function definePalmCoveSpec() {
     new THREE.Vector3(-48, 2.4, -56), // 终弯 12° 侧倾汇入直道
   ];
 
-  // 海岸大弯与终弯精确注入 12°（0.2094 rad）侧倾角
+  // 海岸大弯、沙滩弯与终弯均为逆时针左弯，精确注入向弯心内侧倾角（-0.21 / -0.19 / -0.16 rad，外高内低）
   const bankFn = (s) => {
-    const b1 = bellWindow(s, 0.12, 0.34, 0.045) * 0.21;
-    const b2 = bellWindow(s, 0.66, 0.82, 0.04) * 0.19;
+    const b1 = bellWindow(s, 0.12, 0.34, 0.045) * -0.21;
+    const b2 = bellWindow(s, 0.66, 0.82, 0.04) * -0.19;
     const b3 = bellWindow(s, 0.84, 0.94, 0.03) * -0.16;
     return b1 + b2 + b3;
   };
@@ -202,7 +222,7 @@ function definePalmCoveSpec() {
     boostPads: [0.22, 0.56, 0.89],
     ramps: [{ sStart: 0.395, sEnd: 0.432, height: 2.35, launchVy: 13.8 }],
     tunnels: [{ sStart: 0.505, sEnd: 0.625 }],
-    shortcuts: [{ sStart: 0.675, sEnd: 0.785, side: 1, extraWidth: 10.5 }],
+    shortcuts: [{ sStart: 0.675, sEnd: 0.785, side: -1, extraWidth: 10.5 }],
     itemBoxRows: [0.11, 0.32, 0.59, 0.81],
   };
 }
@@ -223,8 +243,9 @@ function defineNeonSkylineSpec() {
     new THREE.Vector3(-46, 4.5, -112),
   ];
 
+  // 霓虹双层 8 字立交：东环左弯向弯心内倾 -12°（-0.21 rad），西环右弯向弯心内倾 +12°（+0.21 rad）
   const bankFn = (s) => {
-    const b1 = bellWindow(s, 0.14, 0.36, 0.045) * 0.21;
+    const b1 = bellWindow(s, 0.14, 0.36, 0.045) * -0.21;
     const b2 = bellWindow(s, 0.62, 0.84, 0.045) * 0.21;
     return b1 + b2;
   };
@@ -467,36 +488,60 @@ function buildVolcanicTunnel(frameData, tunnelSpec) {
     }
   }
 
-  // 火山外轮廓锥体地标（位于隧道弯心侧，远景地标锚点）
+  // 火山外轮廓锥体地标（底部暖褐到顶部深玄武岩顶点色渐变 + 橙红发光熔岩口）
   const midS = (tunnelSpec.sStart + tunnelSpec.sEnd) * 0.5;
   sampleTrackFrame(frameData, midS, p, t, n, r);
-  const volcanoGeo = new THREE.ConeGeometry(34, 42, 14, 4);
+  const volcanoGeo = new THREE.ConeGeometry(34, 42, 16, 6);
   const vPos = volcanoGeo.getAttribute('position');
+  const vCols = new Float32Array(vPos.count * 3);
   const rng = createPrng(8104);
+  const cBot = new THREE.Color(0x6b5a52);
+  const cTop = new THREE.Color(0x3a2f2c);
+  const cTmp = new THREE.Color();
   for (let i = 0; i < vPos.count; i++) {
     const y = vPos.getY(i);
     if (y < 18) {
       vPos.setX(i, vPos.getX(i) + (rng() - 0.5) * 3.8);
       vPos.setZ(i, vPos.getZ(i) + (rng() - 0.5) * 3.8);
     }
+    const hFrac = clamp((y + 21) / 42, 0, 1);
+    cTmp.lerpColors(cBot, cTop, hFrac);
+    vCols[i * 3] = cTmp.r;
+    vCols[i * 3 + 1] = cTmp.g;
+    vCols[i * 3 + 2] = cTmp.b;
   }
+  volcanoGeo.setAttribute('color', new THREE.BufferAttribute(vCols, 3));
   volcanoGeo.computeVertexNormals();
   const volcanoMesh = new THREE.Mesh(
     volcanoGeo,
-    new THREE.MeshStandardMaterial({ color: 0x5b4a44, roughness: 0.94, flatShading: true }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }),
   );
   volcanoMesh.position.set(p.x + r.x * 16, 17, p.z + r.z * 16);
   group.add(volcanoMesh);
 
+  // 山顶自发光橙红熔岩口
+  const crater = new THREE.Mesh(
+    new THREE.TorusGeometry(4.2, 1.35, 10, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0xff6224,
+      emissive: new THREE.Color(0xff4e14),
+      emissiveIntensity: 1.8,
+      roughness: 0.4,
+    }),
+  );
+  crater.rotation.x = Math.PI / 2;
+  crater.position.set(p.x + r.x * 16, 36.2, p.z + r.z * 16);
+  group.add(crater);
+
   return { group, lightAnchors };
 }
 
-/** 创建沙滩近道贴地沙洲（棕榈海湾内侧近道） */
+/** 创建沙滩内侧近道贴地沙洲（位于左弯内侧 -R 弦线，从左外缘向右路肩排布确保法线朝上） */
 function buildSandShortcut(frameData, shortcut, textures) {
   const profile = [
-    [ROAD_HALF_W + CURB_W - 0.2, -0.04],
-    [ROAD_HALF_W + CURB_W + shortcut.extraWidth, -0.18],
-    [ROAD_HALF_W + CURB_W + shortcut.extraWidth + 5.0, -2.8],
+    [-(ROAD_HALF_W + CURB_W + shortcut.extraWidth + 5.0), -2.8],
+    [-(ROAD_HALF_W + CURB_W + shortcut.extraWidth), -0.18],
+    [-(ROAD_HALF_W + CURB_W - 0.2), -0.04],
   ];
   const geo = extrudeRibbon(frameData, profile, 12, 2, false, shortcut.sStart, shortcut.sEnd);
   const mat = new THREE.MeshStandardMaterial({
@@ -529,14 +574,14 @@ function buildSingleTrack(spec, textures) {
         emissive: new THREE.Color(0xffffff),
         emissiveIntensity: 1.35,
         normalMap: textures.neonAsphaltNormal,
-        normalScale: new THREE.Vector2(0.4, 0.4),
-        roughness: 0.38,
-        metalness: 0.22,
+        normalScale: new THREE.Vector2(0.18, 0.18),
+        roughness: 0.26,
+        metalness: 0.24,
       })
     : new THREE.MeshStandardMaterial({
         map: textures.palmAsphaltMap,
         normalMap: textures.palmAsphaltNormal,
-        normalScale: new THREE.Vector2(0.45, 0.45),
+        normalScale: new THREE.Vector2(0.42, 0.42),
         roughness: 0.86,
         metalness: 0.04,
       });
@@ -561,7 +606,7 @@ function buildSingleTrack(spec, textures) {
     root.add(curbMesh);
   }
 
-  // 3. 双侧柔性护栏（高 1.1 单位，沙滩近道区间右侧让开供抄近道）
+  // 3. 双侧柔性护栏（高 1.1 单位，沙滩近道区间于左侧内湾让开供抄近道）
   const railMat = new THREE.MeshStandardMaterial({
     map: spec.isNight ? textures.neonRail : textures.palmRail,
     roughness: 0.48,
@@ -583,16 +628,16 @@ function buildSingleTrack(spec, textures) {
     root.add(m);
   };
 
-  addRailSegment(-1, 0, 1, true);
+  addRailSegment(1, 0, 1, true);
   if (spec.shortcuts.length === 0) {
-    addRailSegment(1, 0, 1, true);
+    addRailSegment(-1, 0, 1, true);
   } else {
     const sc = spec.shortcuts[0];
-    addRailSegment(1, 0, sc.sStart, false);
-    addRailSegment(1, sc.sEnd, 1, false);
+    addRailSegment(-1, 0, sc.sStart, false);
+    addRailSegment(-1, sc.sEnd, 1, false);
   }
 
-  // 4. 厚实路基下腹（按右→右下→左下→左顺序确保底面与双侧法线均朝外）
+  // 4. 厚实路基下腹（夜景高架底面附带深紫微自发光与双侧电青底边光带防死黑）
   const deckProfile = [
     [ROAD_HALF_W + CURB_W + RAIL_W, 0.0],
     [ROAD_HALF_W + CURB_W - 0.5, -DECK_DEPTH],
@@ -600,14 +645,32 @@ function buildSingleTrack(spec, textures) {
     [-(ROAD_HALF_W + CURB_W + RAIL_W), 0.0],
   ];
   const deckMat = new THREE.MeshStandardMaterial({
-    color: spec.isNight ? 0x151a33 : 0x7c7466,
-    roughness: 0.85,
+    color: spec.isNight ? 0x1a1c3a : 0x7a7062,
+    emissive: spec.isNight ? new THREE.Color(0x1b1246) : new THREE.Color(0x000000),
+    emissiveIntensity: spec.isNight ? 0.72 : 0.0,
+    roughness: 0.82,
     metalness: spec.isNight ? 0.35 : 0.05,
   });
   const deckMesh = new THREE.Mesh(extrudeRibbon(frames, deckProfile, 40, 1, true), deckMat);
   deckMesh.castShadow = true;
   deckMesh.receiveShadow = true;
   root.add(deckMesh);
+
+  if (spec.isNight) {
+    // 夜环高架底面双侧电青霓虹灯带，清晰勾勒双层立交底轮廓
+    const underStripMat = new THREE.MeshStandardMaterial({
+      color: 0x2de2e6,
+      emissive: new THREE.Color(0x2de2e6),
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    });
+    for (const side of [-1, 1]) {
+      const xA = side * (ROAD_HALF_W + 0.2);
+      const xB = side * (ROAD_HALF_W + 0.65);
+      const pStrip = side > 0 ? [[xB, -DECK_DEPTH - 0.02], [xA, -DECK_DEPTH - 0.02]] : [[xA, -DECK_DEPTH - 0.02], [xB, -DECK_DEPTH - 0.02]];
+      root.add(new THREE.Mesh(extrudeRibbon(frames, pStrip, 36, 1, true), underStripMat));
+    }
+  }
 
   // 5. 起终点棋盘拱门、3 块彩虹加速带与木栈道跳台
   root.add(buildStartArch(frames, textures, spec.isNight));
@@ -637,22 +700,22 @@ function buildSingleTrack(spec, textures) {
     oceanMesh.position.set(25, -1.6, 0);
     root.add(oceanMesh);
 
-    // 沙滩与青草内陆绿洲（严格位于赛道右侧内湾，确保左外侧大片碧海通透）
-    const islandGeo = new THREE.CylinderGeometry(58, 72, 3.2, 32);
+    // 内湾绿洲沙岛与丰茂草冠（位于逆时针环道左侧内湾，外侧保留大片通透碧海）
+    const islandGeo = new THREE.CylinderGeometry(64, 78, 3.2, 36);
     const islandMat = new THREE.MeshStandardMaterial({
       map: textures.sand,
       roughness: 0.94,
     });
     const islandMesh = new THREE.Mesh(islandGeo, islandMat);
-    islandMesh.position.set(62, -0.9, 6);
+    islandMesh.position.set(58, -0.9, 6);
     islandMesh.receiveShadow = true;
     root.add(islandMesh);
 
     const grassCrown = new THREE.Mesh(
-      new THREE.CylinderGeometry(42, 52, 1.2, 28),
-      new THREE.MeshStandardMaterial({ color: 0x5ca44b, roughness: 0.92 }),
+      new THREE.CylinderGeometry(48, 56, 1.3, 32),
+      new THREE.MeshStandardMaterial({ color: 0x4ca846, roughness: 0.88 }),
     );
-    grassCrown.position.set(62, 0.9, 6);
+    grassCrown.position.set(58, 0.9, 6);
     grassCrown.receiveShadow = true;
     root.add(grassCrown);
 
@@ -665,7 +728,7 @@ function buildSingleTrack(spec, textures) {
       root.add(buildSandShortcut(frames, spec.shortcuts[0], textures));
     }
 
-    // 8.2.1 棕榈海湾 InstancedMesh 地标：44 棵弯干棕榈、主看台彩旗与远湾红白灯塔（保持 ≥65% 天海留白）
+    // 棕榈海湾 InstancedMesh 地标：陆地沙丘棕榈、海岸主看台与远湾红白灯塔（保持 ≥65% 天海留白）
     populatePalmLandmarks(frames, root, textures);
   } else {
     // 霓虹天际夜环：10 座电青/洋红发光高架拱门 + 桥墩 + 110 座远景霓虹楼群 + 全息广告牌
@@ -751,11 +814,10 @@ function buildSingleTrack(spec, textures) {
     lightAnchors,
     itemBoxAnchors,
     bounds: { minX, maxX, minZ, maxZ },
-    landmarksRoot: new THREE.Group(),
   };
 }
 
-/** 棕榈海湾 InstancedMesh 地标：44 棵弯干棕榈、海岸主看台与远景红白灯塔 */
+/** 棕榈海湾 InstancedMesh 地标：每棵棕榈必有沙丘礁岛托底（绝不种在水中）、海岸看台与远湾灯塔 */
 function populatePalmLandmarks(frames, root, textures) {
   const rng = createPrng(8211);
   const p = new THREE.Vector3();
@@ -763,8 +825,8 @@ function populatePalmLandmarks(frames, root, textures) {
   const n = new THREE.Vector3();
   const r = new THREE.Vector3();
 
-  // 1. 44 棵弯干棕榈树（分批 InstancedMesh，集中锚定弯心内侧与地标区，保留 ≥65% 天海视野）
-  const treeCount = 44;
+  // 1. 40 棵弯干棕榈树 + 每棵配套独立沙丘底座（彻底根除棕榈长在海面上的穿帮）
+  const treeCount = 40;
   const trunkCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0.45, 3.4, 0.1),
@@ -776,21 +838,25 @@ function populatePalmLandmarks(frames, root, textures) {
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
   trunkInst.castShadow = true;
 
-  // 单片弯曲羽叶，每棵树 7 片共用 1 个 InstancedMesh
-  const frondGeo = new THREE.PlaneGeometry(1.1, 4.4, 2, 6);
+  const moundGeo = new THREE.CylinderGeometry(3.4, 5.2, 2.4, 14);
+  const moundMat = new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.94 });
+  const moundInst = new THREE.InstancedMesh(moundGeo, moundMat, treeCount);
+  moundInst.receiveShadow = true;
+
+  const frondGeo = new THREE.PlaneGeometry(1.15, 4.5, 2, 6);
   const fPos = frondGeo.getAttribute('position');
   for (let i = 0; i < fPos.count; i++) {
-    const y = fPos.getY(i) + 2.2; // 0..4.4
-    const frac = y / 4.4;
-    const widthTaper = Math.sin(frac * Math.PI) * 1.0;
-    fPos.setX(i, fPos.getX(i) * (0.25 + widthTaper * 0.85));
-    fPos.setY(i, y * 0.28 - frac * frac * 1.45);
+    const y = fPos.getY(i) + 2.25;
+    const frac = y / 4.5;
+    const widthTaper = Math.sin(frac * Math.PI);
+    fPos.setX(i, fPos.getX(i) * (0.24 + widthTaper * 0.88));
+    fPos.setY(i, y * 0.28 - frac * frac * 1.48);
     fPos.setZ(i, y);
   }
   frondGeo.computeVertexNormals();
   const frondMat = new THREE.MeshStandardMaterial({
-    color: 0x3ba851,
-    roughness: 0.72,
+    color: 0x2f9a4a,
+    roughness: 0.68,
     side: THREE.DoubleSide,
   });
   const frondInst = new THREE.InstancedMesh(frondGeo, frondMat, treeCount * 7);
@@ -803,25 +869,33 @@ function populatePalmLandmarks(frames, root, textures) {
 
   for (let i = 0; i < 64 && placed < treeCount; i++) {
     const s = wrap01(i / 64 + 0.02);
-    // 避开火山隧道区间与沙滩近道内部
-    if (s > 0.49 && s < 0.64) continue;
+    // 避开火山隧道、看台区与选车台景深区
+    if ((s > 0.49 && s < 0.64) || (s > 0.05 && s < 0.11)) continue;
     sampleTrackFrame(frames, s, p, t, n, r);
-    const side = s > 0.66 && s < 0.80 ? -1 : i % 3 === 0 ? -1 : 1;
-    const dist = 14.5 + rng() * 14.0;
-    const scale = 0.85 + rng() * 0.45;
+    // 沙滩近道在左内侧(-1)，该区间棕榈改放右外侧(+1)；其余主弯优先放左内湾陆地侧
+    const side = s > 0.66 && s < 0.80 ? 1 : i % 4 === 0 ? 1 : -1;
+    const dist = 16.0 + rng() * 14.0;
+    const scale = 0.86 + rng() * 0.42;
     const yaw = rng() * Math.PI * 2;
     const tx = p.x + r.x * side * dist;
     const tz = p.z + r.z * side * dist;
-    const ty = Math.max(-0.8, p.y - 2.2);
+    const ty = -0.35;
 
-    dummy.position.set(tx, ty, tz);
+    // 沙丘托底高出海面(-1.6)至 +0.85，保证每棵树根扎实扎在沙滩上
+    dummy.position.set(tx, -0.35, tz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(scale, 1.0, scale);
+    dummy.updateMatrix();
+    moundInst.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(tx, ty + 0.65, tz);
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.setScalar(scale);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(placed, dummy.matrix);
 
     const crownX = tx + (Math.cos(yaw) * 1.55 + Math.sin(yaw) * 0.35) * scale;
-    const crownY = ty + 10.2 * scale;
+    const crownY = ty + 0.65 + 10.2 * scale;
     const crownZ = tz + (-Math.sin(yaw) * 1.55 + Math.cos(yaw) * 0.35) * scale;
 
     for (let k = 0; k < 7; k++) {
@@ -833,10 +907,13 @@ function populatePalmLandmarks(frames, root, textures) {
     }
     placed++;
   }
+  moundInst.count = placed;
   trunkInst.count = placed;
   frondInst.count = fIdx;
+  moundInst.instanceMatrix.needsUpdate = true;
   trunkInst.instanceMatrix.needsUpdate = true;
   frondInst.instanceMatrix.needsUpdate = true;
+  root.add(moundInst);
   root.add(trunkInst);
   root.add(frondInst);
 
@@ -919,25 +996,28 @@ function populateNeonLandmarks(frames, root, textures) {
   const n = new THREE.Vector3();
   const r = new THREE.Vector3();
 
-  // 1. 高架桥墩（间距约 24 单位，托举上下双层高架）
-  const pierCount = 36;
-  const pierGeo = new THREE.BoxGeometry(2.4, 28, 2.4);
-  const pierMat = new THREE.MeshStandardMaterial({ color: 0x151a33, roughness: 0.65, metalness: 0.45 });
-  const pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierCount);
+  // 1. 高架双侧边缘桥墩（偏移至 ±7.6 单位，彻底让开中央赛道灭点）
+  const pierCount = 32;
+  const pierGeo = new THREE.BoxGeometry(1.4, 28, 1.4);
+  const pierMat = new THREE.MeshStandardMaterial({ color: 0x161b36, roughness: 0.62, metalness: 0.45 });
+  const pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierCount * 2);
   const dummy = new THREE.Object3D();
+  let pCursor = 0;
   for (let i = 0; i < pierCount; i++) {
     const s = i / pierCount;
-    // 避开立交正下方主车道中心
-    if (Math.abs(s - 0.48) < 0.03) {
-      dummy.scale.set(0, 0, 0);
-    } else {
-      sampleTrackFrame(frames, s, p, t, n, r);
-      dummy.position.set(p.x, p.y - DECK_DEPTH - 14.0, p.z);
-      dummy.rotation.set(0, Math.atan2(t.x, t.z), 0);
-      dummy.scale.set(1, 1, 1);
+    const nearCrossing = Math.abs(s - 0.48) < 0.055 || s < 0.05 || s > 0.96;
+    sampleTrackFrame(frames, s, p, t, n, r);
+    for (const side of [-1, 1]) {
+      if (nearCrossing) {
+        dummy.scale.set(0, 0, 0);
+      } else {
+        dummy.position.set(p.x + r.x * side * 7.6, p.y - DECK_DEPTH - 14.0, p.z + r.z * side * 7.6);
+        dummy.rotation.set(0, Math.atan2(t.x, t.z), 0);
+        dummy.scale.set(1, 1, 1);
+      }
+      dummy.updateMatrix();
+      pierInst.setMatrixAt(pCursor++, dummy.matrix);
     }
-    dummy.updateMatrix();
-    pierInst.setMatrixAt(i, dummy.matrix);
   }
   pierInst.instanceMatrix.needsUpdate = true;
   root.add(pierInst);
@@ -969,20 +1049,20 @@ function populateNeonLandmarks(frames, root, textures) {
   bldgInst.instanceMatrix.needsUpdate = true;
   root.add(bldgInst);
 
-  // 3. 6 块全息悬浮霓虹广告牌（位于高架弯外侧，点缀合成波氛围）
-  const signGeo = new THREE.PlaneGeometry(9.2, 4.6);
+  // 3. 6 块带霓虹字标与扫描线的全息广告牌（位于高架弯外侧，杜绝纯色空白块）
+  const signGeo = new THREE.PlaneGeometry(10.5, 5.2);
+  const signMat = new THREE.MeshBasicMaterial({
+    map: textures.holoBillboard,
+    transparent: true,
+    opacity: 0.86,
+    side: THREE.DoubleSide,
+  });
   for (let i = 0; i < 6; i++) {
     const s = wrap01(0.14 + i * 0.155);
     sampleTrackFrame(frames, s, p, t, n, r);
-    const signMat = new THREE.MeshBasicMaterial({
-      color: i % 2 === 0 ? 0xff3898 : 0x2de2e6,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide,
-    });
     const sign = new THREE.Mesh(signGeo, signMat);
     const side = i % 2 === 0 ? 1 : -1;
-    sign.position.copy(p).addScaledVector(r, side * 14.5).addScaledVector(n, 6.4);
+    sign.position.copy(p).addScaledVector(r, side * 15.5).addScaledVector(n, 6.8);
     sign.lookAt(p.x, p.y + 4.0, p.z);
     root.add(sign);
   }
@@ -993,8 +1073,6 @@ export function createTrackWorld(textures) {
   const group = new THREE.Group();
   const palmTrack = buildSingleTrack(definePalmCoveSpec(), textures);
   const neonTrack = buildSingleTrack(defineNeonSkylineSpec(), textures);
-  palmTrack.root.add(palmTrack.landmarksRoot);
-  neonTrack.root.add(neonTrack.landmarksRoot);
 
   group.add(palmTrack.root);
   group.add(neonTrack.root);
@@ -1012,6 +1090,8 @@ export function createTrackWorld(textures) {
     new THREE.Vector3(),
     new THREE.Vector3(),
   ];
+  const top4Dist = new Float64Array(4);
+  const top4Idx = new Int32Array(4);
 
   function setActiveTrack(trackId) {
     activeTrack = tracks[trackId] || palmTrack;
@@ -1047,9 +1127,16 @@ export function createTrackWorld(textures) {
 
     for (const sc of tr.spec.shortcuts) {
       if (s >= sc.sStart && s <= sc.sEnd) {
-        rightWallOffset = ROAD_HALF_W + CURB_W + sc.extraWidth - 0.6;
-        if (lat > ROAD_HALF_W + CURB_W * 0.6) {
-          surfaceKind = 'offroad_sand';
+        if (sc.side < 0) {
+          leftWallOffset = -(ROAD_HALF_W + CURB_W + sc.extraWidth - 0.6);
+          if (lat < -(ROAD_HALF_W + CURB_W * 0.6)) {
+            surfaceKind = 'offroad_sand';
+          }
+        } else {
+          rightWallOffset = ROAD_HALF_W + CURB_W + sc.extraWidth - 0.6;
+          if (lat > ROAD_HALF_W + CURB_W * 0.6) {
+            surfaceKind = 'offroad_sand';
+          }
         }
       }
     }
@@ -1090,15 +1177,30 @@ export function createTrackWorld(textures) {
     return outSample;
   }
 
-  /** 获取离焦点最近的 4 个常驻点光源锚点（霓虹拱门或火山隧道暖灯） */
+  /** 零堆分配前 4 最近邻扫描：获取离焦点最近的 4 个常驻点光源锚点 */
   function getNearestLightAnchors(focusPos) {
     const anchors = activeTrack.lightAnchors;
     if (!anchors || anchors.length === 0) return nearestAnchors;
-    const scored = anchors.map((a, idx) => ({ idx, dSq: a.distanceToSquared(focusPos) }));
-    scored.sort((a, b) => a.dSq - b.dSq);
-    for (let i = 0; i < 4; i++) {
-      const chosen = anchors[scored[i % scored.length].idx];
-      nearestAnchors[i].copy(chosen);
+    for (let k = 0; k < 4; k++) {
+      top4Dist[k] = Infinity;
+      top4Idx[k] = 0;
+    }
+    for (let i = 0; i < anchors.length; i++) {
+      const d = anchors[i].distanceToSquared(focusPos);
+      if (d < top4Dist[3]) {
+        let pos = 3;
+        while (pos > 0 && d < top4Dist[pos - 1]) {
+          top4Dist[pos] = top4Dist[pos - 1];
+          top4Idx[pos] = top4Idx[pos - 1];
+          pos--;
+        }
+        top4Dist[pos] = d;
+        top4Idx[pos] = i;
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      const idx = top4Dist[k] < Infinity ? top4Idx[k] : k % anchors.length;
+      nearestAnchors[k].copy(anchors[idx]);
     }
     return nearestAnchors;
   }

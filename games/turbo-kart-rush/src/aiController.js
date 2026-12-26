@@ -30,14 +30,15 @@ export function createAiController() {
   }
 
   /**
-   * 计算全部 AI（或选车台演示航拍模式下连同 0 号车）的操控输入与道具释放决策
+   * 计算全部 AI（或选车台演示航拍模式下连同 0 号车）的操控输入与道具释放意图
+   * 仅将释放决策写入 out.useItem，不直接调用道具或特效层，保持严格模块解耦。
    */
-  function computeInputs(dt, physics, trackWorld, itemSystem, vfx, inputsOut, includePlayerAuto = false) {
+  function computeInputs(dt, physics, trackWorld, activeBananas, inputsOut, includePlayerAuto = false) {
     const karts = physics.karts;
     const player = karts[0];
     const activeTrack = trackWorld.getActiveTrack();
     const shortcuts = activeTrack.spec.shortcuts;
-    const bananas = itemSystem.getActiveBananas();
+    const bananas = activeBananas;
 
     const startIdx = includePlayerAuto ? 0 : 1;
 
@@ -45,6 +46,7 @@ export function createAiController() {
       const k = karts[i];
       const prof = profiles[i];
       const out = inputsOut[i];
+      out.useItem = false;
 
       prof.laneTimer -= dt;
       prof.itemCooldown = Math.max(0, prof.itemCooldown - dt);
@@ -74,13 +76,13 @@ export function createAiController() {
         targetLat = Math.sign(aheadCurv) * 4.4;
       }
 
-      // 持有蘑菇或无敌星时择机切入棕榈海湾沙滩近道
+      // 持有蘑菇或无敌星时择机切入左侧内湾沙滩近道（side = -1）
       if (shortcuts.length > 0 && (k.heldItem === 'mushroom' || k.starTimer > 0 || k.boostKind === 'mushroom')) {
         const sc = shortcuts[0];
         if (k.s >= sc.sStart - 0.02 && k.s <= sc.sEnd - 0.01) {
-          targetLat = 12.2;
+          targetLat = sc.side * 12.2;
           if (k.heldItem === 'mushroom' && k.s >= sc.sStart) {
-            itemSystem.tryUseItem(i, physics, trackWorld, vfx);
+            out.useItem = true;
           }
         }
       }
@@ -106,7 +108,9 @@ export function createAiController() {
         }
       }
 
-      targetLat = clamp(targetLat, -6.5, shortcuts.length > 0 ? 13.0 : 6.5);
+      const minBound = shortcuts.length > 0 && shortcuts[0].side < 0 ? -13.0 : -6.5;
+      const maxBound = shortcuts.length > 0 && shortcuts[0].side > 0 ? 13.0 : 6.5;
+      targetLat = clamp(targetLat, minBound, maxBound);
 
       const latErr = targetLat - k.lateralOffset;
       const steerCmd = clamp(latErr * 0.24 + aheadCurv * 24.0, -1, 1);
@@ -123,11 +127,10 @@ export function createAiController() {
       // 4. 智能道具释放决策
       if (k.heldItem && k.rouletteTimer <= 0 && prof.itemCooldown <= 0) {
         const item = k.heldItem;
-        let fire = false;
+        let fire = out.useItem;
         if (item === 'mushroom' || item === 'star' || item === 'lightning') {
           fire = true;
         } else if (item === 'banana') {
-          // 身后有对手逼近时丢弃香蕉皮封路
           for (let j = 0; j < KART_COUNT; j++) {
             if (j === i) continue;
             const behind = signedWrapDelta(karts[j].s, k.s);
@@ -147,7 +150,7 @@ export function createAiController() {
           }
         }
         if (fire) {
-          itemSystem.tryUseItem(i, physics, trackWorld, vfx);
+          out.useItem = true;
           prof.itemCooldown = 2.6;
         }
       }
