@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>果冻海屿 · Island Jelly</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="canvas-wrap" aria-label="果冻海屿三维画布"></div>
+
+    <header class="title-block" id="title-block">
+      <h1 class="brand-title">ISLAND JELLY</h1>
+      <p class="brand-sub">果冻海屿 · 微缩潮汐沙盒</p>
+      <p class="hint-line" id="hint-line">
+        拖拽果冻侧壁揉捏 · 划动水面起波 · 右键扔椰子 · 戳小螃蟹
+      </p>
+    </header>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
