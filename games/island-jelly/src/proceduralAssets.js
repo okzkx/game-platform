@@ -13,10 +13,10 @@ function buildFloatingShadowTexture() {
 
   // 多层渐扩暖棕圆角方块柔影，匹配圆角切片剪影与悬浮空气间隙
   const layers = [
-    { inset: 78, rad: 44, alpha: 0.045, blur: 42 },
-    { inset: 92, rad: 38, alpha: 0.075, blur: 26 },
-    { inset: 108, rad: 34, alpha: 0.115, blur: 16 },
-    { inset: 124, rad: 30, alpha: 0.105, blur: 8 },
+    { inset: 74, rad: 46, alpha: 0.085, blur: 36 },
+    { inset: 90, rad: 40, alpha: 0.135, blur: 22 },
+    { inset: 108, rad: 34, alpha: 0.165, blur: 14 },
+    { inset: 126, rad: 30, alpha: 0.145, blur: 8 },
   ];
   for (let i = 0; i < layers.length; i += 1) {
     const l = layers[i];

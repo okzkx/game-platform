@@ -385,14 +385,18 @@ window.addEventListener('resize', onWindowResize);
 window.addEventListener('keydown', onWindowKeyDown);
 window.addEventListener('pagehide', disposeAll);
 
-// 首帧前完成全管线着色器与阴影 PSO 预热（含隐藏巨蟹、泥沙碎土与 3-Pass 后期）
+// 首帧前完成全管线着色器与阴影 PSO 预热（含隐藏巨蟹、泥沙碎土、水体粒子与 4 级金字塔后期）
 const initSnap = lightingState.update(0.016);
 terrain.update(0.016, initSnap, 0);
-water.step(0.016, initSnap, 0);
+water.step(0.016, initSnap, 0, stage.orbit.zoom, stage.getCurrentDpr());
 giantCrab.update(0.016, initSnap, water, 0);
 islandProps.update(0.016, initSnap, water, 0);
 ecosystem.update(0.016, initSnap, water, 0);
-stage.warmupPipeline([...giantCrab.warmupObjects, ...islandProps.warmupObjects]);
+stage.warmupPipeline([
+  ...giantCrab.warmupObjects,
+  ...islandProps.warmupObjects,
+  ...(water.warmupObjects || []),
+]);
 
 /** 主渲染与物理步进循环（钳位 dt<=33ms，后台暂停立即停跑 rAF） */
 function tick(now) {
@@ -411,9 +415,9 @@ function tick(now) {
   const snap = lightingState.update(simDt);
   jellySpring.setSoftness(snap.softness);
   if (simDt > 0) {
-    jellySpring.step(simDt);
+    jellySpring.step(simDt, elapsedSec);
     terrain.update(simDt, snap, elapsedSec);
-    water.step(simDt, snap, elapsedSec);
+    water.step(simDt, snap, elapsedSec, stage.orbit.zoom, stage.getCurrentDpr());
     giantCrab.update(simDt, snap, water, elapsedSec);
     islandProps.update(simDt, snap, water, elapsedSec);
     ecosystem.update(simDt, snap, water, elapsedSec);

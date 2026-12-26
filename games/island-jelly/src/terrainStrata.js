@@ -16,11 +16,11 @@ import {
 
 export const TERRAIN_SEG = 112;
 
-/** 三座分级天然岩间潮池（主鱼池 + 东侧小岩池 + 南岸岩池，退潮后独立蓄水） */
+/** 三座分级天然岩间潮池（全部位于海岸缓坡带上，仅向下雕刻绝不抬升深海床） */
 export const TIDEPOOLS = [
-  { id: 'poolMain', x: 1.56, z: 0.92, radius: 0.56, floorY: 1.80, retainY: 2.15 },
-  { id: 'poolEast', x: 2.52, z: -0.06, radius: 0.29, floorY: 1.94, retainY: 2.18 },
-  { id: 'poolSouth', x: 0.44, z: 1.84, radius: 0.36, floorY: 1.86, retainY: 2.10 },
+  { id: 'poolMain', x: 1.88, z: 0.42, radius: 0.52, floorY: 1.88, retainY: 2.15 },
+  { id: 'poolEast', x: 2.68, z: -0.38, radius: 0.28, floorY: 2.02, retainY: 2.22 },
+  { id: 'poolSouth', x: 1.98, z: 1.24, radius: 0.34, floorY: 1.88, retainY: 2.12 },
 ];
 
 /** 主岛青苔山峰与正下方巨蟹深坑中心 */
@@ -67,14 +67,15 @@ export function evalRawTerrainY(x, z) {
   // 自然海床沙丘与沙滩细微起伏
   y += fbm2D(x * 0.78 - 3.9, z * 0.78 + 2.8, 3) * 0.058;
 
-  // 雕刻 3 座带微隆石缘的分级凹陷潮池
+  // 雕刻 3 座带微隆石缘的分级凹陷潮池（严格只向下凹陷，绝不把深海床拉起成尖锥）
   for (let i = 0; i < TIDEPOOLS.length; i += 1) {
     const p = TIDEPOOLS[i];
     const d = Math.hypot(x - p.x, z - p.z) / p.radius;
     if (d < 1.55) {
       const basin = 1 - smoothstep(0.0, 0.90, d);
-      const rim = Math.exp(-Math.pow((d - 1.04) / 0.26, 2)) * 0.11;
-      y = lerp(y, p.floorY, basin * 0.90) + rim;
+      const carved = Math.min(y, lerp(y, p.floorY, basin * 0.90));
+      const rim = y > p.floorY - 0.15 ? Math.exp(-Math.pow((d - 1.04) / 0.26, 2)) * 0.085 : 0;
+      y = carved + rim;
     }
   }
 
@@ -673,10 +674,11 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
           baseCol = mix(baseCol, pitEarth * pitDepthAO, vGpPitMask);
         }
 
-        // 水下深处柔和 Beer-Lambert 吸收与浑浊褐绿覆盖（焦散由独立加色网格承载，绝不抹暗漫反射）
+        // 水下深处青碧 Beer-Lambert 光学吸收（红光优先衰减，厚水柱自然透出清透海蓝青绿，绝不泛灰白）
         if (waterDepth > 0.0 && vGpPitMask < 0.5) {
-          vec3 beer = exp(-vec3(0.46, 0.18, 0.14) * waterDepth * 0.92);
-          baseCol *= mix(vec3(1.0), beer, 0.62 * (1.0 - uTurbidity * 0.45));
+          vec3 beer = exp(-vec3(0.95, 0.26, 0.17) * waterDepth * 1.18);
+          baseCol *= mix(vec3(1.0), beer, 0.84 * (1.0 - uTurbidity * 0.45));
+          baseCol = mix(baseCol, vec3(0.015, 0.145, 0.185), smoothstep(0.35, 1.55, waterDepth) * 0.34 * (1.0 - uTurbidity));
           baseCol = mix(baseCol, vec3(0.165, 0.155, 0.068), uTurbidity * clamp(waterDepth * 0.95, 0.0, 0.85));
         }
 
@@ -871,31 +873,31 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
   bottomMesh.position.y = 0.002;
   group.add(bottomMesh);
 
-  // 5. 顶底双圈极细实体倒角水晶微边圈（捕捉晶莹水晶高光，绝不做成厚实心外壳）
+  // 5. 顶底双圈极细实体倒角水晶微边圈（低透明度精准捕捉水晶折边高光，绝不做成白边框）
   const topRimMat = new THREE.MeshPhysicalMaterial({
-    color: '#e8f9fc',
-    roughness: 0.04,
+    color: '#dff6fa',
+    roughness: 0.05,
     metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 1.65,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.35,
     transparent: true,
-    opacity: 0.21,
+    opacity: 0.13,
     depthWrite: false,
   });
   jellySpring.injectMaterial(topRimMat, { cacheTag: 'gp-crystal-rim-top' });
 
   const botRimMat = new THREE.MeshPhysicalMaterial({
-    color: '#e8f6fa',
+    color: '#dff4f8',
     emissive: new THREE.Color('#ffffff'),
-    emissiveIntensity: 0.05,
-    roughness: 0.05,
+    emissiveIntensity: 0.04,
+    roughness: 0.06,
     metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.5,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.25,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.14,
     depthWrite: false,
   });
   jellySpring.injectMaterial(botRimMat, { cacheTag: 'gp-crystal-rim-bot' });
@@ -926,19 +928,19 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
     topCrystalRing.posAttr.needsUpdate = true;
   }
 
-  // 6. 悬空地面暖棕柔和浮影（位于 y = -0.34，与块体底部拉开清透悬浮空气感）
+  // 6. 悬空地面暖棕柔和浮影（位于 y = -0.36，略偏出底缘强化悬浮于宣纸之上的立体体量感）
   const shadowTex = proceduralAssets?.textures?.floatingShadow;
-  const groundShadowGeo = new THREE.PlaneGeometry(SLICE_HALF * 2.52, SLICE_HALF * 2.26);
+  const groundShadowGeo = new THREE.PlaneGeometry(SLICE_HALF * 2.74, SLICE_HALF * 2.52);
   groundShadowGeo.rotateX(-Math.PI / 2);
   const groundShadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex || null,
     color: '#ffffff',
     transparent: true,
     depthWrite: false,
-    opacity: 0.88,
+    opacity: 0.96,
   });
   const groundShadowMesh = new THREE.Mesh(groundShadowGeo, groundShadowMat);
-  groundShadowMesh.position.set(0.24, -0.34, -0.14);
+  groundShadowMesh.position.set(0.36, -0.36, 0.22);
   groundShadowMesh.renderOrder = -2;
   group.add(groundShadowMesh);
 
@@ -954,11 +956,11 @@ export function createTerrainAndStrata(jellySpring, proceduralAssets) {
     sharedUniforms.uNightFactor.value = snap.nightFactor;
     sharedUniforms.uSunDir.value.copy(snap.sunDir);
 
-    // 底部悬浮柔影随果冻垂直呼吸做 ±4% 轻盈收放，并沿主光反方向微调偏移
+    // 底部悬浮柔影随果冻垂直呼吸做 ±4% 轻盈收放，并沿主光反方向偏出底缘营造清晰悬空感
     const breathMod = 1.0 - clamp(jellySpring.state.squash * 0.16, -0.05, 0.05);
-    groundShadowMat.opacity = lerp(0.92, 0.44, snap.nightFactor) * breathMod;
-    groundShadowMesh.position.x = lerp(0.24, -0.16, snap.nightFactor) - snap.sunDir.x * 0.22;
-    groundShadowMesh.position.z = lerp(-0.14, 0.14, snap.nightFactor) - snap.sunDir.z * 0.22;
+    groundShadowMat.opacity = lerp(0.96, 0.42, snap.nightFactor) * breathMod;
+    groundShadowMesh.position.x = lerp(0.34, -0.10, snap.nightFactor) - snap.sunDir.x * 0.24;
+    groundShadowMesh.position.z = lerp(0.24, 0.20, snap.nightFactor) - snap.sunDir.z * 0.18;
     groundShadowMesh.scale.setScalar(1.0 + jellySpring.state.squash * 0.035);
   }
 
