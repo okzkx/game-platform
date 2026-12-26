@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampUiZoom,
+  designSourceLabel,
   formatPlayDuration,
   formatScore,
+  isPlayableGame,
   sourceKindLabel,
   themeLabel,
 } from './types';
@@ -30,5 +32,10 @@ describe('types helpers', () => {
     expect(themeLabel('warm_beige')).toBe('米黄羊皮纸');
     expect(sourceKindLabel('builtin')).toBe('内置 3D');
     expect(sourceKindLabel('local_dir')).toBe('本地目录');
+    expect(sourceKindLabel('design_only')).toBe('设计构想');
+    expect(isPlayableGame({ sourceKind: 'builtin' })).toBe(true);
+    expect(isPlayableGame({ sourceKind: 'design_only' })).toBe(false);
+    expect(designSourceLabel('saved')).toBe('已独立保存');
+    expect(designSourceLabel('builtin_seed')).toBe('内置示例稿');
   });
 });

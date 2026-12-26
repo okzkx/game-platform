@@ -69,6 +69,8 @@ function shortSourceTag(kind: GameEntry['sourceKind']): string {
       return '单文件';
     case 'web_url':
       return 'URL';
+    case 'design_only':
+      return '设计构想';
   }
 }
 

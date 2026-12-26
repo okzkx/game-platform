@@ -5,6 +5,7 @@ import type {
   BootstrapPayload,
   DetectedGameCandidate,
   GameCollection,
+  GameDesignDoc,
   GameEntry,
   GamePreferences,
   GameReadmeAssetDto,
@@ -207,7 +208,46 @@ export class McpGameTransport implements GamePlatformTransport {
     });
   }
 
+  getGameDesign(gameId: string): Promise<GameDesignDoc> {
+    return this.client.callTool<GameDesignDoc>('game_get_design', { gameId });
+  }
+
+  saveGameDesign(
+    gameId: string,
+    gameplayPrompt: string,
+    artAssetPrompt: string,
+  ): Promise<GameDesignDoc> {
+    return this.client.callTool<GameDesignDoc>('game_save_design', {
+      gameId,
+      gameplayPrompt,
+      artAssetPrompt,
+    });
+  }
+
+  createDesignIdea(
+    name: string,
+    subtitle?: string | null,
+    category?: string | null,
+    gameplayPrompt?: string | null,
+    artAssetPrompt?: string | null,
+  ): Promise<AddGameResult> {
+    return this.client.callTool<AddGameResult>('game_create_design_idea', {
+      name,
+      subtitle: subtitle ?? null,
+      category: category ?? null,
+      gameplayPrompt: gameplayPrompt ?? null,
+      artAssetPrompt: artAssetPrompt ?? null,
+    });
+  }
+
+  linkDesignSource(gameId: string, target: string): Promise<AddGameResult> {
+    return this.client.callTool<AddGameResult>('game_link_design_source', { gameId, target });
+  }
+
   getGameStageUrl(game: GameEntry, nonce: number): string {
+    if (game.sourceKind === 'design_only') {
+      return 'about:blank';
+    }
     if (game.sourceKind === 'web_url') {
       return game.entryFile;
     }

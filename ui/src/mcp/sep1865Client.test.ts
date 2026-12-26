@@ -83,6 +83,20 @@ describe('Sep1865Client / McpGameTransport / McpHostBridge', () => {
             structuredContent: { error: '游戏不存在' },
           };
         }
+        if (name === 'game_get_design') {
+          const callArgs = msg.params?.arguments as { gameId?: string } | undefined;
+          return {
+            structuredContent: {
+              data: {
+                gameId: callArgs?.gameId ?? 'neon-orbit-runner',
+                gameplayPrompt: 'MCP 玩法提示词',
+                artAssetPrompt: 'MCP 美术资产提示词',
+                updatedAt: 1700000000,
+                source: 'saved',
+              },
+            },
+          };
+        }
       }
       return {};
     });
@@ -163,6 +177,17 @@ describe('Sep1865Client / McpGameTransport / McpHostBridge', () => {
       entryFile: 'http://127.0.0.1:5173',
     } as GameEntry;
     expect(transport.getGameStageUrl(webGame, 1)).toBe('http://127.0.0.1:5173');
+
+    const designOnly = {
+      id: 'design_1',
+      sourceKind: 'design_only',
+      entryFile: '',
+    } as GameEntry;
+    expect(transport.getGameStageUrl(designOnly, 1)).toBe('about:blank');
+
+    const designDoc = await transport.getGameDesign('neon-orbit-runner');
+    expect(designDoc.gameplayPrompt).toBe('MCP 玩法提示词');
+    expect(designDoc.artAssetPrompt).toBe('MCP 美术资产提示词');
 
     // 验证工具错误透传
     await expect(transport.togglePin('missing')).rejects.toThrow('游戏不存在');

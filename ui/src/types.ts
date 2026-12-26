@@ -1,10 +1,17 @@
 export type ThemeId = 'light' | 'dark' | 'warm_beige';
 
-export type MainView = 'workbench' | 'manage' | 'hall' | 'monitor';
+export type MainView = 'workbench' | 'design' | 'manage' | 'hall' | 'monitor';
 
-export type GameSourceKind = 'builtin' | 'local_dir' | 'local_html' | 'web_url';
+export type GameSourceKind = 'builtin' | 'local_dir' | 'local_html' | 'web_url' | 'design_only';
 
-export type SidebarFilter = 'all' | 'active' | 'favorite' | 'builtin' | 'local' | 'web_url';
+export type SidebarFilter =
+  | 'all'
+  | 'active'
+  | 'favorite'
+  | 'builtin'
+  | 'local'
+  | 'web_url'
+  | 'design_only';
 
 export type SidebarSort = 'default' | 'active_first' | 'recent' | 'play_time' | 'name_asc';
 
@@ -67,6 +74,16 @@ export interface GameSaveEnvelope {
   updatedAt: number;
   state: unknown;
   highScores: ScoreRecord[];
+}
+
+export type GameDesignSource = 'empty' | 'saved' | 'builtin_seed' | 'local_seed';
+
+export interface GameDesignDoc {
+  gameId: string;
+  gameplayPrompt: string;
+  artAssetPrompt: string;
+  updatedAt: number;
+  source: GameDesignSource;
 }
 
 export interface ScreenshotEntry {
@@ -222,6 +239,10 @@ export function themeLabel(theme: ThemeId): string {
   }
 }
 
+export function isPlayableGame(game: Pick<GameEntry, 'sourceKind'>): boolean {
+  return game.sourceKind !== 'design_only';
+}
+
 export function sourceKindLabel(kind: GameSourceKind): string {
   switch (kind) {
     case 'builtin':
@@ -232,6 +253,21 @@ export function sourceKindLabel(kind: GameSourceKind): string {
       return '单文件 HTML';
     case 'web_url':
       return 'Web URL';
+    case 'design_only':
+      return '设计构想';
+  }
+}
+
+export function designSourceLabel(source: GameDesignSource): string {
+  switch (source) {
+    case 'saved':
+      return '已独立保存';
+    case 'builtin_seed':
+      return '内置示例稿';
+    case 'local_seed':
+      return '本地初始稿';
+    case 'empty':
+      return '尚未填写';
   }
 }
 

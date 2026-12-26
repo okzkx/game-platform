@@ -6,6 +6,7 @@ import {
   type BootstrapPayload,
   type DetectedGameCandidate,
   type GameCollection,
+  type GameDesignDoc,
   type GameEntry,
   type GamePreferences,
   type GameReadmeAssetDto,
@@ -77,6 +78,20 @@ export interface GamePlatformTransport {
     gameName: string,
     slug?: string | null,
   ): Promise<AddGameResult>;
+  getGameDesign(gameId: string): Promise<GameDesignDoc>;
+  saveGameDesign(
+    gameId: string,
+    gameplayPrompt: string,
+    artAssetPrompt: string,
+  ): Promise<GameDesignDoc>;
+  createDesignIdea(
+    name: string,
+    subtitle?: string | null,
+    category?: string | null,
+    gameplayPrompt?: string | null,
+    artAssetPrompt?: string | null,
+  ): Promise<AddGameResult>;
+  linkDesignSource(gameId: string, target: string): Promise<AddGameResult>;
   getGameStageUrl(game: GameEntry, nonce: number): string;
 }
 
@@ -249,7 +264,46 @@ class TauriGameTransport implements GamePlatformTransport {
     });
   }
 
+  getGameDesign(gameId: string): Promise<GameDesignDoc> {
+    return invoke<GameDesignDoc>('game_get_design', { gameId });
+  }
+
+  saveGameDesign(
+    gameId: string,
+    gameplayPrompt: string,
+    artAssetPrompt: string,
+  ): Promise<GameDesignDoc> {
+    return invoke<GameDesignDoc>('game_save_design', {
+      gameId,
+      gameplayPrompt,
+      artAssetPrompt,
+    });
+  }
+
+  createDesignIdea(
+    name: string,
+    subtitle?: string | null,
+    category?: string | null,
+    gameplayPrompt?: string | null,
+    artAssetPrompt?: string | null,
+  ): Promise<AddGameResult> {
+    return invoke<AddGameResult>('game_create_design_idea', {
+      name,
+      subtitle: subtitle ?? null,
+      category: category ?? null,
+      gameplayPrompt: gameplayPrompt ?? null,
+      artAssetPrompt: artAssetPrompt ?? null,
+    });
+  }
+
+  linkDesignSource(gameId: string, target: string): Promise<AddGameResult> {
+    return invoke<AddGameResult>('game_link_design_source', { gameId, target });
+  }
+
   getGameStageUrl(game: GameEntry, nonce: number): string {
+    if (game.sourceKind === 'design_only') {
+      return 'about:blank';
+    }
     if (game.sourceKind === 'web_url') {
       return game.entryFile;
     }
@@ -268,6 +322,7 @@ export class MockGameTransport implements GamePlatformTransport {
   };
   private prefs: GamePreferences = { ...DEFAULT_PREFERENCES };
   private saves = new Map<string, GameSaveEnvelope>();
+  private designs = new Map<string, GameDesignDoc>();
   private screenshots: ScreenshotEntry[] = [];
   private screenshotData = new Map<string, string>();
 
@@ -601,7 +656,108 @@ export class MockGameTransport implements GamePlatformTransport {
     return this.addGameFromPath(`${parentDir}\\${folder}`, gameName, '自研本地');
   }
 
+  async getGameDesign(gameId: string): Promise<GameDesignDoc> {
+    const existing = this.designs.get(gameId);
+    if (existing) return structuredClone(existing);
+    return {
+      gameId,
+      gameplayPrompt: '',
+      artAssetPrompt: '',
+      updatedAt: 0,
+      source: 'empty',
+    };
+  }
+
+  async saveGameDesign(
+    gameId: string,
+    gameplayPrompt: string,
+    artAssetPrompt: string,
+  ): Promise<GameDesignDoc> {
+    const doc: GameDesignDoc = {
+      gameId,
+      gameplayPrompt,
+      artAssetPrompt,
+      updatedAt: Math.floor(Date.now() / 1000),
+      source: 'saved',
+    };
+    this.designs.set(gameId, doc);
+    return structuredClone(doc);
+  }
+
+  async createDesignIdea(
+    name: string,
+    subtitle?: string | null,
+    category?: string | null,
+    gameplayPrompt?: string | null,
+    artAssetPrompt?: string | null,
+  ): Promise<AddGameResult> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('游戏设计名称不能为空');
+    const id = `design_${this.registry.games.length + 1}_${Date.now()}`;
+    const finalCat = category?.trim() || '3D 创意';
+    if (!this.registry.categories.includes(finalCat)) {
+      this.registry.categories.push(finalCat);
+    }
+    const entry: GameEntry = {
+      id,
+      name: trimmed,
+      subtitle: subtitle?.trim() || '',
+      description: '纯提示词灵感构想，后续制作完成后可直接原位关联游戏本体。',
+      sourceKind: 'design_only',
+      category: finalCat,
+      tags: ['灵感构想'],
+      engineTags: ['纯提示词'],
+      rootPath: '',
+      entryFile: '',
+      coverPath: null,
+      coverDataUrl: null,
+      author: '游戏创意中心',
+      version: 'draft',
+      accentColor: '#9a6700',
+      controls: [],
+      pinned: false,
+      favorite: false,
+      addedAt: Math.floor(Date.now() / 1000),
+      lastPlayedAt: null,
+      playCount: 0,
+      totalPlaySeconds: 0,
+      bestScore: null,
+    };
+    this.registry.games.push(entry);
+    if (gameplayPrompt?.trim() || artAssetPrompt?.trim()) {
+      await this.saveGameDesign(id, gameplayPrompt ?? '', artAssetPrompt ?? '');
+    }
+    return { game: structuredClone(entry), registry: structuredClone(this.registry), deduplicated: false };
+  }
+
+  async linkDesignSource(gameId: string, target: string): Promise<AddGameResult> {
+    const trimmed = target.trim();
+    if (!trimmed) throw new Error('请填写游戏本地目录、单文件 HTML 路径或开发服 URL');
+    const idx = this.registry.games.findIndex((g) => g.id === gameId);
+    if (idx < 0) throw new Error(`未找到游戏：${gameId}`);
+    const current = this.registry.games[idx];
+    if (current.sourceKind !== 'design_only') {
+      throw new Error(`「${current.name}」已关联可运行入口，无需重复关联`);
+    }
+    const isUrl = /^https?:\/\//i.test(trimmed);
+    const cand = isUrl ? await this.detectUrl(trimmed, current.name) : await this.detectPath(trimmed);
+    const updated: GameEntry = {
+      ...current,
+      sourceKind: cand.sourceKind,
+      rootPath: cand.rootPath,
+      entryFile: cand.entryFile,
+      engineTags: cand.engineTags,
+      controls: cand.controls,
+      subtitle: current.subtitle || cand.subtitle,
+      description: cand.description,
+      version: current.version === 'draft' ? cand.version : current.version,
+    };
+    this.registry.games[idx] = updated;
+    return { game: structuredClone(updated), registry: structuredClone(this.registry), deduplicated: false };
+  }
+
   getGameStageUrl(game: GameEntry, nonce: number): string {
+    if (game.sourceKind === 'design_only') return 'about:blank';
     if (game.sourceKind === 'web_url') return game.entryFile;
     return `about:blank#${encodeURIComponent(game.id)}-${nonce}`;
   }

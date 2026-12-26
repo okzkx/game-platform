@@ -37,16 +37,28 @@ export const PLATFORM_SHORTCUTS: readonly ShortcutDefinition[] = [
     description: '切换到「游玩工作台」主视图',
   },
   {
-    id: 'view-hall',
+    id: 'view-design',
     combo: 'Ctrl + 2',
+    group: '视图与布局',
+    description: '切换到「游戏设计」提示词专页（玩法提示词 / 美术资产提示词）',
+  },
+  {
+    id: 'view-hall',
+    combo: 'Ctrl + 3',
     group: '视图与布局',
     description: '切换到「游戏大厅」卡片与合集视图',
   },
   {
     id: 'view-monitor',
-    combo: 'Ctrl + 3',
+    combo: 'Ctrl + 4',
     group: '视图与布局',
     description: '切换到「运行与战绩」监控与截图画廊视图',
+  },
+  {
+    id: 'design-save',
+    combo: 'Ctrl + S',
+    group: '视图与布局',
+    description: '在「游戏设计」专页立即保存当前游戏的提示词修改',
   },
   {
     id: 'toggle-sidebar',
