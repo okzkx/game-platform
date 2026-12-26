@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::mcp::protocol::APP_RESOURCE_URI;
-use crate::model::{GameCollection, GameEntry, GamePreferences};
+use crate::model::{GameCollection, GameDesignPrompts, GameEntry, GamePreferences};
 use crate::service::GamePlatformService;
 
 fn ok_data<T: Serialize>(data: &T) -> Result<Value, String> {
@@ -141,9 +141,9 @@ pub fn list_tools() -> Vec<Value> {
         tool_def("game_read_screenshot", "读取指定截图文件的 DataURL", json!({ "fileName": { "type": "string" } }), &["fileName"]),
         tool_def("game_delete_screenshot", "安全删除截图（移入系统回收站）", json!({ "screenshotId": { "type": "string" } }), &["screenshotId"]),
         tool_def("game_create_template", "一键生成 Three.js 纯 Web 小游戏模板工程并导入清册", json!({ "parentDir": { "type": "string" }, "gameName": { "type": "string" }, "slug": { "type": "string" } }), &["parentDir", "gameName"]),
-        tool_def("game_get_design", "读取指定游戏的设计提示词档案（玩法提示词与美术资产提示词）", json!({ "gameId": { "type": "string" } }), &["gameId"]),
-        tool_def("game_save_design", "保存指定游戏的玩法提示词与美术资产提示词至私有目录", json!({ "gameId": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" } }), &["gameId", "gameplayPrompt", "artAssetPrompt"]),
-        tool_def("game_create_design_idea", "无需游戏本体直接新建纯提示词游戏灵感构想", json!({ "name": { "type": "string" }, "subtitle": { "type": "string" }, "category": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" } }), &["name"]),
+        tool_def("game_get_design", "读取指定游戏的 5 块核心设计提示词档案（玩法、美术资产、UI/HUD、音频声景、技术工程）", json!({ "gameId": { "type": "string" } }), &["gameId"]),
+        tool_def("game_save_design", "保存指定游戏的 5 块核心设计提示词至私有目录（新增 3 块可选，兼容旧 2 块调用）", json!({ "gameId": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" }, "uiHudPrompt": { "type": "string" }, "audioSoundscapePrompt": { "type": "string" }, "techPlatformPrompt": { "type": "string" } }), &["gameId", "gameplayPrompt", "artAssetPrompt"]),
+        tool_def("game_create_design_idea", "无需游戏本体直接新建纯提示词游戏灵感构想（支持预填全部 5 块核心提示词）", json!({ "name": { "type": "string" }, "subtitle": { "type": "string" }, "category": { "type": "string" }, "gameplayPrompt": { "type": "string" }, "artAssetPrompt": { "type": "string" }, "uiHudPrompt": { "type": "string" }, "audioSoundscapePrompt": { "type": "string" }, "techPlatformPrompt": { "type": "string" } }), &["name"]),
         tool_def("game_link_design_source", "将制作完成的本地目录、HTML 或 URL 原位关联到既有纯提示词构想条目", json!({ "gameId": { "type": "string" }, "target": { "type": "string" } }), &["gameId", "target"]),
     ]
 }
@@ -372,8 +372,24 @@ pub fn dispatch_tool_call(
             let game_id = req_str(args, "gameId", Some("game_id"))?;
             let gameplay_prompt = req_str(args, "gameplayPrompt", Some("gameplay_prompt"))?;
             let art_asset_prompt = req_str(args, "artAssetPrompt", Some("art_asset_prompt"))?;
+            let ui_hud_prompt = opt_str(args, "uiHudPrompt", Some("ui_hud_prompt")).unwrap_or_default();
+            let audio_soundscape_prompt =
+                opt_str(args, "audioSoundscapePrompt", Some("audio_soundscape_prompt"))
+                    .unwrap_or_default();
+            let tech_platform_prompt =
+                opt_str(args, "techPlatformPrompt", Some("tech_platform_prompt"))
+                    .unwrap_or_default();
             let data = svc
-                .save_game_design(&game_id, gameplay_prompt, art_asset_prompt)
+                .save_game_design(
+                    &game_id,
+                    GameDesignPrompts {
+                        gameplay_prompt,
+                        art_asset_prompt,
+                        ui_hud_prompt,
+                        audio_soundscape_prompt,
+                        tech_platform_prompt,
+                    },
+                )
                 .map_err(|e| e.to_string())?;
             ok_data(&data)
         }
@@ -381,10 +397,28 @@ pub fn dispatch_tool_call(
             let name = req_str(args, "name", None)?;
             let subtitle = opt_str(args, "subtitle", None);
             let category = opt_str(args, "category", None);
-            let gameplay_prompt = opt_str(args, "gameplayPrompt", Some("gameplay_prompt"));
-            let art_asset_prompt = opt_str(args, "artAssetPrompt", Some("art_asset_prompt"));
+            let prompts = GameDesignPrompts {
+                gameplay_prompt: opt_str(args, "gameplayPrompt", Some("gameplay_prompt"))
+                    .unwrap_or_default(),
+                art_asset_prompt: opt_str(args, "artAssetPrompt", Some("art_asset_prompt"))
+                    .unwrap_or_default(),
+                ui_hud_prompt: opt_str(args, "uiHudPrompt", Some("ui_hud_prompt"))
+                    .unwrap_or_default(),
+                audio_soundscape_prompt: opt_str(
+                    args,
+                    "audioSoundscapePrompt",
+                    Some("audio_soundscape_prompt"),
+                )
+                .unwrap_or_default(),
+                tech_platform_prompt: opt_str(
+                    args,
+                    "techPlatformPrompt",
+                    Some("tech_platform_prompt"),
+                )
+                .unwrap_or_default(),
+            };
             let data = svc
-                .create_design_idea(name, subtitle, category, gameplay_prompt, art_asset_prompt)
+                .create_design_idea(name, subtitle, category, prompts)
                 .map_err(|e| e.to_string())?;
             ok_data(&data)
         }
