@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   formatPlayDuration,
+  isPlayableGame,
   sourceKindLabel,
   type GameEntry,
 } from '../types';
@@ -8,6 +9,7 @@ import {
   IconBook,
   IconCheck,
   IconCube,
+  IconDesign,
   IconFolder,
   IconManage,
   IconPin,
@@ -25,6 +27,7 @@ interface ManageLibraryViewProps {
   categories: string[];
   onPlayGame: (game: GameEntry) => void;
   onInspectGame: (game: GameEntry) => void;
+  onOpenDesign: (game: GameEntry) => void;
   onEditGame: (game: GameEntry) => void;
   onUpdateGame: (game: GameEntry) => Promise<void>;
   onRemoveGame: (game: GameEntry) => Promise<void>;
@@ -34,6 +37,7 @@ interface ManageLibraryViewProps {
   onOpenFolder: (path: string) => void;
   onOpenImport: () => void;
   onOpenTemplate: () => void;
+  onOpenCreateDesign: () => void;
 }
 
 export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
@@ -41,6 +45,7 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
   categories,
   onPlayGame,
   onInspectGame,
+  onOpenDesign,
   onEditGame,
   onUpdateGame,
   onRemoveGame,
@@ -50,6 +55,7 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
   onOpenFolder,
   onOpenImport,
   onOpenTemplate,
+  onOpenCreateDesign,
 }) => {
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -81,6 +87,7 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
         return false;
       }
       if (sourceFilter === 'web_url' && g.sourceKind !== 'web_url') return false;
+      if (sourceFilter === 'design_only' && g.sourceKind !== 'design_only') return false;
       if (!q) return true;
       return (
         g.name.toLowerCase().includes(q) ||
@@ -156,6 +163,10 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
             </p>
           </div>
           <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="gp-btn" onClick={onOpenCreateDesign}>
+              <IconDesign size={12} />
+              <span>记录灵感设计</span>
+            </button>
             <button type="button" className="gp-btn" onClick={onOpenTemplate}>
               <IconCube size={12} />
               <span>新建 Three.js 模板</span>
@@ -223,6 +234,7 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
                 ['builtin', '内置 3D'],
                 ['local', '本地目录/HTML'],
                 ['web_url', '在线 URL'],
+                ['design_only', '设计构想'],
               ] as [string, string][]
             ).map(([id, label]) => (
               <button
@@ -327,6 +339,7 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
                 {filtered.map((g) => {
                   const checked = selectedIds.includes(g.id);
                   const isLocal = g.sourceKind === 'local_dir' || g.sourceKind === 'local_html';
+                  const playable = isPlayableGame(g);
                   const confirming = confirmRemoveId === g.id;
                   return (
                     <tr key={g.id}>
@@ -351,7 +364,9 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
                             <div className="gp-manage-path gp-mono" title={g.rootPath}>
                               {g.sourceKind === 'builtin'
                                 ? `内置打包 · ${g.rootPath}`
-                                : g.rootPath}
+                                : g.sourceKind === 'design_only'
+                                  ? '纯提示词构想 · 尚未关联游戏本体'
+                                  : g.rootPath}
                             </div>
                           </div>
                         </div>
@@ -398,22 +413,34 @@ export const ManageLibraryView: React.FC<ManageLibraryViewProps> = ({
                           >
                             {g.favorite ? <IconStarFilled size={12} /> : <IconStar size={12} />}
                           </button>
+                          {playable && (
+                            <button
+                              type="button"
+                              className="gp-btn gp-btn-sm gp-btn-subtle"
+                              onClick={() => onInspectGame(g)}
+                            >
+                              <IconBook size={11} />
+                              <span>档案</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="gp-btn gp-btn-sm gp-btn-subtle"
-                            onClick={() => onInspectGame(g)}
+                            onClick={() => onOpenDesign(g)}
                           >
-                            <IconBook size={11} />
-                            <span>档案</span>
+                            <IconDesign size={11} />
+                            <span>设计</span>
                           </button>
-                          <button
-                            type="button"
-                            className="gp-btn gp-btn-sm"
-                            onClick={() => onPlayGame(g)}
-                          >
-                            <IconPlay size={10} />
-                            <span>开玩</span>
-                          </button>
+                          {playable && (
+                            <button
+                              type="button"
+                              className="gp-btn gp-btn-sm"
+                              onClick={() => onPlayGame(g)}
+                            >
+                              <IconPlay size={10} />
+                              <span>开玩</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="gp-btn gp-btn-sm"

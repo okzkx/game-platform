@@ -178,4 +178,120 @@ describe('App workbench, settings, import and 3D stage flow', () => {
       expect(screen.getByRole('heading', { name: /活跃实例监控/ })).toBeInTheDocument();
     });
   });
+
+  it('edits and saves gameplay/art prompts on dedicated Game Design page and supports prompt-only idea creation & later linking', async () => {
+    const transport = new MockGameTransport();
+    const host = createMockHost();
+    await transport.addGameFromPath('F:\\demo\\star-run', '星轨跑酷', '动作跑酷');
+
+    render(<App transport={transport} hostBridge={host} />);
+
+    await waitFor(() => {
+      expect(host.setUiZoom).toHaveBeenCalledWith(1);
+    });
+
+    // 1. 从游戏档案页点击「游戏设计」进入专用设计页，同时展示两块提示词
+    fireEvent.click(screen.getByRole('button', { name: '游戏设计' }));
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: '玩法提示词' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: '美术资产提示词' })).toBeInTheDocument();
+    });
+
+    const gameplayInput = screen.getByRole('textbox', { name: '玩法提示词' });
+    const artInput = screen.getByRole('textbox', { name: '美术资产提示词' });
+    fireEvent.change(gameplayInput, { target: { value: '## 玩法\n三车道高速闪避与连击拾晶' } });
+    fireEvent.change(artInput, { target: { value: '## 美术\n暖金与深靛赛博霓虹风格' } });
+
+    // 手动保存并校验预览模式渲染
+    fireEvent.click(screen.getByRole('button', { name: '保存设计' }));
+    await waitFor(() => {
+      expect(screen.getByText('已独立保存')).toBeInTheDocument();
+    });
+
+    const previewTabs = screen.getAllByRole('tab', { name: '预览' });
+    fireEvent.click(previewTabs[0]);
+    expect(screen.getByText('三车道高速闪避与连击拾晶')).toBeInTheDocument();
+
+    // 2. 在设计页直接点击「新建灵感」创建只有提示词没有游戏的灵感构想
+    fireEvent.click(screen.getByRole('button', { name: '新建灵感' }));
+    const ideaDialog = screen.getByRole('dialog', { name: '导入纯 Web 小游戏' });
+    fireEvent.change(within(ideaDialog).getByLabelText('灵感 / 游戏名称'), {
+      target: { value: '蒸汽浮岛拼图' },
+    });
+    fireEvent.change(within(ideaDialog).getByLabelText(/1\. 玩法提示词/), {
+      target: { value: '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔' },
+    });
+    fireEvent.change(within(ideaDialog).getByLabelText(/2\. 美术资产提示词/), {
+      target: { value: '黄铜齿轮 + 暖纸手绘云海等距 3D' },
+    });
+    fireEvent.click(within(ideaDialog).getByRole('button', { name: '创建并进入设计页' }));
+
+    // 自动进入新灵感的游戏设计页，且不显示「立即开玩」，显示「关联游戏本体」
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '蒸汽浮岛拼图' })).toBeInTheDocument();
+      expect(screen.getByLabelText('玩法提示词')).toHaveValue(
+        '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔',
+      );
+      expect(screen.getByRole('button', { name: '关联游戏本体' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '立即开玩' })).not.toBeInTheDocument();
+
+    // 3. 后期制作完成后原位关联游戏目录：解锁「立即开玩」并完整保留既有提示词
+    fireEvent.click(screen.getByRole('button', { name: '关联游戏本体' }));
+    fireEvent.change(screen.getByLabelText('关联游戏路径或 URL'), {
+      target: { value: 'F:\\demo\\steam-island' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认关联' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '立即开玩' })).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('玩法提示词')).toHaveValue(
+      '旋转齿轮拼接浮岛轨道引导蒸汽火车通达灯塔',
+    );
+    expect(screen.getByLabelText('美术资产提示词')).toHaveValue('黄铜齿轮 + 暖纸手绘云海等距 3D');
+  });
+
+  it('isolates design_only entries in MonitorStatsView and prevents remove/unmount save races', async () => {
+    const transport = new MockGameTransport();
+    const host = createMockHost();
+    await transport.addGameFromPath('F:\\demo\\playable-1', '可玩样机', '动作跑酷');
+    await transport.createDesignIdea('纯构想原型', '还没写代码', '3D 创意', '初始玩法', '');
+
+    const saveSpy = vi.spyOn(transport, 'saveGameDesign');
+
+    render(<App transport={transport} hostBridge={host} />);
+
+    await waitFor(() => {
+      expect(host.setUiZoom).toHaveBeenCalledWith(1);
+    });
+
+    // 切到「运行与战绩」：纯灵感条目在快捷开玩条不出现，在总榜操作列仅显示「设计」
+    fireEvent.click(screen.getByRole('tab', { name: /运行与战绩/ }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /活跃实例监控/ })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: '开玩 纯构想原型' })).not.toBeInTheDocument();
+    const statsTable = screen.getByRole('table');
+    const ideaRow = within(statsTable).getByText('纯构想原型').closest('tr');
+    expect(ideaRow).not.toBeNull();
+    expect(within(ideaRow!).queryByRole('button', { name: /开玩/ })).not.toBeInTheDocument();
+    fireEvent.click(within(ideaRow!).getByRole('button', { name: /设计/ }));
+
+    // 进入设计页编辑内容后直接点击「移出」，不应在卸载时触发幽灵 saveGameDesign
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: '玩法提示词' })).toHaveValue('初始玩法');
+    });
+    saveSpy.mockClear();
+    fireEvent.change(screen.getByRole('textbox', { name: '玩法提示词' }), {
+      target: { value: '还没保存就被移出的草稿' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '移出 纯构想原型' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认移出' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '纯构想原型' })).not.toBeInTheDocument();
+    });
+    expect(saveSpy).not.toHaveBeenCalled();
+  });
 });

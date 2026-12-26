@@ -325,3 +325,56 @@ export const IconTrash: React.FC<IconProps> = ({ size = 13, className }) => (
     />
   </svg>
 );
+
+export const IconDesign: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+    <path
+      d="M2.6 3.2c0-.66.54-1.2 1.2-1.2h6.6l3 3v7.8c0 .66-.54 1.2-1.2 1.2H3.8c-.66 0-1.2-.54-1.2-1.2V3.2Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+    <path d="M10.2 2v3.2h3.2" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+    <path
+      d="M5.2 7.6h5.6M5.2 10.4h3.8"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const IconCopy: React.FC<IconProps> = ({ size = 13, className }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+    <rect x="5.4" y="5.4" width="8" height="8" rx="1.4" stroke="currentColor" strokeWidth="1.25" />
+    <path
+      d="M10.6 5.4V3.8c0-.77-.63-1.4-1.4-1.4H3.8c-.77 0-1.4.63-1.4 1.4v5.4c0 .77.63 1.4 1.4 1.4h1.6"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const IconLink: React.FC<IconProps> = ({ size = 13, className }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+    <path
+      d="M6.6 9.4l2.8-2.8M5.4 6.8L4 8.2a2.6 2.6 0 0 0 3.7 3.7l1.4-1.4M10.6 9.2L12 7.8a2.6 2.6 0 0 0-3.7-3.7L6.9 5.5"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+export const IconSpark: React.FC<IconProps> = ({ size = 13, className }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className}>
+    <path
+      d="M8 1.8l1.4 4.2 4.2 1.4-4.2 1.4L8 13l-1.4-4.2-4.2-1.4 4.2-1.4L8 1.8Z"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinejoin="round"
+    />
+  </svg>
+);

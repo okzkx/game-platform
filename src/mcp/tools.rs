@@ -1,5 +1,5 @@
 //! SEP-1865 MCP Tools 目录声明与分派器：
-//! 将 `GamePlatformService` 全部 28 项业务能力及 `open_game_platform` 入口 1:1 暴露给内嵌前端与宿主。
+//! 将 `GamePlatformService` 全部 32 项业务能力及 `open_game_platform` 入口 1:1 暴露给内嵌前端与宿主。
 
 use serde::Serialize;
 use serde_json::{Value, json};

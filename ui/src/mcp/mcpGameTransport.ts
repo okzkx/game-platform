@@ -5,6 +5,7 @@ import type {
   BootstrapPayload,
   DetectedGameCandidate,
   GameCollection,
+  GameDesignDoc,
   GameEntry,
   GamePreferences,
   GameReadmeAssetDto,
@@ -17,7 +18,7 @@ import type { Sep1865Client } from './sep1865Client';
 
 /**
  * SEP-1865 MCP App 业务传输实现（零 `@tauri-apps/*` 依赖）：
- * - 全部 28 项业务调用经 `Sep1865Client.callTool` 转发至纯 Rust `game-platform-mcp.exe`；
+ * - 全部 32 项业务调用经 `Sep1865Client.callTool` 转发至纯 Rust `game-platform-mcp.exe`；
  * - 从 `game_bootstrap` 获取伴生的本机回环资源服地址 `assetBaseUrl`，让内置与本地 Three.js 3D 小游戏无缝跑在子 iframe 中。
  */
 export class McpGameTransport implements GamePlatformTransport {
@@ -207,7 +208,46 @@ export class McpGameTransport implements GamePlatformTransport {
     });
   }
 
+  getGameDesign(gameId: string): Promise<GameDesignDoc> {
+    return this.client.callTool<GameDesignDoc>('game_get_design', { gameId });
+  }
+
+  saveGameDesign(
+    gameId: string,
+    gameplayPrompt: string,
+    artAssetPrompt: string,
+  ): Promise<GameDesignDoc> {
+    return this.client.callTool<GameDesignDoc>('game_save_design', {
+      gameId,
+      gameplayPrompt,
+      artAssetPrompt,
+    });
+  }
+
+  createDesignIdea(
+    name: string,
+    subtitle?: string | null,
+    category?: string | null,
+    gameplayPrompt?: string | null,
+    artAssetPrompt?: string | null,
+  ): Promise<AddGameResult> {
+    return this.client.callTool<AddGameResult>('game_create_design_idea', {
+      name,
+      subtitle: subtitle ?? null,
+      category: category ?? null,
+      gameplayPrompt: gameplayPrompt ?? null,
+      artAssetPrompt: artAssetPrompt ?? null,
+    });
+  }
+
+  linkDesignSource(gameId: string, target: string): Promise<AddGameResult> {
+    return this.client.callTool<AddGameResult>('game_link_design_source', { gameId, target });
+  }
+
   getGameStageUrl(game: GameEntry, nonce: number): string {
+    if (game.sourceKind === 'design_only') {
+      return 'about:blank';
+    }
     if (game.sourceKind === 'web_url') {
       return game.entryFile;
     }

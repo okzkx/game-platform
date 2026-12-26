@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CollectionModal } from './components/CollectionModal';
 import { EditGameModal } from './components/EditGameModal';
+import { GameDesignView } from './components/GameDesignView';
 import { GameDetailView } from './components/GameDetailView';
 import { GameSidebar } from './components/GameSidebar';
 import {
@@ -8,7 +9,7 @@ import {
   type GameStageHostHandle,
 } from './components/GameStageHostView';
 import { HallView } from './components/HallView';
-import { IconCube, IconGamepad, IconPlus } from './components/Icons';
+import { IconCube, IconDesign, IconGamepad, IconPlus } from './components/Icons';
 import { ImportGameModal, type ImportTab } from './components/ImportGameModal';
 import { ManageLibraryView } from './components/ManageLibraryView';
 import { MonitorStatsView } from './components/MonitorStatsView';
@@ -26,6 +27,7 @@ import {
   UI_ZOOM_STEP,
   clampUiZoom,
   formatPlayDuration,
+  isPlayableGame,
   type ActiveGameInstance,
   type GameCollection,
   type GameEntry,
@@ -110,11 +112,15 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       let nextPrefs = payload.preferences;
       if (
         payload.initialView &&
-        ['workbench', 'manage', 'hall', 'monitor'].includes(payload.initialView)
+        ['workbench', 'design', 'manage', 'hall', 'monitor'].includes(payload.initialView)
       ) {
         nextPrefs = { ...nextPrefs, activeView: payload.initialView as MainView };
       }
-      if (!nextPrefs.selectedGameId && payload.registry.games.length > 0 && nextPrefs.activeView === 'workbench') {
+      if (
+        !nextPrefs.selectedGameId &&
+        payload.registry.games.length > 0 &&
+        (nextPrefs.activeView === 'workbench' || nextPrefs.activeView === 'design')
+      ) {
         nextPrefs = { ...nextPrefs, selectedGameId: payload.registry.games[0].id };
       }
       setPrefs(nextPrefs);
@@ -126,14 +132,20 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       }
       if (payload.autoPlayGameId) {
         const target = payload.registry.games.find(
-          (g) => g.id === payload.autoPlayGameId || g.rootPath === payload.autoPlayGameId,
+          (g) =>
+            g.id === payload.autoPlayGameId ||
+            (g.rootPath.length > 0 && g.rootPath === payload.autoPlayGameId),
         );
         if (target) {
-          setPrefs((p) => ({ ...p, activeView: 'workbench', selectedGameId: target.id }));
-          window.setTimeout(() => {
-            stageRef.current?.launchOrFocus(target);
-            setStageGameId(target.id);
-          }, 80);
+          if (isPlayableGame(target)) {
+            setPrefs((p) => ({ ...p, activeView: 'workbench', selectedGameId: target.id }));
+            window.setTimeout(() => {
+              stageRef.current?.launchOrFocus(target);
+              setStageGameId(target.id);
+            }, 80);
+          } else {
+            setPrefs((p) => ({ ...p, activeView: 'design', selectedGameId: target.id }));
+          }
         }
       }
       if (payload.recoveredFromBackup) {
@@ -200,7 +212,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
     if (!hostBridge.canControlWindow || !hostBridge.subscribeTrayPlayGame) return;
     return hostBridge.subscribeTrayPlayGame((gameId) => {
       const target = registry.games.find((g) => g.id === gameId);
-      if (!target) return;
+      if (!target || !isPlayableGame(target)) return;
       setPrefs((prev) => {
         const next = { ...prev, activeView: 'workbench' as MainView, selectedGameId: target.id };
         void transport.savePreferences(next).catch(() => {});
@@ -276,6 +288,22 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
     setStageGameId(null);
     updatePrefs({ activeView: target.view, selectedGameId: target.gameId });
   }, [navHistory, navIndex, updatePrefs]);
+
+  const handleSelectView = useCallback(
+    (view: MainView) => {
+      if (immersive) toggleImmersive();
+      if (
+        (view === 'design' || view === 'workbench') &&
+        !prefs.selectedGameId &&
+        registry.games.length > 0
+      ) {
+        updatePrefs({ activeView: view, selectedGameId: registry.games[0].id });
+      } else {
+        updatePrefs({ activeView: view });
+      }
+    },
+    [immersive, toggleImmersive, prefs.selectedGameId, registry.games, updatePrefs],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -360,17 +388,22 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
       }
       if (e.key === '1') {
         e.preventDefault();
-        updatePrefs({ activeView: 'workbench' });
+        handleSelectView('workbench');
         return;
       }
       if (e.key === '2') {
         e.preventDefault();
-        updatePrefs({ activeView: 'hall' });
+        handleSelectView('design');
         return;
       }
       if (e.key === '3') {
         e.preventDefault();
-        updatePrefs({ activeView: 'monitor' });
+        handleSelectView('hall');
+        return;
+      }
+      if (e.key === '4') {
+        e.preventDefault();
+        handleSelectView('monitor');
         return;
       }
 
@@ -418,6 +451,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
     toggleImmersive,
     handleGoBack,
     handleGoForward,
+    handleSelectView,
   ]);
 
   const selectedGame: GameEntry | null = useMemo(() => {
@@ -438,6 +472,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
 
   const handleLaunchGame = useCallback(
     (game: GameEntry) => {
+      if (!isPlayableGame(game)) {
+        setStageGameId(null);
+        updatePrefs({ activeView: 'design', selectedGameId: game.id });
+        return;
+      }
       updatePrefs({ activeView: 'workbench', selectedGameId: game.id });
       stageRef.current?.launchOrFocus(game);
       setStageGameId(game.id);
@@ -445,10 +484,31 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
     [updatePrefs],
   );
 
-  const handleSelectView = (view: MainView) => {
-    if (immersive) toggleImmersive();
-    updatePrefs({ activeView: view });
-  };
+  const handleOpenDesign = useCallback(
+    (game: GameEntry) => {
+      if (immersive) toggleImmersive();
+      setStageGameId(null);
+      updatePrefs({ activeView: 'design', selectedGameId: game.id });
+    },
+    [immersive, toggleImmersive, updatePrefs],
+  );
+
+  const handleInspectGame = useCallback(
+    (game: GameEntry) => {
+      if (!isPlayableGame(game)) {
+        handleOpenDesign(game);
+        return;
+      }
+      setStageGameId(null);
+      updatePrefs({ activeView: 'workbench', selectedGameId: game.id });
+    },
+    [handleOpenDesign, updatePrefs],
+  );
+
+  const handleOpenCreateDesign = useCallback(() => {
+    setImportInitialTab('design');
+    setImportOpen(true);
+  }, []);
 
   const handleSelectManage = () => {
     if (immersive) toggleImmersive();
@@ -459,6 +519,16 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
   const handleSelectGame = (gameId: string) => {
     const target = registry.games.find((g) => g.id === gameId);
     if (!target) return;
+    if (!isPlayableGame(target)) {
+      setStageGameId(null);
+      updatePrefs({ activeView: 'design', selectedGameId: gameId });
+      return;
+    }
+    if (prefs.activeView === 'design') {
+      setStageGameId(null);
+      updatePrefs({ activeView: 'design', selectedGameId: gameId });
+      return;
+    }
     if (prefs.clickDirectPlay) {
       handleLaunchGame(target);
     } else {
@@ -588,6 +658,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
               transport={transport}
               saveVersion={saveVersion}
               onPlay={handleLaunchGame}
+              onOpenDesign={handleOpenDesign}
               onCloseInstance={handleCloseInstance}
               onTogglePin={(id) => void transport.togglePin(id).then(setRegistry)}
               onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
@@ -602,6 +673,52 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
             />
           )}
 
+          {!stageVisible && prefs.activeView === 'design' && selectedGame && (
+            <GameDesignView
+              key={selectedGame.id}
+              game={selectedGame}
+              transport={transport}
+              hostBridge={hostBridge}
+              onPlay={handleLaunchGame}
+              onBackToDetail={() => updatePrefs({ activeView: 'workbench', selectedGameId: selectedGame.id })}
+              onOpenCreateDesign={handleOpenCreateDesign}
+              onEditGame={setEditingGame}
+              onRemoveGame={handleRemoveGame}
+              onRegistryUpdated={setRegistry}
+              onNotify={notify}
+            />
+          )}
+
+          {!stageVisible && prefs.activeView === 'design' && !selectedGame && (
+            <div className="gp-pane-scroll gp-scroll-col">
+              <section className="gp-hero-card">
+                <div className="gp-hero-top">
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <span className="gp-pill is-accent">
+                        <IconDesign size={11} />
+                        <span>游戏设计</span>
+                      </span>
+                      <span className="gp-pill">玩法提示词 · 美术资产提示词</span>
+                    </div>
+                    <h1 className="gp-hero-title">游戏设计提示词工坊</h1>
+                    <p className="gp-hero-sub">
+                      从左侧选择任意一款游戏即可编写它的「1. 玩法提示词」与「2. 美术资产提示词」；也可以无需游戏本体，直接新建一条纯提示词灵感先记下来，后续做好游戏再原位关联。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="gp-btn gp-btn-primary"
+                    onClick={handleOpenCreateDesign}
+                  >
+                    <IconPlus size={12} />
+                    <span>新建灵感设计</span>
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+
           {!stageVisible && prefs.activeView === 'hall' && (
             <HallView
               games={registry.games}
@@ -609,15 +726,14 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
               collections={registry.collections}
               activeInstances={activeInstances}
               onPlayGame={handleLaunchGame}
-              onInspectGame={(g) => {
-                setStageGameId(null);
-                updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
-              }}
+              onInspectGame={handleInspectGame}
+              onOpenDesign={handleOpenDesign}
               onToggleFavorite={(id) => void transport.toggleFavorite(id).then(setRegistry)}
               onOpenImport={() => {
                 setImportInitialTab('local');
                 setImportOpen(true);
               }}
+              onOpenCreateDesign={handleOpenCreateDesign}
               onCreateCollection={() => setCollectionModalState({ open: true, collection: null })}
               onEditCollection={(col) => setCollectionModalState({ open: true, collection: col })}
             />
@@ -629,10 +745,8 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
               activeInstances={activeInstances}
               keepaliveLimit={prefs.webglKeepaliveLimit}
               onFocusGame={handleLaunchGame}
-              onInspectGame={(g) => {
-                setStageGameId(null);
-                updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
-              }}
+              onInspectGame={handleInspectGame}
+              onOpenDesign={handleOpenDesign}
               onPauseGame={(id) => stageRef.current?.pauseGame(id)}
               onResumeGame={(id) => stageRef.current?.resumeGame(id)}
               onCloseGame={handleCloseInstance}
@@ -661,10 +775,8 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
               games={registry.games}
               categories={registry.categories}
               onPlayGame={handleLaunchGame}
-              onInspectGame={(g) => {
-                setStageGameId(null);
-                updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
-              }}
+              onInspectGame={handleInspectGame}
+              onOpenDesign={handleOpenDesign}
               onEditGame={setEditingGame}
               onUpdateGame={async (updated) => {
                 const next = await transport.updateGame(updated);
@@ -691,6 +803,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
                 setImportInitialTab('template');
                 setImportOpen(true);
               }}
+              onOpenCreateDesign={handleOpenCreateDesign}
             />
           )}
 
@@ -803,11 +916,9 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
           collections={registry.collections}
           activeInstances={activeInstances}
           clickDirectPlay={prefs.clickDirectPlay}
-          onInspectGame={(g) => {
-            setStageGameId(null);
-            updatePrefs({ activeView: 'workbench', selectedGameId: g.id });
-          }}
+          onInspectGame={handleInspectGame}
           onPlayGame={handleLaunchGame}
+          onOpenDesign={handleOpenDesign}
           onSelectView={handleSelectView}
           onOpenManage={handleSelectManage}
           onOpenImport={() => {
@@ -818,6 +929,7 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
             setImportInitialTab('template');
             setImportOpen(true);
           }}
+          onOpenCreateDesign={handleOpenCreateDesign}
           onOpenCreateCollection={() =>
             setCollectionModalState({ open: true, collection: null })
           }
@@ -849,11 +961,11 @@ export const App: React.FC<AppProps> = ({ transport, hostBridge }) => {
           transport={transport}
           hostBridge={hostBridge}
           initialTab={importInitialTab}
-          onImported={(nextReg, focusId) => {
+          onImported={(nextReg, focusId, targetView) => {
             setRegistry(nextReg);
             if (focusId) {
               setStageGameId(null);
-              updatePrefs({ activeView: 'workbench', selectedGameId: focusId });
+              updatePrefs({ activeView: targetView ?? 'workbench', selectedGameId: focusId });
             }
           }}
           onNotify={notify}
