@@ -25,8 +25,16 @@ const canvasWrap = document.getElementById('canvas-wrap');
 const stage = createStageAndPost(canvasWrap);
 const terrain = createTerrainAndStrata(jellySpring, proceduralAssets);
 const water = createWaterSystem(jellySpring, terrain, proceduralAssets);
-const islandProps = createIslandProps({ jellySpring, terrain, stage });
-const ecosystem = createEcosystem({ jellySpring, islandProps });
+const islandProps = createIslandProps({
+  jellySpring,
+  terrain,
+  stage,
+  proceduralAssets,
+  onWoodSplash: (mass, speed) => {
+    audio.playPlop?.(Math.min(1.1, 0.35 + mass * speed * 0.18));
+  },
+});
+const ecosystem = createEcosystem({ jellySpring, islandProps, proceduralAssets });
 const giantCrab = createGiantCrab({
   jellySpring,
   terrain,
