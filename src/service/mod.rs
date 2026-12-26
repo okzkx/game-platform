@@ -1,5 +1,7 @@
 //! 纯 Rust 核心业务门面 `GamePlatformService`（零 `tauri::*` 耦合，线程安全可跨端复用）。
 
+mod reconcile;
+
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -50,12 +52,22 @@ impl GamePlatformService {
         let data_dir = resolve_app_data_dir(opts.state_dir.as_deref())?;
         let store = RegistryStore::new(data_dir);
         let mut reg_outcome = store.load_registry()?;
-        let prefs = store.load_preferences()?;
+        let mut prefs = store.load_preferences()?;
         if reg_outcome.recovered_from_backup {
             logging::warn("service", "检测到 registry.json 损坏，已从 .bak 自动自愈恢复");
         }
-        if sync_builtin_games_into_registry(&mut reg_outcome.data) {
+        let mut reg_dirty = sync_builtin_games_into_registry(&mut reg_outcome.data);
+        let (reconciled, prefs_dirty) = reconcile::reconcile_design_ideas_with_builtins(
+            &mut reg_outcome.data,
+            &mut prefs,
+            &store,
+        )?;
+        reg_dirty |= reconciled;
+        if reg_dirty {
             let _ = store.save_registry(&reg_outcome.data);
+        }
+        if prefs_dirty {
+            let _ = store.save_preferences(&prefs);
         }
         Ok(Self {
             inner: Arc::new(ServiceInner {
@@ -462,16 +474,42 @@ impl GamePlatformService {
         })
     }
 
-    /// 将已制作完成的本地目录、单文件 HTML 或 Web URL 原位关联到既有「纯提示词构想」条目，
-    /// 保留原有 `game_id`、全部提示词、收藏/置顶与合集归属。
+    /// 将已制作完成的本地目录、单文件 HTML、Web URL 或内置项目（`builtin:<slug>`）原位关联到既有「纯提示词构想」条目，
+    /// 保留原有提示词、收藏/置顶、合集归属与最高分。
     pub fn link_design_source(&self, game_id: &str, target: &str) -> Result<AddGameResult> {
         let trimmed = target.trim();
         if trimmed.is_empty() {
-            bail!("请填写游戏本地目录、单文件 HTML 路径或开发服 URL");
+            bail!("请填写游戏本地目录、单文件 HTML 路径、开发服 URL 或 builtin:<slug>");
         }
         let existing = self.get_game(game_id)?;
         if existing.source_kind != GameSourceKind::DesignOnly {
             bail!("「{}」已关联可运行入口，无需重复关联", existing.name);
+        }
+
+        // 支持关联内置游戏本体（`builtin:<id>` 或直接匹配内置 ID/slug），触发无损合体
+        if let Some(builtin_key) = trimmed
+            .strip_prefix("builtin:")
+            .or_else(|| trimmed.strip_prefix("BUILTIN:"))
+            .map(str::trim)
+        {
+            let target_id = {
+                let guard = self
+                    .inner
+                    .registry
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("清册状态锁异常"))?;
+                guard
+                    .games
+                    .iter()
+                    .find(|g| {
+                        g.source_kind == GameSourceKind::Builtin
+                            && (g.id.eq_ignore_ascii_case(builtin_key)
+                                || g.root_path.eq_ignore_ascii_case(builtin_key))
+                    })
+                    .map(|g| g.id.clone())
+            }
+            .with_context(|| format!("未找到内置游戏：{builtin_key}"))?;
+            return self.merge_design_idea_into_game(game_id, &target_id);
         }
 
         let lower = trimmed.to_ascii_lowercase();
@@ -495,7 +533,10 @@ impl GamePlatformService {
                 && g.source_kind != GameSourceKind::DesignOnly
                 && candidate_identity_key(g.source_kind, &g.root_path, &g.entry_file) == cand_key
         }) {
-            bail!("目标游戏已存在于清册中（{}），请勿重复关联", dup.name);
+            bail!(
+                "目标游戏已存在于清册中（{}），请改用「合体到已有项目」合并两者",
+                dup.name
+            );
         }
 
         let target_entry = guard
@@ -537,6 +578,46 @@ impl GamePlatformService {
             game: updated,
             registry: guard.clone(),
             deduplicated: false,
+        })
+    }
+
+    /// 将既有「纯提示词构想」无损合体进指定可运行游戏本体（保留最高分/存档/收藏/置顶/合集/截图与创意提示词）。
+    pub fn merge_design_idea_into_game(
+        &self,
+        idea_game_id: &str,
+        target_game_id: &str,
+    ) -> Result<AddGameResult> {
+        let mut reg_guard = self
+            .inner
+            .registry
+            .lock()
+            .map_err(|_| anyhow::anyhow!("清册状态锁异常"))?;
+        let mut prefs_guard = self
+            .inner
+            .preferences
+            .lock()
+            .map_err(|_| anyhow::anyhow!("偏好状态锁异常"))?;
+        let _design_guard = self
+            .inner
+            .design_lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("设计档案状态锁异常"))?;
+
+        let outcome = reconcile::merge_idea_into_target_inner(
+            &mut reg_guard,
+            Some(&mut prefs_guard),
+            &self.inner.store,
+            idea_game_id,
+            target_game_id,
+        )?;
+        self.inner.store.save_registry(&reg_guard)?;
+        if outcome.prefs_updated {
+            let _ = self.inner.store.save_preferences(&prefs_guard);
+        }
+        Ok(AddGameResult {
+            game: outcome.target,
+            registry: reg_guard.clone(),
+            deduplicated: true,
         })
     }
 

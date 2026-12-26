@@ -280,9 +280,12 @@ mod tests {
             &format!(
                 r#"{{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{{"name":"game_get_design","arguments":{{"gameId":"{first_game_id}"}}}}}}"#
             ),
-            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"game_create_design_idea","arguments":{"name":"MCP灵感测试","gameplayPrompt":"MCP玩法","artAssetPrompt":"MCP美术","uiHudPrompt":"MCP界面","audioSoundscapePrompt":"MCP声景","techPlatformPrompt":"MCP工程"}}}"#,
+            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"game_create_design_idea","arguments":{"name":"MCP灵感测试","ideaBrief":"MCP创意先行","gameplayPrompt":"MCP玩法","artAssetPrompt":"MCP美术","uiHudPrompt":"MCP界面","audioSoundscapePrompt":"MCP声景","techPlatformPrompt":"MCP工程"}}}"#,
             &format!(
-                r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"game_save_design","arguments":{{"gameId":"{first_game_id}","gameplayPrompt":"P1","artAssetPrompt":"P2","uiHudPrompt":"P3","audioSoundscapePrompt":"P4","techPlatformPrompt":"P5"}}}}}}"#
+                r#"{{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{{"name":"game_save_design","arguments":{{"gameId":"{first_game_id}","ideaBrief":"P0创意","promptTechniqueNotes":"P0技巧","gameplayPrompt":"P1","artAssetPrompt":"P2","uiHudPrompt":"P3","audioSoundscapePrompt":"P4","techPlatformPrompt":"P5"}}}}}}"#
+            ),
+            &format!(
+                r#"{{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{{"name":"game_list_files","arguments":{{"gameId":"{first_game_id}"}}}}}}"#
             ),
         ]
         .join("\n")
@@ -304,8 +307,8 @@ mod tests {
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
 
-        // 通知与空行不回包，共 13 条精准 JSON-RPC 响应
-        assert_eq!(lines.len(), 13);
+        // 通知与空行不回包，共 14 条精准 JSON-RPC 响应
+        assert_eq!(lines.len(), 14);
         assert_eq!(lines[0]["result"]["serverInfo"]["name"], "game-platform");
         assert_eq!(lines[1]["id"], 2);
         assert_eq!(lines[2]["result"]["resources"][0]["uri"], APP_RESOURCE_URI);
@@ -347,6 +350,14 @@ mod tests {
             "design_only"
         );
         assert_eq!(
+            lines[12]["result"]["structuredContent"]["data"]["ideaBrief"],
+            "P0创意"
+        );
+        assert_eq!(
+            lines[12]["result"]["structuredContent"]["data"]["promptTechniqueNotes"],
+            "P0技巧"
+        );
+        assert_eq!(
             lines[12]["result"]["structuredContent"]["data"]["uiHudPrompt"],
             "P3"
         );
@@ -357,6 +368,44 @@ mod tests {
         assert_eq!(
             lines[12]["result"]["structuredContent"]["data"]["techPlatformPrompt"],
             "P5"
+        );
+        assert_eq!(
+            lines[13]["result"]["structuredContent"]["data"]["readable"],
+            true
+        );
+        assert!(
+            lines[13]["result"]["structuredContent"]["data"]["totalFiles"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 3
+        );
+
+        // 通过 MCP 验证 game_merge_design_idea 无损合体往返
+        let created_idea_id = lines[11]["result"]["structuredContent"]["data"]["game"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let merge_input = format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"tools/call\",\"params\":{{\"name\":\"game_merge_design_idea\",\"arguments\":{{\"ideaGameId\":\"{created_idea_id}\",\"targetGameId\":\"{first_game_id}\"}}}}}}\n"
+        );
+        let mut merge_out = Vec::new();
+        serve_stdio_loop(
+            Cursor::new(merge_input.as_bytes()),
+            &mut merge_out,
+            &svc,
+            Some("http://127.0.0.1:45678"),
+            &cfg,
+        )
+        .unwrap();
+        let merge_resp: Value =
+            serde_json::from_str(String::from_utf8(merge_out).unwrap().trim()).unwrap();
+        assert_eq!(
+            merge_resp["result"]["structuredContent"]["data"]["game"]["id"],
+            first_game_id
+        );
+        assert_eq!(
+            merge_resp["result"]["structuredContent"]["data"]["deduplicated"],
+            true
         );
     }
 }

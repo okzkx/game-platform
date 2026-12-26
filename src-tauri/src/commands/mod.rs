@@ -2,8 +2,8 @@
 
 use game_platform::model::{
     AddGameResult, BatchAddGamesResult, BootstrapPayload, DetectedGameCandidate, GameCollection,
-    GameDesignDoc, GameDesignPrompts, GameEntry, GamePreferences, GameReadmeAssetDto,
-    GameReadmeDto, GameRegistryData, GameSaveEnvelope, ScreenshotEntry,
+    GameDesignDoc, GameDesignPrompts, GameEntry, GameFilesListing, GamePreferences,
+    GameReadmeAssetDto, GameReadmeDto, GameRegistryData, GameSaveEnvelope, ScreenshotEntry,
 };
 use tauri::State;
 
@@ -370,18 +370,20 @@ pub async fn game_get_design(
 pub async fn game_save_design(
     state: State<'_, AppState>,
     game_id: String,
-    gameplay_prompt: String,
-    art_asset_prompt: String,
+    idea_brief: Option<String>,
+    prompt_technique_notes: Option<String>,
+    gameplay_prompt: Option<String>,
+    art_asset_prompt: Option<String>,
     ui_hud_prompt: Option<String>,
     audio_soundscape_prompt: Option<String>,
     tech_platform_prompt: Option<String>,
 ) -> Result<GameDesignDoc, String> {
     let svc = state.service.clone();
     let prompts = GameDesignPrompts {
-        idea_brief: String::new(),
-        prompt_technique_notes: String::new(),
-        gameplay_prompt,
-        art_asset_prompt,
+        idea_brief: idea_brief.unwrap_or_default(),
+        prompt_technique_notes: prompt_technique_notes.unwrap_or_default(),
+        gameplay_prompt: gameplay_prompt.unwrap_or_default(),
+        art_asset_prompt: art_asset_prompt.unwrap_or_default(),
         ui_hud_prompt: ui_hud_prompt.unwrap_or_default(),
         audio_soundscape_prompt: audio_soundscape_prompt.unwrap_or_default(),
         tech_platform_prompt: tech_platform_prompt.unwrap_or_default(),
@@ -399,6 +401,8 @@ pub async fn game_create_design_idea(
     name: String,
     subtitle: Option<String>,
     category: Option<String>,
+    idea_brief: Option<String>,
+    prompt_technique_notes: Option<String>,
     gameplay_prompt: Option<String>,
     art_asset_prompt: Option<String>,
     ui_hud_prompt: Option<String>,
@@ -407,8 +411,8 @@ pub async fn game_create_design_idea(
 ) -> Result<AddGameResult, String> {
     let svc = state.service.clone();
     let prompts = GameDesignPrompts {
-        idea_brief: String::new(),
-        prompt_technique_notes: String::new(),
+        idea_brief: idea_brief.unwrap_or_default(),
+        prompt_technique_notes: prompt_technique_notes.unwrap_or_default(),
         gameplay_prompt: gameplay_prompt.unwrap_or_default(),
         art_asset_prompt: art_asset_prompt.unwrap_or_default(),
         ui_hud_prompt: ui_hud_prompt.unwrap_or_default(),
@@ -434,4 +438,31 @@ pub async fn game_link_design_source(
         .await
         .map_err(|e| format!("关联游戏本体异常：{e}"))?
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_list_files(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> Result<GameFilesListing, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.list_game_files(&game_id))
+        .await
+        .map_err(|e| format!("读取游戏文件清单异常：{e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn game_merge_design_idea(
+    state: State<'_, AppState>,
+    idea_game_id: String,
+    target_game_id: String,
+) -> Result<AddGameResult, String> {
+    let svc = state.service.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        svc.merge_design_idea_into_game(&idea_game_id, &target_game_id)
+    })
+    .await
+    .map_err(|e| format!("合体创意构想异常：{e}"))?
+    .map_err(|e| e.to_string())
 }

@@ -167,6 +167,39 @@ impl RegistryStore {
         atomic_write_utf8(&path, &(json + "\n"))
     }
 
+    /// 若源游戏存在私有存档或高分记录，则无损合入目标游戏的存档封套，返回合并后的最高分（不硬删源文件）。
+    pub fn merge_game_saves(&self, from_game_id: &str, to_game_id: &str) -> Result<Option<i64>> {
+        let from_path = self.save_path_for(from_game_id);
+        if !from_path.is_file() && !crate::storage::atomic::backup_path_for(&from_path).is_file() {
+            return Ok(None);
+        }
+        let from_env = self.load_game_save(from_game_id)?;
+        if from_env.state.is_null() && from_env.high_scores.is_empty() {
+            return Ok(None);
+        }
+
+        let mut to_env = self.load_game_save(to_game_id)?;
+        to_env.game_id = to_game_id.to_string();
+        if to_env.state.is_null() && !from_env.state.is_null() {
+            to_env.state = from_env.state;
+        }
+        for rec in from_env.high_scores {
+            let exists = to_env.high_scores.iter().any(|r| {
+                r.score == rec.score && r.achieved_at == rec.achieved_at && r.label == rec.label
+            });
+            if !exists {
+                to_env.high_scores.push(rec);
+            }
+        }
+        to_env
+            .high_scores
+            .sort_by(|a, b| b.score.cmp(&a.score).then_with(|| b.achieved_at.cmp(&a.achieved_at)));
+        to_env.high_scores.truncate(MAX_HIGH_SCORES);
+        to_env.updated_at = Utc::now().timestamp();
+        self.write_save_envelope(&to_env)?;
+        Ok(to_env.high_scores.first().map(|r| r.score))
+    }
+
     /// 读取平台私有目录中已保存的游戏设计档案（含 `.bak` 自动自愈）；若用户尚未保存则返回 `Ok(None)`。
     pub fn load_saved_game_design(&self, game_id: &str) -> Result<Option<GameDesignDoc>> {
         let path = self.design_path_for(game_id);
