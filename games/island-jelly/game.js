@@ -2,6 +2,7 @@
 
 import { createAudioEngine } from './src/audio.js';
 import { createEcosystem } from './src/ecosystem.js';
+import { createGiantCrab } from './src/giantCrab.js';
 import { createHud } from './src/hud.js';
 import { createInteraction } from './src/interaction.js';
 import { createIslandProps } from './src/islandProps.js';
@@ -24,8 +25,29 @@ const terrain = createTerrainAndStrata(jellySpring);
 const water = createWaterSystem(jellySpring);
 const islandProps = createIslandProps({ jellySpring, terrain, stage });
 const ecosystem = createEcosystem({ jellySpring, islandProps });
+const giantCrab = createGiantCrab({
+  jellySpring,
+  terrain,
+  islandProps,
+  lightingState,
+  onStateChange: (awake) => {
+    hud.setWakeStateUI(awake);
+  },
+  onMilestone: (kind) => {
+    if (kind === 'rumble') {
+      audio.playCrabRumble?.();
+      interaction.addWakeAchievement(120);
+    } else if (kind === 'shatter') {
+      audio.playWoodShatter?.();
+      audio.playSeagullCry?.(true);
+    } else if (kind === 'settle') {
+      audio.playCrabSettle?.();
+    }
+  },
+});
 
 stage.scene.add(terrain.group);
+stage.scene.add(giantCrab.group);
 stage.scene.add(islandProps.baseGroup);
 stage.scene.add(ecosystem.group);
 stage.scene.add(water.group);
@@ -154,10 +176,8 @@ const hud = createHud({
     scheduleSaveState();
   },
   onToggleWake: () => {
-    // 7.9 接入巨型岛蟹完整唤醒状态机，当前底座先以弹性共振与泥沙预览响应
-    jellySpring.addShearImpulse(0.95, -0.72);
-    jellySpring.addVerticalBounce(-0.62);
-    water.disturb(-0.85, 0.95, 0.11, 10, true);
+    audio.unlock();
+    giantCrab.toggleWake(water);
   },
   onCloseSpeciesCard: () => {
     stage.clearFocus();
@@ -188,6 +208,7 @@ const interaction = createInteraction({
   },
   onDoubleTapSquish: (x, z) => {
     ecosystem.triggerGlobalSquish(x, z);
+    audio.playDoubleTapChord?.();
   },
   onWaterDragSfx: (intensity) => {
     audio.updateWaterStir?.(intensity);
@@ -247,6 +268,7 @@ function resetAll() {
   jellySpring.reset();
   water.reset();
   terrain.reset();
+  giantCrab.reset();
   islandProps.reset();
   stage.resetCamera();
   hud.hideSpeciesCard();
@@ -312,14 +334,15 @@ window.addEventListener('beforeunload', () => {
   submitScoreNow(true);
 });
 
-// 首帧前完成全管线着色器与阴影 PSO 预热，避免首帧及交互掉帧
+// 首帧前完成全管线着色器与阴影 PSO 预热（含巨型岛蟹与泥沙碎土，避免首次唤醒卡顿）
 const initSnap = lightingState.update(0.016);
 initSnap.speciesVisible = lightingState.settings.species;
 terrain.update(0.016, initSnap, 0);
 water.step(0.016, initSnap, 0);
+giantCrab.update(0.016, initSnap, water, 0);
 islandProps.update(0.016, initSnap, water, 0);
 ecosystem.update(0.016, initSnap, water, 0);
-stage.warmupPipeline([]);
+stage.warmupPipeline(giantCrab.warmupObjects);
 
 function tick(now) {
   if (hostPaused) {
@@ -341,13 +364,19 @@ function tick(now) {
     jellySpring.step(simDt);
     terrain.update(simDt, snap, elapsedSec);
     water.step(simDt, snap, elapsedSec);
+    giantCrab.update(simDt, snap, water, elapsedSec);
     islandProps.update(simDt, snap, water, elapsedSec);
     ecosystem.update(simDt, snap, water, elapsedSec);
-    audio.update?.(simDt);
+    audio.update?.(simDt, snap);
   }
   hud.syncDynamicReadouts(snap);
 
-  stage.renderFrame(dt, snap, elapsedSec, jellySpring.state.energy > 0.02);
+  stage.renderFrame(
+    dt,
+    snap,
+    elapsedSec,
+    jellySpring.state.energy > 0.02 || giantCrab.getState() === 'RISING' || giantCrab.getState() === 'SETTLING',
+  );
 
   if (warmupFramesLeft > 0) {
     warmupFramesLeft -= 1;
