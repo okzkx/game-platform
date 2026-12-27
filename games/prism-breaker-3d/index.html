@@ -1,43 +1,149 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>星际棱镜弹球 · Prism Breaker 3D</title>
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "/__shared__/three/three.module.min.js"
-        }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星际棱镜弹球 · PRISM BREAKER 3D</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/__shared__/three/three.module.min.js"
       }
-    </script>
-    <link rel="stylesheet" href="./style.css" />
-  </head>
-  <body>
-    <div id="canvas-wrap"></div>
+    }
+  </script>
+</head>
+<body>
+  <div id="stage" class="stage-root" aria-label="星际棱镜弹球 3D 光学球台"></div>
 
-    <div class="hud">
-      <div class="group">
-        <div class="pill"><span>得分</span><strong id="score">0</strong></div>
-        <div class="pill"><span>波次</span><strong id="wave">Wave 1</strong></div>
-        <div class="pill"><span>生命</span><strong id="lives">♥♥♥</strong></div>
+  <!-- 零阻塞开屏光学铭牌（首帧完整透出曜石球台与折射预览线） -->
+  <div id="titleBanner" class="title-banner" aria-live="polite">
+    <div class="title-kicker">OPTICAL ARCADE · V2</div>
+    <h1 class="title-main">PRISM BREAKER</h1>
+    <div class="title-sub">移动瞄准 · 点击或按 SPACE 发球 · 触板瞬间按 SPACE 能量猛击</div>
+  </div>
+
+  <!-- 四角精密光学 HUD（距球台外缘留 >= 40px 呼吸带） -->
+  <div id="hudLayer" class="hud-layer">
+    <!-- 左上角：分数、弹性连击倍率与波次碎砖进度 -->
+    <section class="hud-corner hud-tl" aria-label="分数与连击">
+      <div class="hud-label">SCORE</div>
+      <div class="score-row">
+        <span id="hudScore" class="hud-score">000000</span>
+        <span id="hudCombo" class="hud-combo">x1</span>
       </div>
-      <div class="group">
-        <div class="pill accent" id="buff-pill" style="display:none">⚡ 宽板强化</div>
-        <div class="pill"><span>最高</span><strong id="best">0</strong></div>
+      <div class="hud-meta-row">
+        <span id="hudProgress" class="hud-meta">BRICKS 00/00</span>
+        <span id="hudBest" class="hud-meta hud-best">BEST 0</span>
       </div>
+    </section>
+
+    <!-- 顶部居中：波次胶囊 + Boss 双层光学血条 -->
+    <section class="hud-top-center" aria-label="波次与 Boss 状态">
+      <div class="wave-pill">
+        <span id="hudWaveNum" class="wave-num">WAVE 01</span>
+        <span class="wave-sep">·</span>
+        <span id="hudWaveName" class="wave-name">TWIN WINGS</span>
+      </div>
+      <div id="bossBarWrap" class="boss-bar-wrap hidden">
+        <div class="boss-title-row">
+          <span id="bossTitle" class="boss-title">PRISM SENTINEL</span>
+          <span id="bossHpText" class="boss-hp-text">18 / 18</span>
+        </div>
+        <div id="bossShieldRow" class="boss-shield-row" aria-label="Boss 护盾扇叶">
+          <div class="boss-shield-seg"><i id="bossBlade0"></i></div>
+          <div class="boss-shield-seg"><i id="bossBlade1"></i></div>
+          <div class="boss-shield-seg"><i id="bossBlade2"></i></div>
+          <div class="boss-shield-seg"><i id="bossBlade3"></i></div>
+        </div>
+        <div class="boss-core-track" aria-label="Boss 核心血量">
+          <div id="bossCoreFill" class="boss-core-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右上角：5 格菱形护盾生命 + 极简控制图标 -->
+    <section class="hud-corner hud-tr" aria-label="护盾生命与控制">
+      <div id="livesRow" class="lives-row" title="护盾生命">
+        <span class="life-diamond"></span>
+        <span class="life-diamond"></span>
+        <span class="life-diamond"></span>
+        <span class="life-diamond"></span>
+        <span class="life-diamond"></span>
+      </div>
+      <div class="icon-btn-row">
+        <button id="btnMute" class="hud-icon-btn" type="button" title="静音切换 (M)" aria-label="静音切换">🔊</button>
+        <button id="btnPause" class="hud-icon-btn" type="button" title="暂停 / 继续 (P)" aria-label="暂停或继续">❚❚</button>
+        <button id="btnRestart" class="hud-icon-btn" type="button" title="重新开始 (R)" aria-label="重新开始">↻</button>
+      </div>
+    </section>
+
+    <!-- 左下角：生效能量胶囊倒计时条 + 左空右满能量猛击充能环 -->
+    <section class="hud-corner hud-bl" aria-label="道具与猛击充能">
+      <div id="buffList" class="buff-list"></div>
+      <div class="pulse-meter" title="能量猛击充能（触板瞬间按 SPACE / 左键）">
+        <div class="pulse-head">
+          <span class="pulse-tag">PULSE BUMP</span>
+          <span id="pulseStatus" class="pulse-status ready">READY</span>
+        </div>
+        <div class="pulse-track">
+          <div id="pulseFill" class="pulse-fill"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 过波轻掠星图徽标（不遮挡视场） -->
+  <div id="waveToast" class="wave-toast hidden" aria-live="polite">
+    <div id="waveToastTitle" class="wave-toast-title">WAVE 02 · SUPERNOVA HIVE</div>
+    <div id="waveToastSub" class="wave-toast-sub">+1 SHIELD RESTORED</div>
+  </div>
+
+  <!-- 暂停轻标（保留画面透视以便暂停态切三主题即时检视） -->
+  <div id="pauseBadge" class="pause-badge hidden" aria-live="polite">
+    <div class="pause-title">PAUSED</div>
+    <div class="pause-hint">按 P 或点击继续</div>
+    <button id="btnResume" class="optical-btn" type="button">继续对战</button>
+  </div>
+
+  <!-- 局末半透光学战报卡 -->
+  <div id="resultModal" class="result-modal hidden" role="dialog" aria-modal="true" aria-label="战报结算">
+    <div class="result-card">
+      <div class="result-kicker">OPTICAL TELEMETRY REPORT</div>
+      <h2 class="result-title">SHIELD DEPLETED</h2>
+      <div class="result-grid">
+        <div class="result-cell">
+          <span class="rc-label">最终得分</span>
+          <strong id="resScore" class="rc-val">0</strong>
+        </div>
+        <div class="result-cell">
+          <span class="rc-label">抵达波次</span>
+          <strong id="resWave" class="rc-val">WAVE 01</strong>
+        </div>
+        <div class="result-cell">
+          <span class="rc-label">最大连击</span>
+          <strong id="resCombo" class="rc-val">x1</strong>
+        </div>
+        <div class="result-cell">
+          <span class="rc-label">击破 Boss</span>
+          <strong id="resBosses" class="rc-val">0</strong>
+        </div>
+      </div>
+      <div id="resRecord" class="result-record">BEST SCORE · 0</div>
+      <button id="btnPlayAgain" class="optical-btn primary" type="button">再战一局 (R / SPACE)</button>
     </div>
+  </div>
 
-    <div class="overlay" id="overlay">
-      <div class="panel">
-        <div class="tag">THREE.JS 3D · 棱镜打砖块</div>
-        <h1 id="ov-title">星际棱镜弹球</h1>
-        <p id="ov-desc">鼠标或 ← / → 操控能量挡板，接住掉落胶囊触发「宽板」与「三球分裂」！</p>
-        <div class="summary" id="ov-summary" style="display:none"></div>
-        <button id="start-btn" type="button">▶ 发射光球 (Space)</button>
-      </div>
+  <!-- 窄屏 412×844 专用高精度触控滑动槽 + 猛击/发球胶囊键 -->
+  <div id="touchDock" class="touch-dock" aria-label="触控操作栏">
+    <div id="touchSlideTrack" class="touch-slide-track">
+      <div class="touch-slide-ticks"></div>
+      <div id="touchThumb" class="touch-thumb"></div>
+      <span class="touch-slide-hint">左右滑动控板</span>
     </div>
+    <button id="btnTouchAction" class="touch-action-btn" type="button">发球 / 猛击</button>
+  </div>
 
-    <script type="module" src="./game.js"></script>
-  </body>
+  <script type="module" src="game.js"></script>
+</body>
 </html>
