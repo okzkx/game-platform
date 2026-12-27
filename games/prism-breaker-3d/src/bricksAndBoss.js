@@ -1,9 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L2 多面体晶砖族、机关道具与棱镜哨兵 Boss 资产：
- * - 5 类立体倒角机关（零 transmission）：标准折射晶砖+内八面体核、钛银裂纹加固砖、
- *   透明三角分光棱镜+RGB 内折线、暗曜超新星红金脉动核、霓虹弹射碰柱
- * - 6 色立体旋转胶囊、双联激光、分光高能光束与 Boss 红光干扰弹实例池
- * - 棱镜哨兵 Boss（多面核心 + 4 片倒角旋转扇叶 + 外扩 17.7% 正面纯菲涅耳护盾 C02/C05）
+ * 五类立体倒角晶砖机关、接触暗影、六色胶囊、双联激光与棱镜哨兵 Boss 多部件资产模块。
  */
 
 import * as THREE from 'three';
@@ -156,7 +152,78 @@ function createCrackTexture() {
   return tex;
 }
 
-/** 为晶体外罩注入轻量视角菲涅耳棱边高亮（pow 3，强度 0.78，不冲白） */
+/** 构造棱镜哨兵 Boss 楔形倒角钛银护盾扇叶几何体（与矩形晶砖形态彻底区分） */
+function createWedgeBladeGeo(halfW, height, halfD) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfW * 0.72, -halfD);
+  shape.lineTo(halfW * 0.72, -halfD);
+  shape.lineTo(halfW, 0.02);
+  shape.lineTo(halfW * 0.48, halfD);
+  shape.lineTo(-halfW * 0.48, halfD);
+  shape.lineTo(-halfW, 0.02);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height * 0.72,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.055,
+    bevelThickness: 0.055,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.center();
+  return geo;
+}
+
+/** 生成砖块底面柔边接触阴影贴图，消除晶砖浮空感 */
+function createContactShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 32, 8, 64, 32, 60);
+  grad.addColorStop(0, 'rgba(2, 4, 12, 0.85)');
+  grad.addColorStop(0.65, 'rgba(2, 4, 12, 0.45)');
+  grad.addColorStop(1, 'rgba(2, 4, 12, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** 生成分光棱镜扇形彩虹色散面片贴图（红/绿/青 22° 扇光，远近景清晰可读） */
+function createPrismFanTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  const bands = [
+    { x0: 64, y0: 14, x1: 18, y1: 120, col: 'rgba(255, 78, 138, 0.92)' },
+    { x0: 64, y0: 14, x1: 64, y1: 124, col: 'rgba(52, 211, 153, 0.92)' },
+    { x0: 64, y0: 14, x1: 110, y1: 120, col: 'rgba(56, 189, 248, 0.92)' },
+  ];
+  for (const b of bands) {
+    const g = ctx.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
+    g.addColorStop(0, b.col);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(b.x0, b.y0);
+    ctx.lineTo(b.x1, b.y1);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** 为晶体外罩注入克制视角菲涅耳棱边高亮（降强度保金砖高饱和，不洗白） */
 function patchCrystalFresnel(mat) {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -164,7 +231,7 @@ function patchCrystalFresnel(mat) {
       `
       vec3 cViewDir = normalize(vViewPosition);
       float cFres = pow(1.0 - max(dot(normalize(normal), cViewDir), 0.0), 3.0);
-      gl_FragColor.rgb += diffuseColor.rgb * cFres * 0.78;
+      gl_FragColor.rgb += diffuseColor.rgb * cFres * 0.42;
       #include <dithering_fragment>
       `,
     );
@@ -210,17 +277,17 @@ void main() {
   vec3 N = normalize(vNormalView);
   vec3 V = normalize(vViewPos);
   float ndv = max(dot(N, V), 0.0);
-  float fresnel = pow(1.0 - ndv, 3.0);
+  float fresnel = pow(1.0 - ndv, 3.8);
 
   // 六边形受击能量网格（平时极微弱，受击时显现清脆六边闪纹）
   float ang = atan(vLocalPos.z, vLocalPos.x);
   vec2 hexUv = vec2(ang * 3.2, vLocalPos.y * 4.5 + uTime * 0.35);
   float hex = hexGrid(hexUv);
 
-  // C02：中心 alpha 严格 <= 0.06，边缘可达 0.62，保住核心与扇叶本色
-  float baseAlpha = mix(0.025, 0.58, fresnel) + hex * (0.04 + uHitFlash * 0.32) * (0.25 + 0.75 * fresnel);
+  // C02：中心 alpha 严格 <= 0.06 消除青雾遮挡，边缘清晰发亮
+  float baseAlpha = mix(0.012, 0.62, fresnel) + hex * (0.025 + uHitFlash * 0.30) * (0.15 + 0.85 * fresnel);
   float alpha = clamp(baseAlpha * uOpacity, 0.0, 0.72);
-  vec3 col = mix(uColor, vec3(0.95, 0.98, 1.0), uHitFlash * 0.42) * (0.95 + fresnel * 0.35);
+  vec3 col = mix(uColor, vec3(0.95, 0.98, 1.0), uHitFlash * 0.38) * (0.95 + fresnel * 0.35);
   gl_FragColor = vec4(col, alpha);
 }
 `;
@@ -235,17 +302,26 @@ export function createBricksAndBoss(scene) {
     return item;
   };
 
+  // --- 0. 砖块底面柔边接触阴影池（消除浮空感，仅占 1 DC）---
+  const contactShadowTex = track(createContactShadowTexture());
+  const contactShadowGeo = track(new THREE.PlaneGeometry(BRICK_WIDTH * 1.18, BRICK_DEPTH * 1.24));
+  contactShadowGeo.rotateX(-Math.PI / 2);
+  const contactShadowMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
+    map: contactShadowTex,
+    opacity: 0.42,
+  }), 'normal'));
+  const contactShadowInst = track(new THREE.InstancedMesh(contactShadowGeo, contactShadowMat, MAX_BRICKS));
+  contactShadowInst.frustumCulled = false;
+  contactShadowInst.renderOrder = 0;
+  contactShadowInst.count = 0;
+  root.add(contactShadowInst);
+
   // --- 1. 标准折射晶砖（外透晶罩 + 内悬八面体发光核，零 transmission）---
   const brickGeo = track(createBeveledBrickGeo(BRICK_WIDTH, BRICK_HEIGHT, BRICK_DEPTH, BRICK_BEVEL));
   const coreOctGeo = track(new THREE.OctahedronGeometry(0.24, 0));
 
-  const stdCoreMat = track(new THREE.MeshStandardMaterial({
+  const stdCoreMat = track(new THREE.MeshBasicMaterial({
     color: '#ffffff',
-    emissive: '#ffffff',
-    emissiveIntensity: 0.92,
-    roughness: 0.16,
-    metalness: 0.1,
-    toneMapped: true,
   }));
   const stdCoreInst = track(new THREE.InstancedMesh(coreOctGeo, stdCoreMat, MAX_BRICKS));
   stdCoreInst.frustumCulled = false;
@@ -255,14 +331,14 @@ export function createBricksAndBoss(scene) {
 
   const stdShellMat = track(patchCrystalFresnel(configureAlphaSafeBlending(new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
-    roughness: 0.12,
+    roughness: 0.24,
     metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    iridescence: 0.65,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
+    iridescence: 0.55,
     iridescenceIOR: 1.36,
-    opacity: 0.80,
-    envMapIntensity: 1.05,
+    opacity: 0.84,
+    envMapIntensity: 0.88,
   }), 'normal')));
   const stdShellInst = track(new THREE.InstancedMesh(brickGeo, stdShellMat, MAX_BRICKS));
   stdShellInst.frustumCulled = false;
@@ -317,7 +393,7 @@ export function createBricksAndBoss(scene) {
   splitterInst.count = 0;
   root.add(splitterInst);
 
-  const rgbBeamGeo = track(new THREE.BoxGeometry(0.06, 0.06, BRICK_DEPTH * 0.68));
+  const rgbBeamGeo = track(new THREE.BoxGeometry(0.085, 0.085, BRICK_DEPTH * 0.72));
   const rgbBeamMat = track(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   const splitterRgbInst = track(new THREE.InstancedMesh(rgbBeamGeo, rgbBeamMat, MAX_BRICKS * 3));
   splitterRgbInst.frustumCulled = false;
@@ -325,26 +401,55 @@ export function createBricksAndBoss(scene) {
   splitterRgbInst.count = 0;
   root.add(splitterRgbInst);
 
-  // --- 4. 爆能超新星砖（暗曜护框 + 1.2Hz 脉动旋转红金核）---
+  // 分光棱镜扇形色散光束（22° RGB 扇面，远近景清晰可读）
+  const fanTex = track(createPrismFanTexture());
+  const fanGeo = track(new THREE.PlaneGeometry(BRICK_WIDTH * 1.12, BRICK_DEPTH * 1.48));
+  fanGeo.rotateX(-Math.PI / 2);
+  const fanMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
+    map: fanTex,
+    opacity: 0.56,
+    side: THREE.DoubleSide,
+  }), 'additive'));
+  const splitterFanInst = track(new THREE.InstancedMesh(fanGeo, fanMat, MAX_BRICKS));
+  splitterFanInst.frustumCulled = false;
+  splitterFanInst.renderOrder = 3;
+  splitterFanInst.count = 0;
+  root.add(splitterFanInst);
+
+  // --- 4. 爆能超新星砖（钛黑暗金护框 + 炽橙发光描边环 + 大尺寸 1.0Hz 呼吸熔核，视觉层级高于普通砖）---
   const novaFrameGeo = track(createSupernovaFrameGeo(BRICK_WIDTH, BRICK_HEIGHT, BRICK_DEPTH, BRICK_BEVEL));
   const novaFrameMat = track(new THREE.MeshStandardMaterial({
-    color: '#1a1020',
-    metalness: 0.52,
-    roughness: 0.34,
-    emissive: '#3b0b18',
-    emissiveIntensity: 0.45,
+    color: '#26232e',
+    metalness: 0.74,
+    roughness: 0.30,
+    emissive: '#ff6a00',
+    emissiveIntensity: 0.42,
   }));
   const novaFrameInst = track(new THREE.InstancedMesh(novaFrameGeo, novaFrameMat, MAX_BRICKS));
   novaFrameInst.frustumCulled = false;
   novaFrameInst.count = 0;
   root.add(novaFrameInst);
 
-  const novaCoreGeo = track(new THREE.IcosahedronGeometry(0.25, 0));
+  // 超新星顶缘橙金发光描边环（彻底消除远景"暗空洞"倒挂感）
+  const novaRimGeo = track(createSupernovaFrameGeo(BRICK_WIDTH * 1.02, 0.12, BRICK_DEPTH * 1.02, 0.03));
+  const novaRimMat = track(new THREE.MeshStandardMaterial({
+    color: '#ffb347',
+    emissive: '#ff8a2a',
+    emissiveIntensity: 1.25,
+    roughness: 0.20,
+    metalness: 0.20,
+  }));
+  const novaRimInst = track(new THREE.InstancedMesh(novaRimGeo, novaRimMat, MAX_BRICKS));
+  novaRimInst.frustumCulled = false;
+  novaRimInst.count = 0;
+  root.add(novaRimInst);
+
+  const novaCoreGeo = track(new THREE.IcosahedronGeometry(0.35, 0));
   const novaCoreMat = track(new THREE.MeshStandardMaterial({
-    color: '#fbbf24',
-    emissive: '#ff4d4f',
-    emissiveIntensity: 1.15,
-    roughness: 0.16,
+    color: '#ffb347',
+    emissive: '#ff7a1a',
+    emissiveIntensity: 1.32,
+    roughness: 0.18,
     metalness: 0.15,
   }));
   const novaCoreInst = track(new THREE.InstancedMesh(novaCoreGeo, novaCoreMat, MAX_BRICKS));
@@ -381,12 +486,8 @@ export function createBricksAndBoss(scene) {
   // --- 6. 六色立体下落能量胶囊（金属端环 + 发光晶体柱核）---
   const capCoreGeo = track(new THREE.OctahedronGeometry(0.32, 1));
   capCoreGeo.scale(1.38, 0.68, 0.68);
-  const capCoreMat = track(new THREE.MeshStandardMaterial({
+  const capCoreMat = track(new THREE.MeshBasicMaterial({
     color: '#ffffff',
-    emissive: '#ffffff',
-    emissiveIntensity: 0.95,
-    roughness: 0.16,
-    metalness: 0.18,
   }));
   const capsuleCoreInst = track(new THREE.InstancedMesh(capCoreGeo, capCoreMat, MAX_CAPSULES));
   capsuleCoreInst.frustumCulled = false;
@@ -404,12 +505,24 @@ export function createBricksAndBoss(scene) {
   capsuleRingInst.count = 0;
   root.add(capsuleRingInst);
 
-  // --- 7. 双联赤红激光、分光高能光束与 Boss 红光干扰弹 ---
-  const laserGeo = track(new THREE.CylinderGeometry(0.055, 0.055, 1.15, 8));
+  // --- 7. 双联赤红等离子激光（白芯 + 宽红辉双层光束）、分光光束与 Boss 红光干扰弹 ---
+  const laserCoreGeo = track(new THREE.CylinderGeometry(0.042, 0.042, 1.32, 8));
+  laserCoreGeo.rotateX(Math.PI / 2);
+  const laserCoreMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
+    color: '#fff0f0',
+    opacity: 0.95,
+  }), 'additive'));
+  const laserCoreInst = track(new THREE.InstancedMesh(laserCoreGeo, laserCoreMat, MAX_LASERS));
+  laserCoreInst.frustumCulled = false;
+  laserCoreInst.renderOrder = 5;
+  laserCoreInst.count = 0;
+  root.add(laserCoreInst);
+
+  const laserGeo = track(new THREE.CylinderGeometry(0.115, 0.115, 1.46, 8));
   laserGeo.rotateX(Math.PI / 2);
   const laserMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
-    color: '#ff5258',
-    opacity: 0.95,
+    color: '#ff3355',
+    opacity: 0.62,
   }), 'additive'));
   const laserInst = track(new THREE.InstancedMesh(laserGeo, laserMat, MAX_LASERS));
   laserInst.frustumCulled = false;
@@ -477,25 +590,35 @@ export function createBricksAndBoss(scene) {
   bossRingB.rotation.x = Math.PI / 2;
   bossGroup.add(bossRingB);
 
-  // 4 片独立倒角旋转护盾扇叶
-  const bladeGeo = track(createBeveledBrickGeo(BOSS_BLADE_HALF_W * 2, 0.62, BOSS_BLADE_HALF_D * 2, 0.06));
+  // 4 片独立楔形钛银旋转护盾扇叶（金属主体 + 青色发光刃边，与青色普通晶砖彻底区分）
+  const bladeGeo = track(createWedgeBladeGeo(BOSS_BLADE_HALF_W, 0.62, BOSS_BLADE_HALF_D));
+  const bladeEdgeGeo = track(new THREE.BoxGeometry(BOSS_BLADE_HALF_W * 1.48, 0.14, 0.07));
   const bladeMeshes = [];
-  const bladeMats = [];
+  const bladeEdgeMats = [];
   for (let i = 0; i < 4; i += 1) {
-    const bMat = track(new THREE.MeshPhysicalMaterial({
-      color: '#38bdf8',
-      emissive: '#0ea5e9',
-      emissiveIntensity: 0.72,
-      roughness: 0.16,
-      metalness: 0.35,
-      clearcoat: 1.0,
-      iridescence: 0.72,
+    const bMat = track(new THREE.MeshStandardMaterial({
+      color: '#9aa7c4',
+      emissive: '#1e293b',
+      emissiveIntensity: 0.35,
+      roughness: 0.24,
+      metalness: 0.84,
     }));
-    const mesh = new THREE.Mesh(bladeGeo, bMat);
-    mesh.position.y = 0.76;
-    bossGroup.add(mesh);
-    bladeMeshes.push(mesh);
-    bladeMats.push(bMat);
+    const edgeMat = track(new THREE.MeshStandardMaterial({
+      color: '#a5f3fc',
+      emissive: '#3ee8ff',
+      emissiveIntensity: 1.15,
+      roughness: 0.15,
+      metalness: 0.1,
+    }));
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(bladeGeo, bMat);
+    const edge = new THREE.Mesh(bladeEdgeGeo, edgeMat);
+    edge.position.set(0, 0.18, BOSS_BLADE_HALF_D * 0.82);
+    group.add(body, edge);
+    group.position.y = 0.76;
+    bossGroup.add(group);
+    bladeMeshes.push(group);
+    bladeEdgeMats.push(edgeMat);
   }
 
   // 外扩 17.7% 正面纯菲涅耳护盾椭球（C02 + C05 + R4.3）
@@ -520,9 +643,10 @@ export function createBricksAndBoss(scene) {
   // 预分配复用矩阵与色板对象（零热循环 GC）
   const dummy = new THREE.Object3D();
   const spectralColors = SPECTRAL_HEX.map((h) => new THREE.Color(h));
+  const spectralCoreColors = SPECTRAL_HEX.map((h) => new THREE.Color(h).multiplyScalar(1.28));
   const capsuleColorMap = {};
   for (const key of Object.keys(CAPSULE_TYPES)) {
-    capsuleColorMap[key] = new THREE.Color(CAPSULE_TYPES[key].color);
+    capsuleColorMap[key] = new THREE.Color(CAPSULE_TYPES[key].color).multiplyScalar(1.22);
   }
   const tiTintFull = new THREE.Color('#cbd5e1');
   const tiTintDamaged = new THREE.Color('#e2e8f0');
@@ -537,6 +661,7 @@ export function createBricksAndBoss(scene) {
   const tmpColor = new THREE.Color();
 
   function sync(world, timeSec) {
+    let shadowCount = 0;
     let stdCount = 0;
     let tiCount = 0;
     let tiCrackCount = 0;
@@ -551,6 +676,14 @@ export function createBricksAndBoss(scene) {
       const hitBounce = b.hitFlash > 0 ? 1.0 + b.hitFlash * 0.08 : 1.0;
       const y = BRICK_HEIGHT * 0.5 + 0.02;
 
+      // 砖底柔边接触阴影（落在 y=0.014 使晶砖稳坐曜石台面）
+      dummy.position.set(b.x + 0.06, 0.014, b.z + 0.06);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      contactShadowInst.setMatrixAt(shadowCount, dummy.matrix);
+      shadowCount += 1;
+
       if (b.kind === BRICK_KIND.STANDARD) {
         const col = spectralColors[b.colorIdx % spectralColors.length];
         dummy.position.set(b.x, y, b.z);
@@ -560,12 +693,12 @@ export function createBricksAndBoss(scene) {
         stdShellInst.setMatrixAt(stdCount, dummy.matrix);
         stdShellInst.setColorAt(stdCount, col);
 
-        // 内悬发光八面体核心缓慢自转
+        // 内悬发光八面体核心缓慢自转（使用同色系饱和高光色避免发白）
         dummy.rotation.set(timeSec * 0.9 + b.x, timeSec * 1.4 + b.z, 0);
-        dummy.scale.set(0.95, 0.95, 0.95);
+        dummy.scale.set(0.88, 0.88, 0.88);
         dummy.updateMatrix();
         stdCoreInst.setMatrixAt(stdCount, dummy.matrix);
-        stdCoreInst.setColorAt(stdCount, col);
+        stdCoreInst.setColorAt(stdCount, spectralCoreColors[b.colorIdx % spectralCoreColors.length]);
         stdCount += 1;
       } else if (b.kind === BRICK_KIND.TITANIUM) {
         dummy.position.set(b.x, y, b.z);
@@ -592,12 +725,19 @@ export function createBricksAndBoss(scene) {
         dummy.scale.set(hitBounce, hitBounce, hitBounce);
         dummy.updateMatrix();
         splitterInst.setMatrixAt(splitCount, dummy.matrix);
+
+        // 出射面扇形 RGB 色散面片
+        dummy.position.set(b.x, y + 0.14, b.z + 0.24);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        splitterFanInst.setMatrixAt(splitCount, dummy.matrix);
         splitCount += 1;
 
         // 内部 RGB 三道分光线
         for (let k = 0; k < 3; k += 1) {
           const ang = (k - 1) * 0.26;
-          dummy.position.set(b.x + (k - 1) * 0.14, y + 0.03, b.z + 0.04);
+          dummy.position.set(b.x + (k - 1) * 0.15, y + 0.05, b.z + 0.05);
           dummy.rotation.set(0, ang, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
@@ -612,10 +752,15 @@ export function createBricksAndBoss(scene) {
         dummy.updateMatrix();
         novaFrameInst.setMatrixAt(novaCount, dummy.matrix);
 
-        // 红金核 1.2Hz 脉冲与旋转
-        const pScale = 0.92 + 0.18 * Math.sin(timeSec * Math.PI * 2.4 + b.x);
-        dummy.position.set(b.x, y + 0.04, b.z);
-        dummy.rotation.set(timeSec * 1.8 + b.z, timeSec * 2.3 + b.x, 0);
+        dummy.position.set(b.x, BRICK_HEIGHT + 0.02, b.z);
+        dummy.scale.set(hitBounce, 1, hitBounce);
+        dummy.updateMatrix();
+        novaRimInst.setMatrixAt(novaCount, dummy.matrix);
+
+        // 熔岩橙金大核 1.0Hz 呼吸脉冲并微凸槽口，保证远景高视觉权重
+        const pScale = 0.94 + 0.16 * Math.sin(timeSec * Math.PI * 2.0 + b.x);
+        dummy.position.set(b.x, y + 0.16, b.z);
+        dummy.rotation.set(timeSec * 1.6 + b.z, timeSec * 2.2 + b.x, 0);
         dummy.scale.set(pScale, pScale, pScale);
         dummy.updateMatrix();
         novaCoreInst.setMatrixAt(novaCount, dummy.matrix);
@@ -623,17 +768,23 @@ export function createBricksAndBoss(scene) {
       }
     }
 
-    novaCoreMat.emissiveIntensity = 1.02 + 0.24 * Math.sin(timeSec * Math.PI * 2.4);
+    const novaPulse = 0.5 + 0.5 * Math.sin(timeSec * Math.PI * 2.0);
+    novaCoreMat.emissiveIntensity = 1.05 + 0.35 * novaPulse;
+    novaRimMat.emissiveIntensity = 1.10 + 0.30 * novaPulse;
 
+    contactShadowInst.count = shadowCount;
     stdShellInst.count = stdCount;
     stdCoreInst.count = stdCount;
     tiInst.count = tiCount;
     tiCrackInst.count = tiCrackCount;
     splitterInst.count = splitCount;
+    splitterFanInst.count = splitCount;
     splitterRgbInst.count = splitRgbCount;
     novaFrameInst.count = novaCount;
+    novaRimInst.count = novaCount;
     novaCoreInst.count = novaCount;
 
+    if (shadowCount > 0) contactShadowInst.instanceMatrix.needsUpdate = true;
     if (stdCount > 0) {
       stdShellInst.instanceMatrix.needsUpdate = true;
       if (stdShellInst.instanceColor) stdShellInst.instanceColor.needsUpdate = true;
@@ -645,13 +796,17 @@ export function createBricksAndBoss(scene) {
       if (tiInst.instanceColor) tiInst.instanceColor.needsUpdate = true;
     }
     if (tiCrackCount > 0) tiCrackInst.instanceMatrix.needsUpdate = true;
-    if (splitCount > 0) splitterInst.instanceMatrix.needsUpdate = true;
+    if (splitCount > 0) {
+      splitterInst.instanceMatrix.needsUpdate = true;
+      splitterFanInst.instanceMatrix.needsUpdate = true;
+    }
     if (splitRgbCount > 0) {
       splitterRgbInst.instanceMatrix.needsUpdate = true;
       if (splitterRgbInst.instanceColor) splitterRgbInst.instanceColor.needsUpdate = true;
     }
     if (novaCount > 0) {
       novaFrameInst.instanceMatrix.needsUpdate = true;
+      novaRimInst.instanceMatrix.needsUpdate = true;
       novaCoreInst.instanceMatrix.needsUpdate = true;
     }
 
@@ -711,7 +866,7 @@ export function createBricksAndBoss(scene) {
       capsuleRingInst.instanceMatrix.needsUpdate = true;
     }
 
-    // 双联激光同步
+    // 双联激光同步（白芯 + 宽红辉）
     let lCount = 0;
     const lasers = world.lasers;
     for (let i = 0; i < lasers.length; i += 1) {
@@ -722,10 +877,15 @@ export function createBricksAndBoss(scene) {
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       laserInst.setMatrixAt(lCount, dummy.matrix);
+      laserCoreInst.setMatrixAt(lCount, dummy.matrix);
       lCount += 1;
     }
     laserInst.count = lCount;
-    if (lCount > 0) laserInst.instanceMatrix.needsUpdate = true;
+    laserCoreInst.count = lCount;
+    if (lCount > 0) {
+      laserInst.instanceMatrix.needsUpdate = true;
+      laserCoreInst.instanceMatrix.needsUpdate = true;
+    }
 
     // 分光高能光束同步
     let sbCount = 0;
@@ -793,7 +953,7 @@ export function createBricksAndBoss(scene) {
         mesh.position.set(Math.cos(ang) * BOSS_ORBIT_RADIUS, 0.76, Math.sin(ang) * BOSS_ORBIT_RADIUS);
         // 扇叶切线对齐圆周，确保物理 OBB 与视觉几何完全一致
         mesh.rotation.set(0, -ang + Math.PI / 2, 0);
-        bladeMats[i].emissiveIntensity = 0.72 + bl.hitFlash * 0.62;
+        bladeEdgeMats[i].emissiveIntensity = 1.05 + bl.hitFlash * 0.35;
       }
 
       bossShieldMesh.visible = aliveBlades > 0 && boss.phase !== 'dying';
@@ -805,14 +965,17 @@ export function createBricksAndBoss(scene) {
     }
   }
 
-  /** 启动 PSO 预热钩子：临时激活全部实例池与 Boss 护盾确保着色器完全编译 */
+  /** 启动 PSO 预热钩子：显式初始化所有着色实例池的 instanceColor 防止运行时重编译 */
   function getWarmupHook() {
     const insts = [
-      stdCoreInst, stdShellInst, tiInst, tiCrackInst,
-      splitterInst, splitterRgbInst, novaFrameInst, novaCoreInst,
+      contactShadowInst, stdCoreInst, stdShellInst, tiInst, tiCrackInst,
+      splitterInst, splitterFanInst, splitterRgbInst, novaFrameInst, novaRimInst, novaCoreInst,
       bumperBodyInst, bumperRingInst, capsuleCoreInst, capsuleRingInst,
-      laserInst, splitBeamInst, hazardInst,
+      laserInst, laserCoreInst, splitBeamInst, hazardInst,
     ];
+    const coloredInsts = new Set([
+      stdCoreInst, stdShellInst, tiInst, splitterRgbInst, bumperRingInst, capsuleCoreInst,
+    ]);
     const prevCounts = insts.map((m) => m.count);
     const prevBossVis = bossGroup.visible;
     const prevShieldVis = bossShieldMesh.visible;
@@ -824,12 +987,12 @@ export function createBricksAndBoss(scene) {
     dummy.updateMatrix();
     for (let i = 0; i < insts.length; i += 1) {
       const m = insts[i];
+      if (coloredInsts.has(m)) {
+        m.setColorAt(0, spectralColors[0]);
+        m.instanceColor.needsUpdate = true;
+      }
       if (m.count === 0) {
         m.setMatrixAt(0, dummy.matrix);
-        if (m.instanceColor) {
-          m.setColorAt(0, spectralColors[0]);
-          m.instanceColor.needsUpdate = true;
-        }
         m.instanceMatrix.needsUpdate = true;
         m.count = 1;
       }

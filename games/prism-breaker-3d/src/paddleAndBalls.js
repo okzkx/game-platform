@@ -1,8 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L2 机械光翼磁浮挡板与 9 球防尖刺彗尾池：
- * - 固定中心骨架（scale 恒为 1，严禁 scale.x 拉伸）+ 两侧独立机械平滑滑出光翼（easeOutBack）
- * - 居中悬浮能量核、蓝青磁吸力场弧、顶面双联激光微型炮塔与 0.35m 黄金猛击冲击弧
- * - 9 枚真线性 HDR 弹球（核心 + 能量外晕）与 9 条首点铺平防尖刺横向羽化彗尾条带（C06）
+ * 机械滑翼磁浮挡板与 9 球防尖刺彗尾池：固定中心骨架配双侧滑翼、强对比磁弧与柔边羽化彗尾。
  */
 
 import * as THREE from 'three';
@@ -27,10 +24,13 @@ attribute float aAlong;   // 0 球头 -> 1 尾端
 attribute float aAcross;  // 0 边缘 -> 1 中轴
 varying float vAlong;
 varying float vAcross;
+varying float vCamDist;
 void main() {
   vAlong = aAlong;
   vAcross = aAcross;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+  vCamDist = -mvPos.z;
+  gl_Position = projectionMatrix * mvPos;
 }
 `;
 
@@ -41,16 +41,18 @@ uniform vec3 uColorTail;
 uniform float uOpacity;
 varying float vAlong;
 varying float vAcross;
+varying float vCamDist;
 
 void main() {
-  // C06：横向平滑羽化 + 球头近端平滑过渡 + 尾端指数衰减
-  float lat = smoothstep(0.0, 0.55, vAcross);
-  float headJoin = smoothstep(0.0, 0.09, vAlong);
-  float tailFade = pow(max(1.0 - vAlong, 0.0), 1.85);
-  float alpha = lat * headJoin * tailFade * uOpacity;
+  // C06：横向平滑高斯式羽化 + 球头近端柔化衔接 + 近镜距离淡出，消除近景硬切边
+  float lat = pow(smoothstep(0.0, 0.78, vAcross), 1.45);
+  float headJoin = smoothstep(0.0, 0.14, vAlong);
+  float tailFade = pow(max(1.0 - vAlong, 0.0), 1.95);
+  float nearFade = smoothstep(1.1, 2.8, vCamDist);
+  float alpha = lat * headJoin * tailFade * nearFade * uOpacity;
   if (alpha < 0.005) discard;
-  vec3 col = mix(uColorHead, uColorTail, smoothstep(0.05, 0.85, vAlong));
-  gl_FragColor = vec4(col * 1.12, alpha);
+  vec3 col = mix(uColorHead, uColorTail, smoothstep(0.06, 0.85, vAlong));
+  gl_FragColor = vec4(col * 1.08, alpha);
 }
 `;
 
@@ -196,38 +198,55 @@ export function createPaddleAndBalls(scene) {
     return item;
   };
 
-  // --- 1. 机械光翼磁浮能量挡板（中心骨架 scale 恒为 1）---
+  // --- 1. 机械光翼磁浮能量挡板（中心骨架 scale 恒为 1，拉丝浅钛灰提亮对比）---
   const paddleGroup = new THREE.Group();
   paddleGroup.position.set(0, PADDLE_Y, PADDLE_Z);
   root.add(paddleGroup);
 
   const chassisGeo = track(createChassisGeo(PADDLE_BASE_WIDTH, PADDLE_HEIGHT, PADDLE_DEPTH));
   const chassisMat = track(new THREE.MeshStandardMaterial({
-    color: '#2a3146',
+    color: '#465472',
+    emissive: '#111b36',
+    emissiveIntensity: 0.32,
     metalness: 0.78,
-    roughness: 0.42,
+    roughness: 0.30,
   }));
   const chassisMesh = new THREE.Mesh(chassisGeo, chassisMat);
   paddleGroup.add(chassisMesh);
 
+  // 挡板顶面青色周界描光条，使挡板与深曜石台面清晰分离
+  const topTrimGeo = track(new THREE.BoxGeometry(PADDLE_BASE_WIDTH - 0.34, 0.06, 0.08));
+  const topTrimMat = track(new THREE.MeshStandardMaterial({
+    color: '#7dd3fc',
+    emissive: '#38bdf8',
+    emissiveIntensity: 1.02,
+    roughness: 0.16,
+  }));
+  const topTrimFront = new THREE.Mesh(topTrimGeo, topTrimMat);
+  topTrimFront.position.set(0, PADDLE_HEIGHT * 0.48, -PADDLE_DEPTH * 0.36);
+  paddleGroup.add(topTrimFront);
+  const topTrimBack = new THREE.Mesh(topTrimGeo, topTrimMat);
+  topTrimBack.position.set(0, PADDLE_HEIGHT * 0.48, PADDLE_DEPTH * 0.36);
+  paddleGroup.add(topTrimBack);
+
   // 前缘青色能量嵌条 + 两侧拼缝遮光锁扣
   const frontBarGeo = track(new THREE.BoxGeometry(PADDLE_BASE_WIDTH - 0.56, 0.12, 0.10));
   const coreGlowMat = track(new THREE.MeshStandardMaterial({
-    color: '#e0f7ff',
-    emissive: '#38bdf8',
-    emissiveIntensity: 1.22,
-    roughness: 0.16,
-    metalness: 0.1,
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 1.08,
+    roughness: 0.18,
+    metalness: 0.15,
   }));
   const frontBar = new THREE.Mesh(frontBarGeo, coreGlowMat);
   frontBar.position.set(0, 0.04, -PADDLE_DEPTH * 0.48);
   paddleGroup.add(frontBar);
 
   // 居中悬浮流光核心
-  const paddleCoreGeo = track(new THREE.OctahedronGeometry(0.24, 0));
-  paddleCoreGeo.scale(1.6, 0.72, 0.88);
+  const paddleCoreGeo = track(new THREE.OctahedronGeometry(0.22, 0));
+  paddleCoreGeo.scale(1.32, 0.56, 0.66);
   const paddleCore = new THREE.Mesh(paddleCoreGeo, coreGlowMat);
-  paddleCore.position.set(0, 0.24, 0);
+  paddleCore.position.set(0, 0.23, 0);
   paddleGroup.add(paddleCore);
 
   // 两侧机械接缝发光锁扣（防止展翼接缝漏光）
@@ -265,17 +284,25 @@ export function createPaddleAndBalls(scene) {
   paddleGroup.add(leftWing);
   paddleGroup.add(rightWing);
 
-  // 蓝青磁吸力场弧（Magnet 生效时悬于前缘）
-  const magArcGeo = track(new THREE.TorusGeometry(1.45, 0.055, 8, 28, Math.PI * 0.72));
-  magArcGeo.rotateX(Math.PI / 2);
-  magArcGeo.rotateZ(Math.PI * 0.14);
+  // 蓝青双层磁吸力场弧（精确对称居于挡板 -Z 正前方，高对比内芯 + 柔外辉）
+  const magArcGeo = track(new THREE.TorusGeometry(1.52, 0.072, 10, 32, Math.PI * 0.72));
+  magArcGeo.rotateX(-Math.PI / 2);
+  magArcGeo.rotateY(Math.PI * 0.14);
   const magArcMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
+    color: '#5fd0ff',
+    opacity: 0.82,
+  }), 'additive'));
+  const magHaloGeo = track(new THREE.TorusGeometry(1.56, 0.16, 10, 32, Math.PI * 0.74));
+  magHaloGeo.rotateX(-Math.PI / 2);
+  magHaloGeo.rotateY(Math.PI * 0.13);
+  const magHaloMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
     color: '#38bdf8',
     opacity: 0.36,
   }), 'additive'));
-  const magnetArc = new THREE.Mesh(magArcGeo, magArcMat);
-  magnetArc.position.set(0, 0.08, -0.35);
-  magnetArc.scale.set(1.0, 1.0, 0.34);
+  const magnetArc = new THREE.Group();
+  magnetArc.add(new THREE.Mesh(magArcGeo, magArcMat), new THREE.Mesh(magHaloGeo, magHaloMat));
+  magnetArc.position.set(0, 0.16, 0.18);
+  magnetArc.scale.set(1.0, 1.0, 0.42);
   magnetArc.visible = false;
   paddleGroup.add(magnetArc);
 
@@ -322,8 +349,19 @@ export function createPaddleAndBalls(scene) {
   pulseArcMesh.visible = false;
   paddleGroup.add(pulseArcMesh);
 
-  // --- 2. 9 枚真线性 HDR 弹球（核心 + 能量外壳 2 个 InstancedMesh，总仅 2 DC）---
-  const ballCoreGeo = track(new THREE.SphereGeometry(BALL_RADIUS * 0.72, 18, 14));
+  // --- 2. 9 枚真线性 HDR 弹球（深紫描边壳 + 亮核 + 能量外晕，多球同屏清晰可数）---
+  const ballOutlineGeo = track(new THREE.SphereGeometry(BALL_RADIUS * 1.12, 18, 14));
+  const ballOutlineMat = track(new THREE.MeshBasicMaterial({
+    color: '#160828',
+    side: THREE.BackSide,
+  }));
+  const ballOutlineInst = track(new THREE.InstancedMesh(ballOutlineGeo, ballOutlineMat, MAX_BALLS));
+  ballOutlineInst.frustumCulled = false;
+  ballOutlineInst.renderOrder = 2;
+  ballOutlineInst.count = 0;
+  root.add(ballOutlineInst);
+
+  const ballCoreGeo = track(new THREE.SphereGeometry(BALL_RADIUS * 0.80, 18, 14));
   const ballCoreMat = track(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   const ballCoreInst = track(new THREE.InstancedMesh(ballCoreGeo, ballCoreMat, MAX_BALLS));
   ballCoreInst.frustumCulled = false;
@@ -331,10 +369,10 @@ export function createPaddleAndBalls(scene) {
   ballCoreInst.count = 0;
   root.add(ballCoreInst);
 
-  const ballHaloGeo = track(new THREE.SphereGeometry(BALL_RADIUS * 1.16, 18, 14));
+  const ballHaloGeo = track(new THREE.SphereGeometry(BALL_RADIUS * 1.24, 18, 14));
   const ballHaloMat = track(configureAlphaSafeBlending(new THREE.MeshBasicMaterial({
     color: '#ffffff',
-    opacity: 0.48,
+    opacity: 0.46,
   }), 'additive'));
   const ballHaloInst = track(new THREE.InstancedMesh(ballHaloGeo, ballHaloMat, MAX_BALLS));
   ballHaloInst.frustumCulled = false;
@@ -409,8 +447,8 @@ export function createPaddleAndBalls(scene) {
     magnetArc.visible = hasMag;
     if (hasMag) {
       const wFactor = pad.halfWidth / (PADDLE_BASE_WIDTH * 0.5);
-      magnetArc.scale.set(wFactor, 1.0, 0.34);
-      magArcMat.opacity = 0.28 + 0.10 * Math.sin(timeSec * 8.0);
+      magnetArc.scale.set(wFactor, 1.0, 0.44);
+      magArcMat.opacity = 0.68 + 0.14 * Math.sin(timeSec * 8.0);
     }
 
     // 双联激光微型炮塔平滑升起
@@ -458,6 +496,7 @@ export function createPaddleAndBalls(scene) {
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(ballScale);
       dummy.updateMatrix();
+      ballOutlineInst.setMatrixAt(ballCount, dummy.matrix);
       ballCoreInst.setMatrixAt(ballCount, dummy.matrix);
       ballHaloInst.setMatrixAt(ballCount, dummy.matrix);
 
@@ -520,7 +559,7 @@ export function createPaddleAndBalls(scene) {
           prevPx = px;
           prevPz = pz;
         }
-        const w = halfBaseW * (1.0 - (k / (TRAIL_SEGMENTS - 1)) * 0.82);
+        const w = halfBaseW * Math.pow(1.0 - k / (TRAIL_SEGMENTS - 1), 1.25);
         const o = k * 9;
         posArr[o] = cx - px * w;     posArr[o + 1] = BALL_Y; posArr[o + 2] = cz - pz * w;
         posArr[o + 3] = cx;          posArr[o + 4] = BALL_Y; posArr[o + 5] = cz;
@@ -544,9 +583,11 @@ export function createPaddleAndBalls(scene) {
       tr.mesh.visible = true;
     }
 
+    ballOutlineInst.count = ballCount;
     ballCoreInst.count = ballCount;
     ballHaloInst.count = ballCount;
     if (ballCount > 0) {
+      ballOutlineInst.instanceMatrix.needsUpdate = true;
       ballCoreInst.instanceMatrix.needsUpdate = true;
       ballHaloInst.instanceMatrix.needsUpdate = true;
       if (ballCoreInst.instanceColor) ballCoreInst.instanceColor.needsUpdate = true;
@@ -555,6 +596,7 @@ export function createPaddleAndBalls(scene) {
   }
 
   function getWarmupHook() {
+    const prevOut = ballOutlineInst.count;
     const prevCore = ballCoreInst.count;
     const prevHalo = ballHaloInst.count;
     const prevLw = leftWing.visible;
@@ -567,18 +609,23 @@ export function createPaddleAndBalls(scene) {
     dummy.position.set(0, -4, 0);
     dummy.scale.setScalar(0.01);
     dummy.updateMatrix();
+    ballCoreInst.setColorAt(0, colNormalCore);
+    ballCoreInst.instanceColor.needsUpdate = true;
+    ballHaloInst.setColorAt(0, colNormalHalo);
+    ballHaloInst.instanceColor.needsUpdate = true;
+    if (ballOutlineInst.count === 0) {
+      ballOutlineInst.setMatrixAt(0, dummy.matrix);
+      ballOutlineInst.instanceMatrix.needsUpdate = true;
+      ballOutlineInst.count = 1;
+    }
     if (ballCoreInst.count === 0) {
       ballCoreInst.setMatrixAt(0, dummy.matrix);
-      ballCoreInst.setColorAt(0, colNormalCore);
       ballCoreInst.instanceMatrix.needsUpdate = true;
-      if (ballCoreInst.instanceColor) ballCoreInst.instanceColor.needsUpdate = true;
       ballCoreInst.count = 1;
     }
     if (ballHaloInst.count === 0) {
       ballHaloInst.setMatrixAt(0, dummy.matrix);
-      ballHaloInst.setColorAt(0, colNormalHalo);
       ballHaloInst.instanceMatrix.needsUpdate = true;
-      if (ballHaloInst.instanceColor) ballHaloInst.instanceColor.needsUpdate = true;
       ballHaloInst.count = 1;
     }
     leftWing.visible = true;
@@ -589,6 +636,7 @@ export function createPaddleAndBalls(scene) {
     trails[0].mesh.visible = true;
 
     return () => {
+      ballOutlineInst.count = prevOut;
       ballCoreInst.count = prevCore;
       ballHaloInst.count = prevHalo;
       leftWing.visible = prevLw;

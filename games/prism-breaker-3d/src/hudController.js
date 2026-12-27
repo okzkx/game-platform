@@ -1,8 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L3 精密光学 HUD 控制器：
- * - DOM 脏值缓存，零热循环布局抖动
- * - 四角光学指标、Boss 四段护盾+核心双层血条、多胶囊倒计时条与猛击充能条
- * - 完整 UI 点击隔离防误触发球，支持 412×844 底部高精度触控滑动槽与猛击键
+ * 精密光学 HUD 控制器：DOM 脏值缓存、按钮事件隔离与窄屏双向一致触控滑动映射。
  */
 
 import {
@@ -105,15 +102,20 @@ export function createHudController(callbacks) {
   bindBtn(el.btnPlayAgain, () => callbacks.onRestart?.());
   bindBtn(el.btnTouchAction, () => callbacks.onAction?.());
 
-  // 窄屏底部高精度触控滑动槽
+  // 窄屏底部高精度触控滑动槽（按实时 maxPadX 双向一致映射，滑块百分比钳位至 12%-88% 零跳变）
   let touchPointerId = null;
+  let lastMaxPadX = ARENA_HALF_W - 1.6;
+  function setThumbPercent(ratio01) {
+    const clampedPct = 12 + Math.max(0, Math.min(1, ratio01)) * 76;
+    el.touchThumb.style.left = `${clampedPct.toFixed(1)}%`;
+  }
   function updateTouchTrack(clientX) {
     const rect = el.touchSlideTrack.getBoundingClientRect();
     if (rect.width <= 1) return;
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const normX = (ratio - 0.5) * 2;
-    el.touchThumb.style.left = `${(ratio * 100).toFixed(1)}%`;
-    callbacks.onTouchSlide?.(normX * (ARENA_HALF_W - 1.1));
+    setThumbPercent(ratio);
+    callbacks.onTouchSlide?.(normX * lastMaxPadX);
   }
 
   const onSlideDown = (e) => {
@@ -171,11 +173,10 @@ export function createHudController(callbacks) {
     el.btnMute.textContent = muted ? '🔇' : '🔊';
   }
 
-  function setPaused(paused) {
-    if (cache.paused === paused) return;
+  function setPaused(paused, hideOverlay = false) {
     cache.paused = paused;
     el.btnPause.textContent = paused ? '▶' : '❚❚';
-    el.pauseBadge.classList.toggle('hidden', !paused);
+    el.pauseBadge.classList.toggle('hidden', !paused || hideOverlay);
   }
 
   function sync(world, bestScore, dt = 0) {
@@ -264,10 +265,11 @@ export function createHudController(callbacks) {
     el.pulseStatus.textContent = isReady ? 'READY' : `${world.paddle.pulseCooldown.toFixed(1)}s`;
     el.pulseStatus.classList.toggle('ready', isReady);
 
-    // 同步触控滑块位置与动作键文案
-    const padRatio = Math.max(0, Math.min(1, (world.paddle.x / ARENA_HALF_W) * 0.5 + 0.5));
+    // 同步触控滑块位置与动作键文案（使用与拖拽相同的 maxPadX 区间防松手跳变）
+    lastMaxPadX = Math.max(1.0, ARENA_HALF_W - world.paddle.halfWidth);
+    const padRatio = Math.max(0, Math.min(1, (world.paddle.x / lastMaxPadX) * 0.5 + 0.5));
     if (touchPointerId === null) {
-      el.touchThumb.style.left = `${(padRatio * 100).toFixed(1)}%`;
+      setThumbPercent(padRatio);
     }
     const hasAttached = world.balls.some((b) => b.active && b.attached);
     el.btnTouchAction.textContent = hasAttached ? '发 球' : (isReady ? '能量猛击' : '充能中');

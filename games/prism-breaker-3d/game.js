@@ -1,17 +1,14 @@
 /**
- * 《星际棱镜弹球 V2 · PRISM BREAKER 3D》L3 主控入口：
- * - 组装 L0 物理/星图 + L1 渲染/晶体声景 + L2 曜石球台/多面体晶砖/机械挡板/VFX + L3 HUD/调试挂钩
- * - 启动一次性 PSO 预热（绑定 sceneRT + count>=1），主循环严格钳位 dt <= 0.033 + 1/120s 固定子步
- * - 完整接入 GP_GAME_SDK v1（onPause/onResume/onRestart/onAudioChange/onThemeChange/saveState/submitScore/reportTelemetry）
- * - pagehide 完整释放全部 WebGL 显存与 AudioContext
+ * 星际棱镜弹球主控入口：组装物理、渲染、声景与 HUD，驱动 1/120s 固定子步循环与 GP_GAME_SDK 闭环。
  */
 
 import {
-  ARENA_HALF_W,
   FIXED_DT,
   MAX_FRAME_DT,
   LINEAR_COLORS,
   BRICK_KIND,
+  PADDLE_Y,
+  PADDLE_Z,
   createDefaultSaveState,
   migrateSaveState,
 } from './src/constants.js';
@@ -43,11 +40,19 @@ const paddleAndBalls = createPaddleAndBalls(stage.scene);
 const vfx = createVfxPool(stage.scene);
 const audio = createAudioEngine();
 
+const LOCAL_SAVE_KEY = 'gp_prism_breaker_save_v2';
 const world = createWorldState(Date.now() & 0xfffffff);
 let saveData = createDefaultSaveState();
+let persistedRunBricks = 0;
+let persistedRunBosses = 0;
 let paused = false;
 let disposed = false;
 let scoreSubmitted = false;
+let rafId = 0;
+let lastPerf = performance.now();
+let accum = 0;
+let fpsFrames = 0;
+let fpsAccumMs = 0;
 
 const input = {
   targetX: null,
@@ -60,16 +65,36 @@ const input = {
 const aimOut = { p0x: 0, p0z: 0, p1x: 0, p1z: 0, p2x: 0, p2z: 0 };
 const eventBuf = [];
 
-/** 持久化合并最佳纪录（只增不减，保留老存档战绩） */
+function countActiveBalls() {
+  let n = 0;
+  for (let i = 0; i < world.balls.length; i += 1) {
+    if (world.balls[i].active) n += 1;
+  }
+  return n;
+}
+
+/** 增量累加跨局碎砖与 Boss 击破计数，并同步落盘到宿主 SDK 与本地兜底存储 */
 function persistProgress() {
+  const deltaBricks = Math.max(0, world.bricksBroken - persistedRunBricks);
+  const deltaBosses = Math.max(0, world.bossesDefeated - persistedRunBosses);
+  persistedRunBricks += deltaBricks;
+  persistedRunBosses += deltaBosses;
+
   saveData.bestScore = Math.max(saveData.bestScore, world.score);
   saveData.maxWave = Math.max(saveData.maxWave, world.wave);
   saveData.maxCombo = Math.max(saveData.maxCombo, world.maxCombo);
-  saveData.totalBricks = Math.max(saveData.totalBricks, world.bricksBroken);
-  saveData.bossesDefeated = Math.max(saveData.bossesDefeated, world.bossesDefeated);
+  saveData.totalBricks += deltaBricks;
+  saveData.bossesDefeated += deltaBosses;
+
+  try {
+    window.localStorage?.setItem(LOCAL_SAVE_KEY, JSON.stringify(saveData));
+  } catch {
+    // 忽略无存储权限环境
+  }
   sdk?.saveState?.({ ...saveData })?.catch?.(() => {});
 }
 
+/** 局末提交最终得分与战报元数据至平台排行榜（单局防重提交） */
 function submitFinalScore() {
   if (scoreSubmitted || world.score <= 0) return;
   scoreSubmitted = true;
@@ -109,10 +134,11 @@ function handleEvents(events, silent = false) {
       if (!silent) audio.playPaddleHit();
     } else if (e.type === 'brickBreak') {
       const rgb = getBrickRippleColor(e.extra, e.extra2);
+      const damp = countActiveBalls() >= 4 ? 0.5 : 1.0;
       arena.pushRipple(e.x, e.z, rgb, 5.2);
       stage.triggerPointFlash(e.x, e.z, rgb, 4.4, 9.2);
-      vfx.spawnShards(e.x, e.z, rgb, 10, 1.0);
-      vfx.spawnSparks(e.x, e.z, rgb, 6, 0.9);
+      vfx.spawnShards(e.x, e.z, rgb, Math.max(3, Math.round(10 * damp)), 1.0);
+      vfx.spawnSparks(e.x, e.z, rgb, Math.max(2, Math.round(6 * damp)), 0.9);
       if (!silent) audio.playBrickBreak(world.combo, e.extra);
     } else if (e.type === 'brickCrack') {
       arena.pushRipple(e.x, e.z, LINEAR_COLORS.titanium, 4.5);
@@ -196,8 +222,12 @@ function loadWave(waveNum, showToast = false, gainedLife = false) {
   }
 }
 
+/** 重置整局战斗与本局记账游标，返回 Wave 1 开屏待发态 */
 function restartGame() {
+  persistProgress();
   scoreSubmitted = false;
+  persistedRunBricks = 0;
+  persistedRunBosses = 0;
   world.score = 0;
   world.lives = 3;
   world.combo = 0;
@@ -210,21 +240,36 @@ function restartGame() {
   hud.clearToast();
   loadWave(1, false, false);
   setPaused(false);
-  syncAndRender(0, 16);
 }
 
-function setPaused(p) {
-  paused = Boolean(p);
+/** 切换暂停状态：暂停时停 rAF、清按键并落盘进度，恢复时重置计时基准 */
+function setPaused(p, hideOverlay = false) {
+  const next = Boolean(p);
+  paused = next;
+  if (paused) {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    input.leftHeld = false;
+    input.rightHeld = false;
+    input.actionPressed = false;
+    persistProgress();
+  } else if (!disposed && !rafId) {
+    lastPerf = performance.now();
+    accum = 0;
+    rafId = window.requestAnimationFrame(tick);
+  }
   audio.setPaused(paused);
-  hud.setPaused(paused);
-  syncAndRender(0, 16);
+  hud.setPaused(paused, hideOverlay);
+  syncAndRender(0, 16, 0);
 }
 
+/** 切换平台三主题视觉偏置并在暂停定格期间即时重绘 1 帧 */
 function setTheme(themeName) {
   document.documentElement.dataset.gpTheme = themeName || 'dark';
   stage.setTheme(themeName || 'dark');
-  // 暂停定格期间切三主题仍立即重绘 1 帧（R6.2）
-  syncAndRender(0, 16);
+  syncAndRender(0, 16, 0);
 }
 
 const hud = createHudController({
@@ -255,13 +300,14 @@ const hud = createHudController({
   },
 });
 
-/** 同步全部 3D 表现与 HUD 并执行一帧完整渲染 */
-function syncAndRender(dt, frameMs = 16) {
+/** 同步全部 3D 表现与 HUD 并执行一帧完整渲染（simDt 用于彗尾与慢动作/顿帧对齐） */
+function syncAndRender(dt, frameMs = 16, simDt = dt) {
+  const activeBalls = countActiveBalls();
   const hasAim = computeAimPreview(world, aimOut);
   arena.setAimPreview(hasAim && world.phase !== 'gameover', aimOut.p0x, aimOut.p0z, aimOut.p1x, aimOut.p1z, aimOut.p2x, aimOut.p2z);
-  arena.update(dt, world.timeSec, world.paddle.x, world.paddle.halfWidth, world.dangerFlash);
+  arena.update(dt, world.timeSec, world.paddle.x, world.paddle.halfWidth, world.dangerFlash, activeBalls);
   bricksAndBoss.sync(world, world.timeSec);
-  paddleAndBalls.sync(world, dt, world.timeSec);
+  paddleAndBalls.sync(world, simDt, world.timeSec);
   stage.syncLightPool(world.balls, dt);
   stage.renderFrame({
     timeSec: world.timeSec,
@@ -273,17 +319,10 @@ function syncAndRender(dt, frameMs = 16) {
   hud.sync(world, saveData.bestScore, dt);
 }
 
-// --- 键鼠输入（与 HUD 点击严格互斥，留出 F11 给平台沉浸全屏） ---
-function screenXToArenaX(clientX) {
-  const rect = stage.renderer.domElement.getBoundingClientRect();
-  if (rect.width <= 1) return 0;
-  const norm = ((clientX - rect.left) / rect.width) * 2 - 1;
-  return norm * (ARENA_HALF_W + 0.6);
-}
-
+// --- 键鼠输入（经基准相机逆投影 1:1 跟手控板，留出 F11 给平台沉浸全屏） ---
 function onPointerMove(e) {
   if (paused || world.phase === 'gameover') return;
-  input.targetX = screenXToArenaX(e.clientX);
+  input.targetX = stage.clientXToArenaX(e.clientX, PADDLE_Y, PADDLE_Z);
 }
 
 function onCanvasPointerDown(e) {
@@ -294,8 +333,14 @@ function onCanvasPointerDown(e) {
     restartGame();
     return;
   }
-  input.targetX = screenXToArenaX(e.clientX);
+  input.targetX = stage.clientXToArenaX(e.clientX, PADDLE_Y, PADDLE_Z);
   input.actionPressed = true;
+}
+
+function onWindowBlur() {
+  input.leftHeld = false;
+  input.rightHeld = false;
+  input.actionPressed = false;
 }
 
 function onKeyDown(e) {
@@ -331,7 +376,7 @@ function onKeyUp(e) {
 
 function onResize() {
   stage.resize(stageContainer.clientWidth || window.innerWidth, stageContainer.clientHeight || window.innerHeight);
-  syncAndRender(0, 16);
+  syncAndRender(0, 16, 0);
 }
 
 stage.renderer.domElement.addEventListener('pointermove', onPointerMove);
@@ -339,6 +384,26 @@ stage.renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
 window.addEventListener('resize', onResize);
+window.addEventListener('blur', onWindowBlur);
+
+/** 安全合并异步加载的持久化档案，防止覆盖开局已产生的进度 */
+function mergeLoadedSave(raw) {
+  const loaded = migrateSaveState(raw);
+  saveData.bestScore = Math.max(saveData.bestScore, loaded.bestScore);
+  saveData.maxWave = Math.max(saveData.maxWave, loaded.maxWave);
+  saveData.maxCombo = Math.max(saveData.maxCombo, loaded.maxCombo);
+  saveData.totalBricks = Math.max(saveData.totalBricks, loaded.totalBricks + persistedRunBricks);
+  saveData.bossesDefeated = Math.max(saveData.bossesDefeated, loaded.bossesDefeated + persistedRunBosses);
+  hud.sync(world, saveData.bestScore, 0);
+}
+
+// 独立浏览器环境先读取本地兜底存档
+try {
+  const localRaw = window.localStorage?.getItem(LOCAL_SAVE_KEY);
+  if (localRaw) mergeLoadedSave(JSON.parse(localRaw));
+} catch {
+  // 忽略非法缓存
+}
 
 // --- GP_GAME_SDK v1 全钩子接入（使用 ?. 判空兼容独立浏览器） ---
 const unsubs = [];
@@ -363,8 +428,7 @@ if (sdk) {
   );
 
   sdk.loadState?.()?.then?.((raw) => {
-    saveData = migrateSaveState(raw);
-    hud.sync(world, saveData.bestScore, 0);
+    if (raw) mergeLoadedSave(raw);
   })?.catch?.(() => {});
 }
 
@@ -396,26 +460,22 @@ installDebugHook({
   handleEvents,
 });
 
-// --- 主循环（dt <= 0.033 + 1/120s 固定子步 + 每 600ms 上报真实 DC 遥测） ---
-let rafId = 0;
-let lastPerf = performance.now();
-let accum = 0;
-let fpsFrames = 0;
-let fpsAccumMs = 0;
-
+/** 主动画循环：执行 dt<=0.033 钳位、1/120s 物理子步推进、VFX 同步与每 600ms 遥测上报 */
 function tick(now) {
-  if (disposed) return;
+  if (disposed || paused) {
+    rafId = 0;
+    return;
+  }
   rafId = window.requestAnimationFrame(tick);
 
   const rawMs = Math.max(0.5, now - lastPerf);
   lastPerf = now;
   const frameDt = Math.min(MAX_FRAME_DT, rawMs * 0.001);
 
-  if (paused) return;
-
   input.moveDir = (input.rightHeld ? 1 : 0) - (input.leftHeld ? 1 : 0);
   accum += frameDt;
   let subSteps = 0;
+  const prevWorldTime = world.timeSec;
 
   while (accum >= FIXED_DT && subSteps < 6) {
     eventBuf.length = 0;
@@ -437,9 +497,11 @@ function tick(now) {
     subSteps += 1;
   }
 
+  // 统计本帧实际推进的物理模拟时长（顿帧为 0、Boss 解体含 0.28 慢放缩放，防止彗尾异常缩短）
+  const simFrameDt = Math.max(0, world.timeSec - prevWorldTime);
   vfx.update(frameDt);
   audio.updatePulseBeat(frameDt, world.phase === 'playing', world.boss.active);
-  syncAndRender(frameDt, rawMs);
+  syncAndRender(frameDt, rawMs, simFrameDt);
 
   // 每 600ms 上报真实全帧 DC 与帧耗时（C04 + C06）
   fpsFrames += 1;
@@ -453,19 +515,23 @@ function tick(now) {
   }
 }
 
-syncAndRender(0, 16);
+syncAndRender(0, 16, 0);
 sdk?.ready?.({ engine: 'three', version: '2.0.0' });
 rafId = window.requestAnimationFrame(tick);
 
+/** 页面卸载时持久化进度并释放全部 WebGL 资源、监听与 AudioContext */
 function disposeAll() {
   if (disposed) return;
+  persistProgress();
   disposed = true;
   if (rafId) window.cancelAnimationFrame(rafId);
+  rafId = 0;
   stage.renderer.domElement.removeEventListener('pointermove', onPointerMove);
   stage.renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('resize', onResize);
+  window.removeEventListener('blur', onWindowBlur);
   for (let i = 0; i < unsubs.length; i += 1) {
     if (typeof unsubs[i] === 'function') unsubs[i]();
   }

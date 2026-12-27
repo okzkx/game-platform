@@ -50,14 +50,20 @@
           <span id="bossTitle" class="boss-title">PRISM SENTINEL</span>
           <span id="bossHpText" class="boss-hp-text">18 / 18</span>
         </div>
-        <div id="bossShieldRow" class="boss-shield-row" aria-label="Boss 护盾扇叶">
-          <div class="boss-shield-seg"><i id="bossBlade0"></i></div>
-          <div class="boss-shield-seg"><i id="bossBlade1"></i></div>
-          <div class="boss-shield-seg"><i id="bossBlade2"></i></div>
-          <div class="boss-shield-seg"><i id="bossBlade3"></i></div>
+        <div class="boss-meter-row">
+          <svg class="boss-icon shield" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L2.5 3.8v4.1c0 3.3 2.3 5.9 5.5 6.8 3.2-.9 5.5-3.5 5.5-6.8V3.8L8 1.5z" fill="currentColor"/></svg>
+          <div id="bossShieldRow" class="boss-shield-row" aria-label="Boss 护盾扇叶">
+            <div class="boss-shield-seg"><i id="bossBlade0"></i></div>
+            <div class="boss-shield-seg"><i id="bossBlade1"></i></div>
+            <div class="boss-shield-seg"><i id="bossBlade2"></i></div>
+            <div class="boss-shield-seg"><i id="bossBlade3"></i></div>
+          </div>
         </div>
-        <div class="boss-core-track" aria-label="Boss 核心血量">
-          <div id="bossCoreFill" class="boss-core-fill"></div>
+        <div class="boss-meter-row">
+          <svg class="boss-icon core" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 6.5L8 14.5 2.5 8 8 1.5z" fill="currentColor"/></svg>
+          <div class="boss-core-track" aria-label="Boss 核心血量">
+            <div id="bossCoreFill" class="boss-core-fill"></div>
+          </div>
         </div>
       </div>
     </section>

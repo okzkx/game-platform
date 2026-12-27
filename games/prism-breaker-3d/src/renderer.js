@@ -1,10 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L1 离线渲染管线：
- * - HalfFloat 透明底主场景 + 4 级可分离高斯金字塔柔和 Bloom
- * - 显示空间直出深空星云与星尘背景（R4.2 绕过 ACES 压灰）
- * - safeCov >= 0.25 平滑解预乘终合成（C07 根除 1px 亮白边）
- * - 离线光学棚拍 PMREM（零 transmission）+ 侧高离轴主光（C09）+ 常驻 4 槽点光源池（C08）
- * - renderer.info.autoReset = false 统计全帧真实 DC（C04）+ 412×844 竖屏精确解析机位
+ * 离线 HDR 渲染管线：HalfFloat 主场景、4 级 Alpha 安全 Bloom、显示空间星云与常驻 4 槽光源池。
  */
 
 import * as THREE from 'three';
@@ -204,7 +199,11 @@ void main() {
 
   vec3 skySrgb = mix(colNight, colEdge, smoothstep(0.38, 1.25, rad));
   skySrgb = mix(skySrgb, colNebula, nebMask * 0.92);
-  // 极克制远景青紫星云丝带
+  // 左上极光紫雾与右下冷青深空星云（层次分明且避开四角 HUD 阅读区）
+  float nwBlob = exp(-dot(aspectUv - vec2(-0.78, 0.42), aspectUv - vec2(-0.78, 0.42)) * 2.1) * (0.45 + 0.55 * cloud1);
+  float seBlob = exp(-dot(aspectUv - vec2(0.80, -0.40), aspectUv - vec2(0.80, -0.40)) * 2.0) * (0.45 + 0.55 * cloud2);
+  skySrgb += vec3(0.165, 0.102, 0.368) * nwBlob * 0.30;
+  skySrgb += vec3(0.055, 0.228, 0.353) * seBlob * 0.30;
   float cyanWisp = smoothstep(0.55, 0.92, cloud2) * exp(-abs(aspectUv.y - 0.12) * 2.2) * 0.065;
   skySrgb += vec3(0.11, 0.24, 0.42) * cyanWisp;
   skySrgb += vec3(uNebulaLift * 0.6, uNebulaLift * 0.65, uNebulaLift);
@@ -251,6 +250,7 @@ void main() {
 }
 `;
 
+/** 创建主渲染管线、离屏后处理目标、自适应横/竖屏机位与常驻光源池 */
 export function createStageRenderer(container) {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -407,14 +407,14 @@ export function createStageRenderer(container) {
   // 后处理离线 RenderTarget 与全屏几何
   const isWebGL2 = renderer.capabilities.isWebGL2;
   const rtType = isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
-  const makeRT = (w, h, samples = 0) => new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), {
+  const makeBloomRT = (w, h) => new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), {
     type: rtType,
     format: THREE.RGBAFormat,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
-    depthBuffer: samples > 0 || w === 1,
+    depthBuffer: false,
     stencilBuffer: false,
-    samples: isWebGL2 ? samples : 0,
+    samples: 0,
   });
 
   const sceneRT = new THREE.WebGLRenderTarget(2, 2, {
@@ -430,8 +430,8 @@ export function createStageRenderer(container) {
   const bloomA = [];
   const bloomB = [];
   for (let i = 0; i < 4; i += 1) {
-    bloomA.push(makeRT(2, 2, 0));
-    bloomB.push(makeRT(2, 2, 0));
+    bloomA.push(makeBloomRT(2, 2));
+    bloomB.push(makeBloomRT(2, 2));
   }
 
   const fsGeo = createFullscreenTriangleGeo();
@@ -497,26 +497,47 @@ export function createStageRenderer(container) {
 
   const baseCamPos = new THREE.Vector3(0, CAM_BASE_Y, CAM_BASE_Z);
   const baseCamLook = new THREE.Vector3(0, 0, CAM_LOOK_Z);
+  const baseCamDir = new THREE.Vector3();
   const shakeVec = new THREE.Vector3();
 
-  /** 依据当前视口宽高比精确更新横/竖屏机位，确保 412×844 完整包住左右护轨且抬离底部触控条 */
+  /** 依据当前视口宽高比精确更新横/竖屏机位：竖屏提高俯角至 66° 使台体占视高约 56%-62% 且左右留 >=12px 安全边 */
   function updateCameraFraming() {
     const aspect = viewportW / Math.max(1, viewportH);
+    const isPortrait = aspect < 0.78;
     const isNarrow = aspect < 1.05;
-    const fovDeg = isNarrow
-      ? THREE.MathUtils.lerp(56, CAM_BASE_FOV, THREE.MathUtils.clamp((aspect - 0.46) / 0.59, 0, 1))
-      : CAM_BASE_FOV;
-    const tanHalfH = Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5)) * Math.max(aspect, 0.36);
-    // 保证外框护轨与四角柱 (halfW ≈ 8.25m) 水平完整入画且留安全边距
-    const distScale = isNarrow ? Math.max(1.0, 8.55 / (19.6 * tanHalfH)) : 1.0;
-    const portraitZShift = isNarrow ? THREE.MathUtils.clamp((1.05 - aspect) * 3.1, 0, 1.85) : 0;
 
-    camera.fov = fovDeg;
-    camera.aspect = aspect;
-    camera.updateProjectionMatrix();
+    if (isPortrait) {
+      // 竖屏高俯角（70°）拉大纵深占比，按前角外框水平 94.5% 占宽求视距（左右留 >=12px，纵占约 56%-60%）
+      const fovDeg = 62;
+      const pitchRad = THREE.MathUtils.degToRad(70);
+      const tanHalfH = Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5)) * Math.max(aspect, 0.36);
+      const lookZ = 0.28;
+      const frontDeltaZ = 9.6 - lookZ;
+      const reqFrontDist = 7.82 / (0.945 * tanHalfH);
+      const dist = reqFrontDist + frontDeltaZ * Math.cos(pitchRad);
 
-    baseCamPos.set(0, CAM_BASE_Y * distScale, CAM_BASE_Z * distScale + portraitZShift * 0.45);
-    baseCamLook.set(0, 0, CAM_LOOK_Z + portraitZShift);
+      camera.fov = fovDeg;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+
+      baseCamPos.set(0, dist * Math.sin(pitchRad), lookZ + dist * Math.cos(pitchRad));
+      baseCamLook.set(0, 0, lookZ);
+    } else {
+      const fovDeg = isNarrow
+        ? THREE.MathUtils.lerp(52, CAM_BASE_FOV, THREE.MathUtils.clamp((aspect - 0.78) / 0.27, 0, 1))
+        : CAM_BASE_FOV;
+      const tanHalfH = Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5)) * Math.max(aspect, 0.6);
+      const distScale = isNarrow ? Math.max(1.0, 8.2 / (19.8 * tanHalfH)) : 1.0;
+
+      camera.fov = fovDeg;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+
+      baseCamPos.set(0, CAM_BASE_Y * distScale, CAM_BASE_Z * distScale);
+      baseCamLook.set(0, 0, CAM_LOOK_Z);
+    }
+
+    baseCamDir.copy(baseCamLook).sub(baseCamPos).normalize();
     if (!customCamActive) {
       camera.position.copy(baseCamPos);
       camera.lookAt(baseCamLook);
@@ -524,6 +545,19 @@ export function createStageRenderer(container) {
     compositeMat.uniforms.uAspect.value = aspect;
   }
 
+  /** 使用无抖动基准机位将屏幕 clientX 精确逆投影到挡板滑轨平面，实现 1:1 零视差跟手控板 */
+  function clientXToArenaX(clientX, planeY = 0.34, planeZ = 7.70) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 1) return 0;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const w0 = (0 - baseCamPos.x) * baseCamDir.x
+      + (planeY - baseCamPos.y) * baseCamDir.y
+      + (planeZ - baseCamPos.z) * baseCamDir.z;
+    const projX = Math.max(camera.projectionMatrix.elements[0], 0.01);
+    return (ndcX * Math.max(1.0, w0)) / projX;
+  }
+
+  /** 按最新容器尺寸重建场景与四级 Bloom 渲染目标并刷新相机 */
   function resize(w, h) {
     viewportW = Math.max(2, Math.floor(w));
     viewportH = Math.max(2, Math.floor(h));
@@ -568,7 +602,7 @@ export function createStageRenderer(container) {
     camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
   }
 
-  /** 启动一次性 PSO 预热：绑定 sceneRT 且确保实例池 count>=1 真正编译全部着色器 */
+  /** 启动一次性 PSO 预热：绑定 sceneRT 并同步编译主场景、Bloom 提取/模糊与终合成全部管线 */
   function compileWarmup(warmupHook) {
     const restore = typeof warmupHook === 'function' ? warmupHook() : null;
     renderer.setRenderTarget(sceneRT);
@@ -576,11 +610,22 @@ export function createStageRenderer(container) {
     renderer.clear();
     renderer.compile(scene, camera);
     renderer.render(scene, camera);
+
+    extractMat.uniforms.uSceneTex.value = sceneRT.texture;
+    renderer.setRenderTarget(bloomA[0]);
+    renderer.render(extractScene, fsCam);
+
+    blurMat.uniforms.uTex.value = bloomA[0].texture;
+    blurMat.uniforms.uTexelStep.value.set(1 / Math.max(1, bloomA[0].width), 0);
+    renderer.setRenderTarget(bloomB[0]);
+    renderer.render(blurScene, fsCam);
+
     renderer.setRenderTarget(null);
     renderer.render(compositeScene, fsCam);
     if (typeof restore === 'function') restore();
   }
 
+  /** 执行完整三阶段渲染（主场景 HDR → 4 级 Bloom 金字塔 → 显示空间星云终合成） */
   function renderFrame({ timeSec, dangerFlash = 0, pulseFlash = 0, shakeAmt = 0, frameMs = 16 }) {
     // 自适应 DPR 保护（连续 45 帧超过 20ms 时自动降阶保 60+ FPS）
     if (frameMs > 20.5 && dprCap > 1.05) {
@@ -650,6 +695,7 @@ export function createStageRenderer(container) {
     lastDrawCalls = renderer.info.render.calls;
   }
 
+  /** 释放全部离屏渲染目标、PMREM 纹理与着色器材质显存 */
   function dispose() {
     sceneRT.dispose();
     for (let i = 0; i < 4; i += 1) {
@@ -671,6 +717,7 @@ export function createStageRenderer(container) {
     scene,
     camera,
     resize,
+    clientXToArenaX,
     setTheme,
     setCameraOverride,
     syncLightPool,
