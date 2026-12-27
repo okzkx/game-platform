@@ -421,8 +421,8 @@ export function createTowerBuilder(scene) {
   let activePaletteId = 'terracotta';
 
   function makeCeramicMat(rgb01, isEaves = false) {
-    const col = new THREE.Color().setRGB(rgb01[0], rgb01[1], rgb01[2]);
-    if (isEaves) col.multiplyScalar(0.92);
+    const col = new THREE.Color().setRGB(rgb01[0], rgb01[1], rgb01[2], THREE.SRGBColorSpace);
+    if (isEaves) col.multiplyScalar(0.84);
     return new THREE.MeshStandardMaterial({
       color: col,
       vertexColors: true,
@@ -549,13 +549,13 @@ export function createTowerBuilder(scene) {
     for (let i = 0; i < placedRecords.length && i < world.layers.length; i += 1) {
       const rgb = world.layers[i].colorRgb;
       const rec = placedRecords[i];
-      rec.mainMat.color.setRGB(rgb[0], rgb[1], rgb[2]);
-      if (rec.eavesMat) rec.eavesMat.color.setRGB(rgb[0] * 0.92, rgb[1] * 0.92, rgb[2] * 0.92);
+      rec.mainMat.color.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
+      if (rec.eavesMat) rec.eavesMat.color.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace).multiplyScalar(0.84);
     }
     if (activeRecord && world.activeSlab) {
       const rgb = world.activeSlab.colorRgb;
-      activeRecord.mainMat.color.setRGB(rgb[0], rgb[1], rgb[2]);
-      if (activeRecord.eavesMat) activeRecord.eavesMat.color.setRGB(rgb[0] * 0.92, rgb[1] * 0.92, rgb[2] * 0.92);
+      activeRecord.mainMat.color.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
+      if (activeRecord.eavesMat) activeRecord.eavesMat.color.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace).multiplyScalar(0.84);
     }
   }
 

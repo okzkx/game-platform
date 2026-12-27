@@ -345,7 +345,7 @@ export function createVfxAndEnv(scene) {
     // 1. 柔边体积飘云（围绕当前焦点高度循环分层飘移）
     const cloudVis = atmo.cloudWeight > 0.04;
     if (cloudVis) {
-      cloudMat.color.setRGB(atmo.cloudTint[0], atmo.cloudTint[1], atmo.cloudTint[2]);
+      cloudMat.color.setRGB(atmo.cloudTint[0], atmo.cloudTint[1], atmo.cloudTint[2], THREE.SRGBColorSpace);
       cloudMat.opacity = 0.68 * atmo.cloudWeight;
       let cc = 0;
       for (let i = 0; i < MAX_CLOUDS; i += 1) {
