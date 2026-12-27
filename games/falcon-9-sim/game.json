@@ -1,0 +1,23 @@
+{
+  "id": "falcon-9-sim",
+  "designOriginId": "design_bb7fae3d0ca9c0c9",
+  "name": "猎鹰九号发射与回收",
+  "subtitle": "Falcon 9 Sim · 0→120 km 对数深度轨道发射、级间分离与海上无人船精准回收仿真",
+  "description": "SpaceX 直播纪录片级 3D 航天仿真器：采用 Float64 浮动原点与对数深度缓冲实现 0→120 km 零闪烁跨尺度渲染，在 84 秒紧凑全流程中亲历 LC-39A 水冷雨淋与 9 梅林马赫环点火离架、Max-Q 凝结云锥、MECO 分离俯瞰地球弧线、红热 MVac 真空大羽流与双瓣整流罩弹开露 60 星链，以及一级 180° 氮气 RCS 翻转、展钛格栅舵与 600m Hover-Slam 展腿稳落大西洋 X 靶心，支持任意时间轴跳段与手动着陆微调挑战。",
+  "category": "航天仿真",
+  "engine": "Three.js r175",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "accentColor": "#1b68c4",
+  "tags": ["Three.js", "3D", "航天仿真", "对数深度", "猎鹰九号", "物理模拟", "离线"],
+  "controls": [
+    { "key": "1 / 2 / 3 / 4 / 5", "action": "一键切换 5 导演机位（发射台 / 长焦 / 工程相机 / 回收+画中画 / 自由环绕）" },
+    { "key": "点击 / 拖动底部时间轴", "action": "瞬时确定性跳转至 7 大任务阶段（IGNITION → LANDING）零残影" },
+    { "key": "Space", "action": "播放与暂停定格（暂停态仍可切机位、环绕检视与拖时间轴）" },
+    { "key": "M + WASD / 方向键", "action": "开启手动着陆微调挑战，在 600m Hover-Slam 段微调水平落点（Shift/Ctrl 调推力）" },
+    { "key": "鼠标拖拽 / 滚轮", "action": "360° 自由轨道环绕与缩放检视火箭、发射场与 ASDS 无人船" },
+    { "key": "R", "action": "一键重置至 T-10s 重新发射" }
+  ],
+  "author": "game-platform",
+  "version": "1.0.0"
+}
