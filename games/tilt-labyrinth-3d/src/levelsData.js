@@ -213,7 +213,7 @@ export const LEVELS = Object.freeze([
     keys: [],
     coins: [
       { id: 'c1', x: -4.2, z: -0.9 },
-      { id: 'c2', x: 0.0, z: 0.0 },
+      { id: 'c2', x: 0.72, z: 0.0 },
       { id: 'c3', x: 4.2, z: 0.9 },
     ],
   },
@@ -310,7 +310,7 @@ export const LEVELS = Object.freeze([
     ],
     coins: [
       { id: 'c1', x: -3.9, z: -2.2 },
-      { id: 'c2', x: 0.1, z: 0.0 },
+      { id: 'c2', x: 0.72, z: 0.0 },
       { id: 'c3', x: 3.9, z: 1.4 },
     ],
   },

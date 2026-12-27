@@ -94,10 +94,13 @@
         <div class="touch-knob" id="touchKnob"></div>
       </div>
       <div class="touch-side">
-        <span class="touch-tip">拖动黄铜盘倾转迷宫</span>
+        <span class="touch-tip">拖动铜盘倾转</span>
         <button type="button" class="touch-reset-btn" id="btnTouchReset">重置本关</button>
       </div>
     </div>
+
+    <!-- 通关微暗柔焦背景遮罩（保持顶部 HUD 原色可读） -->
+    <div class="win-backdrop hidden" id="winBackdrop"></div>
 
     <!-- 三星通关手账浮卡 -->
     <section class="win-card hidden" id="winCard" data-hud-interactive="true" aria-label="关卡完成结算">

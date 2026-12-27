@@ -349,7 +349,7 @@ export function stepMarbleSubstep(sim, input, dt, events = null) {
     sim.ball.x += (sim.fallHoleX - sim.ball.x) * pull;
     sim.ball.z += (sim.fallHoleZ - sim.ball.z) * pull;
     sim.ball.vy -= 26.0 * dt;
-    sim.ball.y = Math.max(-HOLE_DEPTH + BALL_R * 0.6, sim.ball.y + sim.ball.vy * dt);
+    sim.ball.y = Math.max(-HOLE_DEPTH + BALL_R, sim.ball.y + sim.ball.vy * dt);
     if (sim.fallTimer >= 0.48) {
       respawnMarbleAtStart(sim);
       if (events) events.push({ type: 'respawn' });
@@ -418,14 +418,16 @@ export function stepMarbleSubstep(sim, input, dt, events = null) {
         if (br.axis === 'x') ball.vz += restore * dt;
         else ball.vx += restore * dt;
       } else {
-        // 脱轨坠入深峡
+        // 脱轨坠入深峡：落点钳位于峡槽内壁以内，避免下落过程切穿浅橡木槽边
         sim.status = 'falling';
         sim.fallTimer = 0;
-        sim.fallHoleX = ball.x;
-        sim.fallHoleZ = ball.z;
+        const innerHalfW = Math.max(0.05, ch.w * 0.5 - BALL_R - 0.04);
+        const innerHalfD = Math.max(0.05, ch.d * 0.5 - BALL_R - 0.04);
+        sim.fallHoleX = clamp(ball.x, ch.x - innerHalfW, ch.x + innerHalfW);
+        sim.fallHoleZ = clamp(ball.z, ch.z - innerHalfD, ch.z + innerHalfD);
         sim.falls += 1;
         ball.vy = -1.6;
-        if (events) events.push({ type: 'fall', kind: 'chasm', x: ball.x, z: ball.z });
+        if (events) events.push({ type: 'fall', kind: 'chasm', x: sim.fallHoleX, z: sim.fallHoleZ });
         return;
       }
     }

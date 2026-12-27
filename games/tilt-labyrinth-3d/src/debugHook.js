@@ -132,7 +132,7 @@ export function attachDebugHook(api) {
       loadLevel(5, true);
       const sim = getSim();
       sim.onBridge = true;
-      sim.ball.x = -0.32;
+      sim.ball.x = -0.58;
       sim.ball.z = 0.0;
       sim.ball.y = BALL_R + BRIDGE_LIFT_Y;
       sim.tiltX = 0.0;
@@ -155,12 +155,48 @@ export function attachDebugHook(api) {
       sim.keys.forEach((k) => { k.collected = true; });
       sim.portalUnlocked = true;
       sim.pads[0].pressed = true;
-      sim.gates[0].openProgress = 0.82;
+      sim.gates[0].openProgress = 0.48;
       sim.turnstiles[0].angle = 0.95;
       sim.ball.x = 3.55;
       sim.ball.z = 2.45;
       sim.tiltX = 0.04;
       sim.tiltZ = -0.05;
+      setPaused(true, true);
+      renderSingleFrame(true);
+      return getState();
+    }
+
+    if (name === 'v8b_gate_astrolabe_closeup') {
+      setTheme('light');
+      setMarble('chrome');
+      loadLevel(7, true);
+      const sim = getSim();
+      sim.keys.forEach((k) => { k.collected = true; });
+      sim.portalUnlocked = true;
+      sim.pads[0].pressed = true;
+      sim.gates[0].openProgress = 0.28;
+      sim.ball.x = 3.55;
+      sim.ball.z = 2.05;
+      r.setCustomCamera({
+        pos: [4.55, 3.85, 5.25],
+        target: [3.25, 0.30, 1.05],
+        fov: 38,
+      });
+      setPaused(true, true);
+      renderSingleFrame(true);
+      return getState();
+    }
+
+    if (name === 'v12_max_tilt_corners') {
+      // 四角极限满倾 ±11.5° 验收（重点验证右下角与全板面零底面穿模）
+      setTheme('light');
+      setMarble('brass');
+      loadLevel(7, true);
+      const sim = getSim();
+      sim.tiltX = (11.5 * Math.PI) / 180;
+      sim.tiltZ = -(11.5 * Math.PI) / 180;
+      sim.ball.x = 4.2;
+      sim.ball.z = 2.6;
       setPaused(true, true);
       renderSingleFrame(true);
       return getState();

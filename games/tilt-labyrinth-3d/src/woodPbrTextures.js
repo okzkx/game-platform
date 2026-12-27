@@ -1,5 +1,5 @@
 /**
- * 离屏程序化木艺金属 PBR 纹理工厂：黑胡桃/浅橡木年轮与 Sobel 法线、拉丝黄铜、滚花旋钮、铭牌、三滚珠标记与翡翠漩涡。
+ * 离屏程序化木艺金属 PBR 纹理工厂：无缝可平铺黑胡桃直纹与浅橡木细腻年轮、Sobel 法线、拉丝黄铜、滚花、铭牌与三滚珠贴图。
  */
 
 import * as THREE from 'three';
@@ -12,83 +12,96 @@ function makePrng(seed) {
   };
 }
 
-function hash2(ix, iy, seed) {
-  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+function hash2Periodic(ix, iy, px, py, seed) {
+  const x = ((ix % px) + px) % px;
+  const y = ((iy % py) + py) % py;
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) >>> 0;
   n = Math.imul(n, 1274126177) >>> 0;
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-function valueNoise2D(x, y, seed) {
+/** 严格二维周期性值噪声（u/v 平铺零接缝） */
+function valueNoisePeriodic(u, v, px, py, seed) {
+  const x = u * px;
+  const y = v * py;
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
   const fy = y - iy;
   const ux = fx * fx * (3 - 2 * fx);
   const uy = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy, seed);
-  const b = hash2(ix + 1, iy, seed);
-  const c = hash2(ix, iy + 1, seed);
-  const d = hash2(ix + 1, iy + 1, seed);
+  const a = hash2Periodic(ix, iy, px, py, seed);
+  const b = hash2Periodic(ix + 1, iy, px, py, seed);
+  const c = hash2Periodic(ix, iy + 1, px, py, seed);
+  const d = hash2Periodic(ix + 1, iy + 1, px, py, seed);
   return (a + (b - a) * ux) + ((c - a) + (a - b - c + d) * ux) * uy;
 }
 
-function fbm2(x, y, seed) {
+function fbmPeriodic(u, v, px, py, seed) {
   return (
-    valueNoise2D(x, y, seed) * 0.56
-    + valueNoise2D(x * 2.03 + 7.1, y * 2.03 + 3.7, seed + 17) * 0.28
-    + valueNoise2D(x * 4.11 + 13.3, y * 4.11 + 9.2, seed + 31) * 0.16
+    valueNoisePeriodic(u, v, px, py, seed) * 0.58
+    + valueNoisePeriodic(u, v, px * 2, py * 2, seed + 17) * 0.28
+    + valueNoisePeriodic(u, v, px * 4, py * 4, seed + 31) * 0.14
   );
 }
 
-/** 离屏生成带年轮域扭曲、导管细纹、Sobel 法线与年轮同步粗糙度的木纹 PBR 贴图组 */
+/** 离屏生成无缝直纹胡桃木/浅橡木 PBR 贴图组（低振幅年轮 + 域扰动 + 高频细导管纹 + Sobel 法线） */
 function generateWoodTextureSet({
-  size = 512,
-  ringFreq = 20,
-  warpAmp = 0.08,
-  poreRate = 0.012,
-  darkRgb = [48, 28, 16],
-  midRgb = [84, 52, 31],
-  lightRgb = [118, 76, 48],
-  roughRange = [0.44, 0.62],
+  width = 1024,
+  height = 512,
+  ringFreq = 9,
+  ringAmp = 0.22,
+  warpAmp = 0.14,
+  fiberAmp = 0.14,
+  poreRate = 0.004,
+  normalStrength = 0.95,
+  darkRgb = [62, 38, 24],
+  midRgb = [88, 55, 34],
+  lightRgb = [110, 69, 41],
+  roughRange = [0.46, 0.64],
   inlayGrid = false,
   seed = 101,
 }) {
   const cCanvas = document.createElement('canvas');
-  cCanvas.width = size;
-  cCanvas.height = size;
+  cCanvas.width = width;
+  cCanvas.height = height;
   const cCtx = cCanvas.getContext('2d');
-  const cImg = cCtx.createImageData(size, size);
+  const cImg = cCtx.createImageData(width, height);
 
   const nCanvas = document.createElement('canvas');
-  nCanvas.width = size;
-  nCanvas.height = size;
+  nCanvas.width = width;
+  nCanvas.height = height;
   const nCtx = nCanvas.getContext('2d');
-  const nImg = nCtx.createImageData(size, size);
+  const nImg = nCtx.createImageData(width, height);
 
   const rCanvas = document.createElement('canvas');
-  rCanvas.width = size;
-  rCanvas.height = size;
+  rCanvas.width = width;
+  rCanvas.height = height;
   const rCtx = rCanvas.getContext('2d');
-  const rImg = rCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(width, height);
 
-  const heightBuf = new Float32Array(size * size);
+  const heightBuf = new Float32Array(width * height);
   const rand = makePrng(seed * 7919);
 
-  for (let y = 0; y < size; y += 1) {
-    const v = y / size;
-    for (let x = 0; x < size; x += 1) {
-      const u = x / size;
-      // 沿板长拉伸纤维并施加低频有机域扭曲，年轮对比度 >= 14%
-      const warp = (fbm2(u * 3.2, v * 8.5, seed) - 0.5) * warpAmp * 14.0;
-      const radial = (v * ringFreq) + warp + Math.sin(u * Math.PI * 2.0) * 0.65;
-      const wave = 0.5 + 0.5 * Math.sin(radial * Math.PI * 2.0);
-      const sharpRing = Math.pow(wave, 1.55);
-      const fineFiber = (fbm2(u * 6.0, v * 46.0, seed + 53) - 0.5) * 0.24;
-      const pore = rand() < poreRate ? -0.26 : 0.0;
+  for (let y = 0; y < height; y += 1) {
+    const v = y / height;
+    for (let x = 0; x < width; x += 1) {
+      const u = x / width;
+      // 沿长轴 u 伸展的柔和木纹：低频域扰动打破等距条纹 + 多尺度细纤维导管纹
+      const lowWarp = (fbmPeriodic(u, v, 2, 4, seed) - 0.5) * warpAmp * 3.8;
+      const microWarp = (valueNoisePeriodic(u, v, 4, 16, seed + 41) - 0.5) * 0.22;
+      const ringCoord = (v * ringFreq) + lowWarp + microWarp;
+      const ringWave = 0.5 + 0.5 * Math.sin(ringCoord * Math.PI * 2.0);
+      const gentleRing = (Math.pow(ringWave, 1.35) - 0.5) * 2.0 * ringAmp;
 
-      const t = Math.max(0, Math.min(1, sharpRing * 0.82 + 0.14 + fineFiber + pore));
-      heightBuf[y * size + x] = t;
+      // 高频沿长轴木纤维与柔和整板色差
+      const fineFiber = (valueNoisePeriodic(u, v, 6, 96, seed + 53) - 0.5) * fiberAmp;
+      const plankTone = (fbmPeriodic(u, v, 2, 6, seed + 79) - 0.5) * 0.22;
+      const pore = rand() < poreRate ? -0.14 : 0.0;
+
+      const t = Math.max(0, Math.min(1, 0.52 + gentleRing + fineFiber + plankTone + pore));
+      heightBuf[y * width + x] = t;
 
       let r;
       let g;
@@ -105,7 +118,7 @@ function generateWoodTextureSet({
         b = midRgb[2] + (lightRgb[2] - midRgb[2]) * k;
       }
 
-      const idx = (y * size + x) * 4;
+      const idx = (y * width + x) * 4;
       cImg.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
       cImg.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
       cImg.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
@@ -123,52 +136,51 @@ function generateWoodTextureSet({
   cCtx.putImageData(cImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
 
-  // 浅橡木迷宫内板叠加极雅古铜路线刻度线与四角星准十字
+  // 浅橡木迷宫内板叠加淡雅古铜坐标细线与双嵌边线（透明度 0.06，突出橡木直纹而不似方格纸）
   if (inlayGrid) {
     cCtx.save();
-    cCtx.strokeStyle = 'rgba(128, 92, 54, 0.24)';
+    cCtx.strokeStyle = 'rgba(116, 82, 42, 0.06)';
     cCtx.lineWidth = 1.25;
     const cols = 12;
     const rows = 9;
     for (let i = 1; i < cols; i += 1) {
-      const px = (i / cols) * size;
+      const px = (i / cols) * width;
       cCtx.beginPath();
-      cCtx.moveTo(px, 14);
-      cCtx.lineTo(px, size - 14);
+      cCtx.moveTo(px, 16);
+      cCtx.lineTo(px, height - 16);
       cCtx.stroke();
     }
     for (let j = 1; j < rows; j += 1) {
-      const py = (j / rows) * size;
+      const py = (j / rows) * height;
       cCtx.beginPath();
-      cCtx.moveTo(14, py);
-      cCtx.lineTo(size - 14, py);
+      cCtx.moveTo(16, py);
+      cCtx.lineTo(width - 16, py);
       cCtx.stroke();
     }
-    // 周边精细古铜双嵌框
-    cCtx.strokeStyle = 'rgba(138, 102, 52, 0.42)';
+    cCtx.strokeStyle = 'rgba(128, 92, 46, 0.22)';
     cCtx.lineWidth = 2.0;
-    cCtx.strokeRect(10, 10, size - 20, size - 20);
+    cCtx.strokeRect(12, 12, width - 24, height - 24);
     cCtx.restore();
   }
 
-  // 3×3 Sobel 梯度烘焙法线图（强度 2.0）
-  for (let y = 0; y < size; y += 1) {
-    const ym = (y - 1 + size) % size;
-    const yp = (y + 1) % size;
-    for (let x = 0; x < size; x += 1) {
-      const xm = (x - 1 + size) % size;
-      const xp = (x + 1) % size;
+  // 3×3 Sobel 梯度烘焙无缝周期法线图
+  for (let y = 0; y < height; y += 1) {
+    const ym = (y - 1 + height) % height;
+    const yp = (y + 1) % height;
+    for (let x = 0; x < width; x += 1) {
+      const xm = (x - 1 + width) % width;
+      const xp = (x + 1) % width;
       const gx = (
-        heightBuf[ym * size + xp] + 2 * heightBuf[y * size + xp] + heightBuf[yp * size + xp]
-        - heightBuf[ym * size + xm] - 2 * heightBuf[y * size + xm] - heightBuf[yp * size + xm]
-      ) * 1.45;
+        heightBuf[ym * width + xp] + 2 * heightBuf[y * width + xp] + heightBuf[yp * width + xp]
+        - heightBuf[ym * width + xm] - 2 * heightBuf[y * width + xm] - heightBuf[yp * width + xm]
+      ) * normalStrength;
       const gy = (
-        heightBuf[yp * size + xm] + 2 * heightBuf[yp * size + x] + heightBuf[yp * size + xp]
-        - heightBuf[ym * size + xm] - 2 * heightBuf[ym * size + x] - heightBuf[ym * size + xp]
-      ) * 1.45;
+        heightBuf[yp * width + xm] + 2 * heightBuf[yp * width + x] + heightBuf[yp * width + xp]
+        - heightBuf[ym * width + xm] - 2 * heightBuf[ym * width + x] - heightBuf[ym * width + xp]
+      ) * normalStrength;
       const gz = 1.0;
       const inv = 1 / Math.hypot(gx, gy, gz);
-      const idx = (y * size + x) * 4;
+      const idx = (y * width + x) * 4;
       nImg.data[idx] = Math.round(((-gx * inv) * 0.5 + 0.5) * 255);
       nImg.data[idx + 1] = Math.round(((-gy * inv) * 0.5 + 0.5) * 255);
       nImg.data[idx + 2] = Math.round(((gz * inv) * 0.5 + 0.5) * 255);
@@ -178,7 +190,7 @@ function generateWoodTextureSet({
   nCtx.putImageData(nImg, 0, 0);
 
   const map = new THREE.CanvasTexture(cCanvas);
-  map.colorSpace = THREE.SRGBColorSpace; // C07：漫反射贴图显式标 sRGB 进真线性光照
+  map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 4;
@@ -261,7 +273,43 @@ function createKnurlNormalMap() {
   return tex;
 }
 
-/** 离屏生成 3 种滚珠自带视觉滚动标记贴图（让 v = ω × R 真四元数滚动一眼可辨） */
+/** 离屏生成拉丝铬钢滚珠细密纬向车削法线贴图（细腻同心车削反光，无标尺/接缝感） */
+function createChromeLatheNormalMap() {
+  const w = 256;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const rand = makePrng(202619);
+  const rowShift = new Float32Array(h);
+  for (let y = 0; y < h; y += 1) {
+    rowShift[y] = (rand() - 0.5) * 0.55 + Math.sin(y * 0.85) * 0.35;
+  }
+  for (let y = 0; y < h; y += 1) {
+    const ym = (y - 1 + h) % h;
+    const yp = (y + 1) % h;
+    const dy = (rowShift[yp] - rowShift[ym]) * 0.65;
+    const inv = 1 / Math.hypot(0, dy, 1.0);
+    const ny = Math.round(((-dy * inv) * 0.5 + 0.5) * 255);
+    const nz = Math.round((inv * 0.5 + 0.5) * 255);
+    for (let x = 0; x < w; x += 1) {
+      const idx = (y * w + x) * 4;
+      img.data[idx] = 128;
+      img.data[idx + 1] = ny;
+      img.data[idx + 2] = nz;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** 离屏生成 3 种滚珠自带视觉滚动标记贴图（让 v = ω × R 真四元数滚动自然可辨） */
 function createMarbleTextures() {
   const mk = (drawFn, isColor = true) => {
     const c = document.createElement('canvas');
@@ -275,41 +323,40 @@ function createMarbleTextures() {
     return tex;
   };
 
-  // 1. 拉丝铬钢：赤道精致哑光拉丝刻度带 + 两道精工子午微刻线（明度差柔和却清晰可见滚动）
+  // 1. 拉丝铬钢：极简精磨轴承镜面 + 柔和细腻同心纬向拉丝带与微珠点（自然呈现转动、零标尺接缝感）
   const chromeMap = mk((ctx, w, h) => {
-    ctx.fillStyle = '#e7edf4';
+    ctx.fillStyle = '#eff2f7';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#cfd8e4';
-    ctx.fillRect(0, h * 0.44, w, h * 0.12);
-    ctx.strokeStyle = '#9aa8ba';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, h * 0.44);
-    ctx.lineTo(w, h * 0.44);
-    ctx.moveTo(0, h * 0.56);
-    ctx.lineTo(w, h * 0.56);
-    ctx.stroke();
-    // 刻度刻槽
-    ctx.fillStyle = '#8b99ab';
-    for (let i = 0; i < 16; i += 1) {
-      const px = (i / 16) * w;
-      ctx.fillRect(px, h * 0.46, 3, h * 0.08);
+    const rand = makePrng(98123);
+    for (let y = 0; y < h; y += 2) {
+      const a = 0.015 + rand() * 0.03;
+      ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(170,180,196,${a})`;
+      ctx.fillRect(0, y, w, 1);
     }
-    // 两条子午细线
-    ctx.fillStyle = 'rgba(120, 134, 152, 0.55)';
-    ctx.fillRect(w * 0.25, 0, 4, h);
-    ctx.fillRect(w * 0.75, 0, 4, h);
+    const band = ctx.createLinearGradient(0, h * 0.43, 0, h * 0.57);
+    band.addColorStop(0.0, 'rgba(180,190,204,0.0)');
+    band.addColorStop(0.5, 'rgba(176,186,202,0.16)');
+    band.addColorStop(1.0, 'rgba(180,190,204,0.0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(0, h * 0.43, w, h * 0.14);
+    // 3 枚极细激光磨砂微星点，滚转时轻巧体现角速度而不破坏球面纯粹感
+    ctx.fillStyle = 'rgba(136, 148, 165, 0.28)';
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.arc(((i + 0.5) / 3) * w, h * 0.5, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   });
 
-  // 2. 暖金黄铜：3 条深古铜经线刻纹与赤道细环
+  // 2. 暖金黄铜：柔和抛光金底 + 3 条优雅古铜螺旋微纹
   const brassMap = mk((ctx, w, h) => {
-    ctx.fillStyle = '#e5b963';
+    ctx.fillStyle = '#e8be66';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#9c742d';
+    ctx.fillStyle = 'rgba(154, 112, 42, 0.42)';
     for (let i = 0; i < 3; i += 1) {
-      ctx.fillRect((i / 3) * w + 18, 0, 6, h);
+      ctx.fillRect((i / 3) * w + 18, 0, 5, h);
     }
-    ctx.fillStyle = '#b68937';
+    ctx.fillStyle = 'rgba(178, 132, 52, 0.34)';
     ctx.fillRect(0, h * 0.47, w, h * 0.06);
   });
 
@@ -337,43 +384,46 @@ function createMarbleTextures() {
     ctx.stroke();
   });
 
-  return { chromeMap, brassMap, obsidianMap };
+  const chromeNormal = createChromeLatheNormalMap();
+  return { chromeMap, chromeNormal, brassMap, obsidianMap };
 }
 
-/** 离屏生成外箱前缘古铜铭牌贴图（LABYRINTH NO.01） */
-function createPlaqueTexture() {
+/** 离屏生成外箱压印黄铜铭牌（LABYRINTH NO.01）及凹凸法线贴图 */
+function createPlaqueTextures() {
+  const w = 512;
+  const h = 128;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 112;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 512, 112);
-  grad.addColorStop(0, '#c89e4e');
-  grad.addColorStop(0.5, '#e2be70');
-  grad.addColorStop(1, '#b58b3d');
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#c89b44');
+  grad.addColorStop(0.5, '#ebd088');
+  grad.addColorStop(1, '#b08232');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 112);
+  ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = '#694a1c';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(8, 8, 496, 96);
+  ctx.strokeStyle = '#5c3e12';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
 
-  // 两端固定小铜钉
-  for (const cx of [28, 484]) {
+  for (const cx of [30, w - 30]) {
     ctx.beginPath();
-    ctx.arc(cx, 56, 8, 0, Math.PI * 2);
-    ctx.fillStyle = '#7c5922';
+    ctx.arc(cx, h / 2, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#6c4b16';
     ctx.fill();
   }
 
-  ctx.fillStyle = '#33200c';
-  ctx.font = '700 32px Georgia, serif';
+  ctx.fillStyle = '#241406';
+  ctx.font = '700 40px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('LABYRINTH  NO.01', 256, 58);
+  ctx.fillText('LABYRINTH NO.01', w / 2, h / 2 + 2);
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return { map };
 }
 
 /** 离屏生成柔接触暗影（128px 径向高斯，用于滚球贴板暗影与外箱桌面投射影） */
@@ -436,28 +486,38 @@ function createPortalVortexTexture() {
 
 /** 创建全游戏共享的离屏木艺金属 PBR 纹理库并统一提供 dispose() */
 export function createWoodPbrTextures() {
+  // 北美黑胡桃深巧克力直纹（精准中性深棕核桃色，日间受光顶面稳落 #4A2C1C-#5A3622，与封面高度统一）
   const walnut = generateWoodTextureSet({
-    size: 512,
-    ringFreq: 20,
-    warpAmp: 0.085,
-    poreRate: 0.012,
-    darkRgb: [46, 26, 14],
-    midRgb: [86, 54, 32],
-    lightRgb: [128, 84, 52],
-    roughRange: [0.42, 0.58],
+    width: 1024,
+    height: 512,
+    ringFreq: 6,
+    ringAmp: 0.18,
+    warpAmp: 0.08,
+    fiberAmp: 0.18,
+    poreRate: 0.003,
+    normalStrength: 0.85,
+    darkRgb: [24, 15, 9],
+    midRgb: [45, 29, 18],
+    lightRgb: [65, 43, 27],
+    roughRange: [0.74, 0.86],
     inlayGrid: false,
     seed: 1901,
   });
 
+  // 温润浅橡木迷宫底板（强化自然直纹纤维对比度 15%，温和柔和不似纸面或沙丘）
   const oak = generateWoodTextureSet({
-    size: 512,
-    ringFreq: 13,
-    warpAmp: 0.075,
-    poreRate: 0.006,
-    darkRgb: [164, 124, 72],
-    midRgb: [198, 158, 102],
-    lightRgb: [224, 192, 138],
-    roughRange: [0.46, 0.62],
+    width: 1024,
+    height: 512,
+    ringFreq: 9,
+    ringAmp: 0.14,
+    warpAmp: 0.13,
+    fiberAmp: 0.15,
+    poreRate: 0.003,
+    normalStrength: 0.65,
+    darkRgb: [190, 156, 102],
+    midRgb: [212, 182, 130],
+    lightRgb: [230, 206, 158],
+    roughRange: [0.60, 0.72],
     inlayGrid: true,
     seed: 1907,
   });
@@ -465,7 +525,7 @@ export function createWoodPbrTextures() {
   const brassRoughness = createBrushedBrassRoughness();
   const knurlNormal = createKnurlNormalMap();
   const marbles = createMarbleTextures();
-  const plaqueMap = createPlaqueTexture();
+  const plaque = createPlaqueTextures();
   const contactShadowMap = createContactShadowTexture();
   const portalVortexMap = createPortalVortexTexture();
 
@@ -473,8 +533,8 @@ export function createWoodPbrTextures() {
     walnut.map, walnut.normalMap, walnut.roughnessMap,
     oak.map, oak.normalMap, oak.roughnessMap,
     brassRoughness, knurlNormal,
-    marbles.chromeMap, marbles.brassMap, marbles.obsidianMap,
-    plaqueMap, contactShadowMap, portalVortexMap,
+    marbles.chromeMap, marbles.chromeNormal, marbles.brassMap, marbles.obsidianMap,
+    plaque.map, contactShadowMap, portalVortexMap,
   ];
 
   function dispose() {
@@ -489,7 +549,7 @@ export function createWoodPbrTextures() {
     brassRoughness,
     knurlNormal,
     marbles,
-    plaqueMap,
+    plaqueMap: plaque.map,
     contactShadowMap,
     portalVortexMap,
     dispose,

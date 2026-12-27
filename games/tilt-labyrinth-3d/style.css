@@ -415,10 +415,10 @@ body[data-theme="dark"] .collect-chip {
 }
 
 .spirit-readout {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--ink-muted);
-  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 2px 9px;
   border-radius: 999px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -446,6 +446,17 @@ body[data-theme="dark"] .collect-chip {
   display: none;
 }
 
+/* 通关微暗柔焦背景遮罩（保持顶部 HUD 原色轻降不透明度而不发灰） */
+.win-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(40, 30, 20, 0.18);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 12;
+  pointer-events: auto;
+}
+
 /* 过关三星浮卡与暂停浮卡 */
 .win-card,
 .pause-card {
@@ -453,19 +464,34 @@ body[data-theme="dark"] .collect-chip {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  z-index: 20;
   width: min(360px, 90vw);
   padding: 20px 22px;
   border-radius: 16px;
-  background: var(--panel-bg);
+  background: rgba(252, 249, 239, 0.97);
   border: 1px solid var(--panel-border);
-  box-shadow: 0 18px 42px rgba(32, 18, 8, 0.24);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 18px 42px rgba(32, 18, 8, 0.26);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
   text-align: center;
+}
+
+body[data-theme="warm_beige"] .win-card,
+body[data-theme="warm_beige"] .pause-card {
+  background: rgba(246, 236, 208, 0.97);
+}
+
+body[data-theme="dark"] .win-card,
+body[data-theme="dark"] .pause-card {
+  background: rgba(26, 28, 38, 0.96);
+}
+
+body.win-open .hud-panel {
+  opacity: 0.72;
 }
 
 .win-eyebrow {
@@ -717,5 +743,52 @@ body[data-theme="dark"] .collect-chip {
     font-size: 11px;
     font-weight: 700;
     cursor: pointer;
+  }
+}
+
+@media (max-width: 400px) {
+  .hud-top-right {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .telemetry-row {
+    gap: 6px;
+  }
+  .m-k {
+    font-size: 8px;
+  }
+  .m-v {
+    font-size: 11px;
+  }
+  .controls-row {
+    gap: 4px;
+  }
+  .marble-picker {
+    gap: 4px;
+  }
+  .marble-dot {
+    width: 17px;
+    height: 17px;
+  }
+  .tool-divider {
+    margin: 0 1px;
+  }
+  .icon-btn {
+    width: 23px;
+    height: 23px;
+    border-radius: 6px;
+  }
+  .icon-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+  .touch-pad-bar {
+    right: 10px;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .touch-pad {
+    width: 92px;
+    height: 92px;
   }
 }
