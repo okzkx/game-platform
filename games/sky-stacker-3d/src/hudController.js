@@ -50,7 +50,8 @@ export function createHudController(callbacks = {}) {
     const txt = document.createElement('span');
     txt.textContent = pal.name;
     btn.append(dot, txt);
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.currentTarget.blur();
       if (typeof callbacks.onSelectPalette === 'function') callbacks.onSelectPalette(pid);
     });
     els.paletteDock.appendChild(btn);
@@ -70,13 +71,19 @@ export function createHudController(callbacks = {}) {
   let hidePauseOverlay = false;
   let pureView = false;
 
-  els.btnGuide.addEventListener('click', () => callbacks.onToggleGuide?.());
-  els.btnMute.addEventListener('click', () => callbacks.onToggleMute?.());
-  els.btnPause.addEventListener('click', () => callbacks.onTogglePause?.());
-  els.btnRestart.addEventListener('click', () => callbacks.onRestart?.());
-  els.btnPlayAgain.addEventListener('click', () => callbacks.onRestart?.());
-  els.btnResume.addEventListener('click', () => callbacks.onResume?.());
-  els.btnPureView.addEventListener('click', () => callbacks.onTogglePureView?.());
+  const bindClick = (el, fn) => {
+    el.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      fn?.();
+    });
+  };
+  bindClick(els.btnGuide, callbacks.onToggleGuide);
+  bindClick(els.btnMute, callbacks.onToggleMute);
+  bindClick(els.btnPause, callbacks.onTogglePause);
+  bindClick(els.btnRestart, callbacks.onRestart);
+  bindClick(els.btnPlayAgain, callbacks.onRestart);
+  bindClick(els.btnResume, callbacks.onResume);
+  bindClick(els.btnPureView, callbacks.onTogglePureView);
 
   function updateVisibility(phase) {
     els.body.dataset.phase = phase;
@@ -88,23 +95,21 @@ export function createHudController(callbacks = {}) {
     els.playCounter.classList.toggle('hidden', isTitle);
     els.showcaseBar.classList.toggle('hidden', !isGameOver);
     els.btnPureView.classList.toggle('hidden', !isGameOver);
-    // 局内隐藏底部色带栏保极简大留白；开屏、暂停与巡礼态随时可实时预览切换
-    const showPalette = isTitle || isGameOver || isPaused;
+    // 终局底部仅保留单层战报栏防遮云岛底座；开屏与普通暂停态显示四色带胶囊
+    const showPalette = isTitle || (isPaused && !hidePauseOverlay && !isGameOver);
     els.paletteDock.classList.toggle('hidden', !showPalette);
     els.pauseOverlay.classList.toggle('hidden', !(isPaused && !hidePauseOverlay && !isGameOver));
+    if (!isPlaying) {
+      els.streakPill.classList.add('hidden');
+    }
   }
 
   /** 同步每帧 HUD 数值、海拔区段、天幕明暗自动反色与黄金共鸣丝带 */
   function sync(world, atmo, bestLayers) {
-    if (world.phase !== lastPhase) {
+    const phaseChanged = world.phase !== lastPhase;
+    if (phaseChanged) {
       lastPhase = world.phase;
       updateVisibility(world.phase);
-      if (world.phase === 'gameover') {
-        els.goLayers.textContent = String(world.layersCount);
-        els.goScore.textContent = String(world.score);
-        els.goStreak.textContent = String(world.maxStreak);
-        els.goZone.textContent = atmo.zoneLabel;
-      }
     }
 
     if (world.layersCount !== lastLayers) {
@@ -128,7 +133,7 @@ export function createHudController(callbacks = {}) {
       els.bestVal.textContent = String(bestLayers);
     }
 
-    if (world.perfectStreak !== lastStreak) {
+    if (world.perfectStreak !== lastStreak || phaseChanged) {
       lastStreak = world.perfectStreak;
       const showStreak = world.phase === 'playing' && world.perfectStreak >= 2;
       els.streakPill.classList.toggle('hidden', !showStreak);
@@ -140,7 +145,13 @@ export function createHudController(callbacks = {}) {
     if (atmo.zoneLabel !== lastZoneLabel) {
       lastZoneLabel = atmo.zoneLabel;
       els.altitudeTag.textContent = `ALTITUDE · ${atmo.zoneLabel}`;
-      if (world.phase === 'gameover') els.goZone.textContent = atmo.zoneLabel;
+    }
+
+    if (world.phase === 'gameover') {
+      els.goLayers.textContent = String(world.layersCount);
+      els.goScore.textContent = String(world.score);
+      els.goStreak.textContent = String(world.maxStreak);
+      els.goZone.textContent = atmo.zoneLabel;
     }
 
     if (atmo.darkInk !== lastDarkInk) {
