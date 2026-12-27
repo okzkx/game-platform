@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <!-- 主火把无边界柔和 Chiaroscuro 暖金至虚空黑衰减光晕 -->
+    <radialGradient id="torchGlow" cx="372" cy="272" r="295" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffd070" stop-opacity="0.88"/>
+      <stop offset="14%" stop-color="#ff8b33" stop-opacity="0.64"/>
+      <stop offset="38%" stop-color="#7c3412" stop-opacity="0.32"/>
+      <stop offset="68%" stop-color="#1a1824" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="torchCoreGlow" cx="332" cy="236" r="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffd070" stop-opacity="0.95"/>
+      <stop offset="28%" stop-color="#ff8b33" stop-opacity="0.52"/>
+      <stop offset="62%" stop-color="#a83c0c" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="eyeGreen" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#52ff8a" stop-opacity="1"/>
+      <stop offset="40%" stop-color="#52ff8a" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#52ff8a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="slimeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3ce86b" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#1f8a45" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#1f8a45" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbPurple" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0a8ff" stop-opacity="0.95"/>
+      <stop offset="36%" stop-color="#b84dff" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#b84dff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="chestGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f2bd49" stop-opacity="0.86"/>
+      <stop offset="100%" stop-color="#f2bd49" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd070"/>
+      <stop offset="52%" stop-color="#f2bd49"/>
+      <stop offset="100%" stop-color="#9e6b18"/>
+    </linearGradient>
+    <linearGradient id="capeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8a2626"/>
+      <stop offset="55%" stop-color="#4e1318"/>
+      <stop offset="100%" stop-color="#1c080c"/>
+    </linearGradient>
+    <linearGradient id="armorGrad" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0%" stop-color="#d4884c"/>
+      <stop offset="30%" stop-color="#3f4656"/>
+      <stop offset="78%" stop-color="#1b202c"/>
+      <stop offset="100%" stop-color="#4c6494"/>
+    </linearGradient>
+    <linearGradient id="slashArc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8b33" stop-opacity="0"/>
+      <stop offset="48%" stop-color="#ffd070" stop-opacity="0.92"/>
+      <stop offset="86%" stop-color="#ff8b33" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#ff8b33" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="floorFade" cx="400" cy="322" r="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="gridMask">
+      <rect width="800" height="500" fill="url(#floorFade)"/>
+    </mask>
+  </defs>
+
+  <!-- 1. 虚空黑底 -->
+  <rect width="800" height="500" fill="#050508"/>
+
+  <!-- 2. 主火把 Chiaroscuro 暖金光圈 -->
+  <rect width="800" height="500" fill="url(#torchGlow)"/>
+
+  <!-- 3. 等距菱形地牢石砖网格（随离心自然淡入虚空） -->
+  <g stroke="#543e2c" stroke-width="1.5" mask="url(#gridMask)" opacity="0.88">
+    <path d="M100 350 L400 176 L700 350 L400 524 Z" fill="none"/>
+    <path d="M175 394 L475 220 M250 437 L550 263 M325 480 L625 306"/>
+    <path d="M175 306 L475 480 M250 263 L550 437 M325 220 L625 394"/>
+    <path d="M138 328 L438 502 M212 285 L512 459 M288 242 L588 416 M362 198 L662 372" opacity="0.55"/>
+    <path d="M138 372 L438 198 M212 416 L512 242 M288 459 L588 285 M362 502 L662 328" opacity="0.55"/>
+  </g>
+
+  <!-- 4. 暗处生态微光（四类色相分明、克制高辨识） -->
+  <!-- 左侧暗处骷髅幽绿双眼与隐约颅骨轮廓 -->
+  <g>
+    <path d="M102 252 C102 222, 152 222, 152 252 C152 266, 142 272, 140 280 L114 280 C112 272, 102 266, 102 252 Z" fill="#181c22" stroke="#2d3842" stroke-width="1.2" opacity="0.62"/>
+    <circle cx="116" cy="252" r="24" fill="url(#eyeGreen)" opacity="0.62"/>
+    <circle cx="139" cy="252" r="24" fill="url(#eyeGreen)" opacity="0.62"/>
+    <circle cx="116" cy="252" r="4.8" fill="#52ff8a"/>
+    <circle cx="139" cy="252" r="4.8" fill="#52ff8a"/>
+  </g>
+  <!-- 左下暗处荧光史莱姆与呼吸绿核 -->
+  <g>
+    <ellipse cx="182" cy="404" rx="50" ry="30" fill="url(#slimeGlow)" opacity="0.76"/>
+    <path d="M144 412 C142 372, 222 372, 220 412 C219 426, 145 426, 144 412 Z" fill="#176a36" fill-opacity="0.72" stroke="#52ff8a" stroke-opacity="0.72" stroke-width="1.8"/>
+    <ellipse cx="168" cy="390" rx="12" ry="5" transform="rotate(-18 168 390)" fill="#a8ffc8" opacity="0.45"/>
+    <circle cx="183" cy="401" r="12" fill="#3ce86b"/>
+  </g>
+  <!-- 右下暗处暖金宝箱与盖缝光带 -->
+  <g>
+    <ellipse cx="642" cy="392" rx="58" ry="32" fill="url(#chestGlow)" opacity="0.46"/>
+    <path d="M604 374 L680 374 L676 410 L608 410 Z" fill="#2c1a0e" stroke="#c9a24a" stroke-width="2.2"/>
+    <path d="M608 362 L676 362 L682 374 L602 374 Z" fill="#3d2412" stroke="#c9a24a" stroke-width="2"/>
+    <rect x="603" y="373" width="78" height="5" fill="#ffd070"/>
+    <rect x="636" y="369" width="12" height="14" rx="2" fill="#f2bd49" stroke="#3a220c" stroke-width="1.2"/>
+  </g>
+  <!-- 右上暗影法师紫球弹幕 -->
+  <g>
+    <circle cx="686" cy="212" r="38" fill="url(#orbPurple)" opacity="0.92"/>
+    <circle cx="686" cy="212" r="10" fill="#e0a8ff"/>
+    <circle cx="638" cy="246" r="19" fill="url(#orbPurple)" opacity="0.68"/>
+    <circle cx="638" cy="246" r="5" fill="#d996ff"/>
+  </g>
+
+  <!-- 5. 勇者地面柔影与新月剑光掠弧 -->
+  <ellipse cx="404" cy="402" rx="70" ry="22" fill="#050508" opacity="0.82"/>
+  <path d="M446 254 C526 278, 558 346, 514 406 C530 350, 502 296, 434 274 Z" fill="url(#slashArc)"/>
+
+  <!-- 6. 中心哥特披风骑士剪影（雕塑感盔甲 + 飘摆暗红披风 + 左手火把 + 右手宽刃剑） -->
+  <g>
+    <!-- 迎风飘摆的暗红哥特披风 -->
+    <path d="M388 266 C364 310, 344 352, 316 392 L364 388 L392 402 L438 394 C432 346, 428 302, 424 266 Z" fill="url(#capeGrad)" stroke="#8c2d2a" stroke-opacity="0.65" stroke-width="1.4"/>
+    <!-- 骑士胸甲、护肩与裙甲 -->
+    <path d="M376 266 Q404 256 432 266 L426 334 L404 344 L382 334 Z" fill="url(#armorGrad)" stroke="#6279a6" stroke-opacity="0.65" stroke-width="1.4"/>
+    <!-- 左/右雕花护肩 -->
+    <path d="M366 276 Q374 256 392 264 L386 286 Z" fill="#4f3d36" stroke="#ff9d4a" stroke-opacity="0.72" stroke-width="1.4"/>
+    <path d="M442 276 Q434 256 416 264 L422 286 Z" fill="#232a3a" stroke="#6d86b8" stroke-opacity="0.75" stroke-width="1.4"/>
+    <!-- 铠甲战靴双腿（微跨战姿） -->
+    <path d="M385 336 L399 338 L392 396 L374 396 Z" fill="#1b1e28" stroke="#4f3e34" stroke-width="1.2"/>
+    <path d="M408 338 L422 336 L432 396 L414 396 Z" fill="#171a24" stroke="#4b5e82" stroke-width="1.2"/>
+    <!-- 尖顶哥特板甲头盔（暖光在左、冷蓝轮廓在右） -->
+    <path d="M384 248 C384 222, 400 212, 405 210 C412 214, 424 224, 424 248 L419 262 L389 262 Z" fill="url(#armorGrad)" stroke="#758ebd" stroke-opacity="0.72" stroke-width="1.4"/>
+    <path d="M388 242 L420 242 L416 248 L392 248 Z" fill="#050508"/>
+    <path d="M403 224 L406 224 L405 256 L403 256 Z" fill="#d8dce4" opacity="0.85"/>
+    <!-- 右手宽刃长剑（斜指右下，带炽金剑脊高光） -->
+    <path d="M424 300 L530 364 L538 374 L522 372 L418 308 Z" fill="#3a4150" stroke="#cdd4e0" stroke-width="1.3"/>
+    <line x1="426" y1="303" x2="528" y2="367" stroke="#ffd070" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M416 286 L434 298 L426 314 L408 302 Z" fill="#c9a24a" stroke="#422c0c" stroke-width="1.2"/>
+    <!-- 左臂与木火把 + 无硬边暖光晕 + 三层火焰 -->
+    <path d="M378 278 L346 294 L336 254" fill="none" stroke="#362c2b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="346" y1="294" x2="332" y2="246" stroke="#5a3418" stroke-width="7.5" stroke-linecap="round"/>
+    <circle cx="332" cy="236" r="108" fill="url(#torchCoreGlow)"/>
+    <path d="M332 190 C354 218, 353 244, 332 252 C311 244, 310 218, 332 190 Z" fill="#ff8b33"/>
+    <path d="M332 204 C346 224, 345 243, 332 249 C319 243, 318 224, 332 204 Z" fill="#ffd070"/>
+  </g>
+
+  <!-- 7. 上升柔和火星 -->
+  <g fill="#ffd070">
+    <circle cx="326" cy="178" r="3.6" opacity="0.9"/>
+    <circle cx="344" cy="166" r="2.8" opacity="0.82"/>
+    <circle cx="316" cy="154" r="3.2" opacity="0.72"/>
+    <circle cx="354" cy="144" r="2.4" opacity="0.64"/>
+    <circle cx="332" cy="134" r="2.6" opacity="0.56"/>
+    <circle cx="304" cy="186" r="2.6" opacity="0.7"/>
+    <circle cx="364" cy="192" r="2.8" opacity="0.74"/>
+    <circle cx="312" cy="212" r="2.2" opacity="0.75"/>
+    <circle cx="352" cy="214" r="2.4" opacity="0.8"/>
+    <circle cx="342" cy="120" r="2.0" opacity="0.44"/>
+    <circle cx="294" cy="164" r="2.1" opacity="0.48"/>
+    <circle cx="376" cy="162" r="2.2" opacity="0.5"/>
+  </g>
+
+  <!-- 8. 哥特金色主副标题（400×250 缩略图下仍清晰饱满） -->
+  <g text-anchor="middle" font-family="Noto Serif SC, Songti SC, SimSun, Georgia, serif">
+    <text x="400" y="96" font-size="64" font-weight="700" letter-spacing="10" fill="url(#titleGold)" stroke="#1a1008" stroke-width="2.8" paint-order="stroke">烛火深渊</text>
+    <text x="400" y="130" font-size="19" font-weight="600" letter-spacing="10" fill="#c9a24a">TORCHLIGHT DEPTHS</text>
+  </g>
+
+  <!-- 9. 哥特双线金边与四角尖拱花饰 -->
+  <rect x="14" y="14" width="772" height="472" fill="none" stroke="#c9a24a" stroke-width="2.6"/>
+  <rect x="21" y="21" width="758" height="458" fill="none" stroke="#c9a24a" stroke-opacity="0.45" stroke-width="1.2"/>
+  <g fill="none" stroke="#f2bd49" stroke-width="2.4">
+    <path d="M14 52 L14 26 Q14 14 26 14 L52 14"/>
+    <path d="M748 14 L774 14 Q786 14 786 26 L786 52"/>
+    <path d="M14 448 L14 474 Q14 486 26 486 L52 486"/>
+    <path d="M748 486 L774 486 Q786 486 786 474 L786 448"/>
+  </g>
+</svg>
