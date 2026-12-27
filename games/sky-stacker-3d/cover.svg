@@ -1,37 +1,163 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
   <defs>
+    <!-- 晨光暖纸至杏桃晴空背景 -->
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f6ecc9"/>
-      <stop offset="100%" stop-color="#e9d8a6"/>
+      <stop offset="0%" stop-color="#f8f2d8"/>
+      <stop offset="52%" stop-color="#f2dfb8"/>
+      <stop offset="100%" stop-color="#f0c79e"/>
     </linearGradient>
+    <radialGradient id="sunGlow" cx="50%" cy="32%" r="48%">
+      <stop offset="0%" stop-color="#fffdf2" stop-opacity="0.72"/>
+      <stop offset="65%" stop-color="#f9e2b6" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f0c79e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="haloGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e5a73a" stop-opacity="0.12"/>
+      <stop offset="50%" stop-color="#ffdc7a" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#e5a73a" stop-opacity="0.12"/>
+    </linearGradient>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
-  <rect width="480" height="280" fill="url(#sky)"/>
-  <!-- Isometric stacked pastel layers -->
-  <g transform="translate(240, 210)">
-    <polygon points="0,-24 84,18 0,60 -84,18" fill="#457b9d"/>
-    <polygon points="-84,18 0,60 0,78 -84,36" fill="#2c5978"/>
-    <polygon points="84,18 0,60 0,78 84,36" fill="#1d3f59"/>
+
+  <!-- 1. 宣纸晴空与柔和日光晕 -->
+  <rect width="800" height="500" fill="url(#sky)"/>
+  <rect width="800" height="500" fill="url(#sunGlow)"/>
+
+  <!-- 2. 三层体积云海与远空纸艺飞鸟 -->
+  <g fill="#fffaf0" opacity="0.78">
+    <ellipse cx="145" cy="158" rx="88" ry="22"/>
+    <ellipse cx="185" cy="148" rx="54" ry="18"/>
+    <ellipse cx="660" cy="130" rx="95" ry="24"/>
+    <ellipse cx="622" cy="122" rx="56" ry="18"/>
+    <ellipse cx="120" cy="348" rx="110" ry="24" opacity="0.65"/>
+    <ellipse cx="685" cy="360" rx="118" ry="26" opacity="0.68"/>
   </g>
-  <g transform="translate(240, 178)">
-    <polygon points="0,-24 76,14 0,52 -76,14" fill="#2a9d8f"/>
-    <polygon points="-76,14 0,52 0,70 -76,32" fill="#218074"/>
-    <polygon points="76,14 0,52 0,70 76,32" fill="#186058"/>
+  <g fill="none" stroke="#6c5d4e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.62">
+    <path d="M558 106 Q568 96 578 104 Q588 96 598 106"/>
+    <path d="M608 82 Q615 74 622 80 Q629 74 636 82"/>
+    <path d="M196 102 Q204 94 212 100 Q220 94 228 102"/>
   </g>
-  <g transform="translate(240, 146)">
-    <polygon points="0,-22 68,12 0,46 -68,12" fill="#e9c46a"/>
-    <polygon points="-68,12 0,46 0,64 -68,30" fill="#d4a644"/>
-    <polygon points="68,12 0,46 0,64 68,30" fill="#b7882a"/>
+
+  <!-- 3. 浮空云岛锥形岩底与石砖基座 -->
+  <g transform="translate(400, 392)">
+    <!-- 多面阶理岩锥 -->
+    <polygon points="-112,0 0,34 -18,92 -72,56" fill="#a28b71"/>
+    <polygon points="112,0 0,34 18,92 72,56" fill="#7d6853"/>
+    <polygon points="-18,92 0,34 18,92 0,104" fill="#8f7860"/>
+    <!-- 石砖顶座 -->
+    <polygon points="0,-54 118,-10 0,34 -118,-10" fill="#e8decb"/>
+    <polygon points="-118,-10 0,34 0,48 -118,4" fill="#d3c5ae"/>
+    <polygon points="118,-10 0,34 0,48 118,4" fill="#b8a890"/>
+    <!-- 东南三阶小石梯 -->
+    <polygon points="24,25 56,13 68,18 36,30" fill="#dfd3be"/>
+    <polygon points="36,30 68,18 68,26 36,38" fill="#b4a38a"/>
+    <!-- 低矮青苔草簇 -->
+    <ellipse cx="-78" cy="-14" rx="14" ry="7" fill="#87a66c"/>
+    <ellipse cx="78" cy="-14" rx="13" ry="7" fill="#76965d"/>
+    <ellipse cx="-58" cy="-26" rx="10" ry="5" fill="#95b378"/>
   </g>
-  <g transform="translate(240, 114)">
-    <polygon points="0,-20 62,11 0,42 -62,11" fill="#f4a261"/>
-    <polygon points="-62,11 0,42 0,60 -62,29" fill="#d9823c"/>
-    <polygon points="62,11 0,42 0,60 62,29" fill="#bc6726"/>
+
+  <!-- 4. 10 层等距釉陶渐变宝塔（顶面 +12% / 左侧 0% / 右侧 -14%，含 2 层飞檐暖窗纪念阁） -->
+  <g transform="translate(400, 368)">
+    <!-- L1 赤陶珊瑚 -->
+    <g transform="translate(0, 0)">
+      <polygon points="0,-42 82,-12 0,18 -82,-12" fill="#e6896b"/>
+      <polygon points="-82,-12 0,18 0,34 -82,4" fill="#d97757"/>
+      <polygon points="82,-12 0,18 0,34 82,4" fill="#b85f42"/>
+    </g>
+    <!-- L2 暖杏金 -->
+    <g transform="translate(0, -18)">
+      <polygon points="0,-41 80,-12 0,17 -80,-12" fill="#ecc076"/>
+      <polygon points="-80,-12 0,17 0,33 -80,4" fill="#e3b062"/>
+      <polygon points="80,-12 0,17 0,33 80,4" fill="#c49348"/>
+    </g>
+    <!-- L3 柔麦黄 -->
+    <g transform="translate(0, -36)">
+      <polygon points="0,-40 78,-12 0,16 -78,-12" fill="#c7bc86"/>
+      <polygon points="-78,-12 0,16 0,32 -78,4" fill="#b4a973"/>
+      <polygon points="78,-12 0,16 0,32 78,4" fill="#968c5c"/>
+    </g>
+    <!-- L4 灰豆绿 -->
+    <g transform="translate(0, -54)">
+      <polygon points="0,-39 76,-12 0,15 -76,-12" fill="#9db9a1"/>
+      <polygon points="-76,-12 0,15 0,31 -76,4" fill="#8aa88e"/>
+      <polygon points="76,-12 0,15 0,31 76,4" fill="#6f8c73"/>
+    </g>
+    <!-- L5 纪念阁（飞檐 + 古铜金腰带 + 暖金拱窗） -->
+    <g transform="translate(0, -74)">
+      <polygon points="-76,-12 0,15 0,33 -76,6" fill="#6d92a8"/>
+      <polygon points="76,-12 0,15 0,33 76,6" fill="#54778c"/>
+      <!-- 古铜腰带 -->
+      <polyline points="-76,1 0,28 76,1" fill="none" stroke="#d4a55a" stroke-width="3.5"/>
+      <!-- 四壁暖金拱窗 -->
+      <path d="M-48,1 L-48,-5 A5,5 0 0 1 -38,-5 L-38,5 Z" fill="#ffd57d"/>
+      <path d="M-24,9 L-24,3 A5,5 0 0 1 -14,3 L-14,13 Z" fill="#ffd57d"/>
+      <path d="M14,13 L14,3 A5,5 0 0 1 24,3 L24,9 Z" fill="#f7be5e"/>
+      <path d="M38,5 L38,-5 A5,5 0 0 1 48,-5 L48,1 Z" fill="#f7be5e"/>
+      <!-- 微挑飞檐 -->
+      <polygon points="0,-44 88,-12 0,20 -88,-12" fill="#84a9bf"/>
+      <polygon points="-88,-12 0,20 0,26 -88,-6" fill="#64889e"/>
+      <polygon points="88,-12 0,20 0,26 88,-6" fill="#4c6e82"/>
+    </g>
+    <!-- L6 雾霾蓝 -->
+    <g transform="translate(0, -96)">
+      <polygon points="0,-37 72,-11 0,15 -72,-11" fill="#9a8fa8"/>
+      <polygon points="-72,-11 0,15 0,31 -72,5" fill="#887c96"/>
+      <polygon points="72,-11 0,15 0,31 72,5" fill="#6d627a"/>
+    </g>
+    <!-- L7 淡藕紫 -->
+    <g transform="translate(0, -114)">
+      <polygon points="0,-36 70,-11 0,14 -70,-11" fill="#b495ad"/>
+      <polygon points="-70,-11 0,14 0,30 -70,5" fill="#a08098"/>
+      <polygon points="70,-11 0,14 0,30 70,5" fill="#84667d"/>
+    </g>
+    <!-- L8 珊瑚陶 -->
+    <g transform="translate(0, -132)">
+      <polygon points="0,-35 68,-11 0,13 -68,-11" fill="#e58a6d"/>
+      <polygon points="-68,-11 0,13 0,29 -68,5" fill="#d97757"/>
+      <polygon points="68,-11 0,13 0,29 68,5" fill="#b55d40"/>
+    </g>
+    <!-- L9 暖杏金 -->
+    <g transform="translate(0, -150)">
+      <polygon points="0,-34 66,-11 0,12 -66,-11" fill="#efc47b"/>
+      <polygon points="-66,-11 0,12 0,28 -66,5" fill="#e3b062"/>
+      <polygon points="66,-11 0,12 0,28 66,5" fill="#c09045"/>
+    </g>
+    <!-- L10 顶冠纪念阁（飞檐 + 双层完美金环） -->
+    <g transform="translate(0, -170)">
+      <!-- 双层完美金环 -->
+      <ellipse cx="0" cy="-10" rx="118" ry="44" fill="none" stroke="url(#haloGrad)" stroke-width="5" filter="url(#softGlow)"/>
+      <ellipse cx="0" cy="-10" rx="96" ry="35" fill="none" stroke="#ffdf84" stroke-width="3" opacity="0.82"/>
+      <!-- 纪念层主体 -->
+      <polygon points="-66,-11 0,12 0,30 -66,7" fill="#8aa88e"/>
+      <polygon points="66,-11 0,12 0,30 66,7" fill="#6b8a70"/>
+      <polyline points="-66,2 0,25 66,2" fill="none" stroke="#e4b45c" stroke-width="3.5"/>
+      <path d="M-36,4 L-36,-2 A4.5,4.5 0 0 1 -27,-2 L-27,7 Z" fill="#ffe08a"/>
+      <path d="M27,7 L27,-2 A4.5,4.5 0 0 1 36,-2 L36,4 Z" fill="#f7c768"/>
+      <!-- 顶挑飞檐 -->
+      <polygon points="0,-38 76,-11 0,16 -76,-11" fill="#a2c0a6"/>
+      <polygon points="-76,-11 0,16 0,22 -76,-5" fill="#7d9c81"/>
+      <polygon points="76,-11 0,16 0,22 76,-5" fill="#628066"/>
+    </g>
   </g>
-  <g transform="translate(258, 80)">
-    <polygon points="0,-18 58,10 0,38 -58,10" fill="#e76f51"/>
-    <polygon points="-58,10 0,38 0,56 -58,28" fill="#c9563b"/>
-    <polygon points="58,10 0,38 0,56 58,28" fill="#a84129"/>
+
+  <!-- 5. 飘浮微光金箔点缀 -->
+  <g fill="#ffe188" opacity="0.9">
+    <circle cx="294" cy="176" r="4"/>
+    <circle cx="512" cy="166" r="4.5"/>
+    <circle cx="474" cy="134" r="3.5"/>
+    <circle cx="326" cy="138" r="3.5"/>
   </g>
-  <text x="24" y="38" fill="#2c2a24" font-family="sans-serif" font-size="18" font-weight="700">SKY STACKER 3D</text>
-  <text x="24" y="58" fill="#7c5319" font-family="sans-serif" font-size="11.5">WARM ISOMETRIC THREE.JS</text>
+
+  <!-- 6. 杂志手账风衬线标题（400×250 缩略图下依然清晰可读） -->
+  <g text-anchor="middle" fill="#2b2418">
+    <text x="400" y="64" font-family="Georgia, 'Noto Serif SC', serif" font-size="44" font-weight="700" letter-spacing="6">SKY STACKER</text>
+    <text x="400" y="96" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="24" font-weight="600" letter-spacing="5" fill="#5e4b36">浮空积木塔 · 釉陶微缩雕塑</text>
+  </g>
 </svg>
