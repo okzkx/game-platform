@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#040814" />
+      <stop offset="46%" stop-color="#0c244f" />
+      <stop offset="76%" stop-color="#1b68c4" />
+      <stop offset="100%" stop-color="#78bce8" />
+    </linearGradient>
+    <radialGradient id="earthGrad" cx="50%" cy="18%" r="72%">
+      <stop offset="0%" stop-color="#1e6ec7" />
+      <stop offset="42%" stop-color="#0b2d64" />
+      <stop offset="100%" stop-color="#051329" />
+    </radialGradient>
+    <radialGradient id="plumeGlow" cx="50%" cy="22%" r="65%">
+      <stop offset="0%" stop-color="#fff8ea" stop-opacity="1" />
+      <stop offset="28%" stop-color="#ffb347" stop-opacity="0.88" />
+      <stop offset="68%" stop-color="#ff6a22" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#ff4b1f" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="trailGrad" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#dce8f5" stop-opacity="0.15" />
+      <stop offset="55%" stop-color="#eef5fc" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#fff5df" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="rocketBody" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c4cad0" />
+      <stop offset="42%" stop-color="#f2f4f6" />
+      <stop offset="100%" stop-color="#8c949e" />
+    </linearGradient>
+    <linearGradient id="sootGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#1c1917" stop-opacity="0.88" />
+      <stop offset="65%" stop-color="#302b27" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#302b27" stop-opacity="0" />
+    </linearGradient>
+    <filter id="glowSoft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7" />
+    </filter>
+  </defs>
+
+  <!-- L0 深空至海滨晴空大气渐变 -->
+  <rect width="800" height="500" fill="url(#skyGrad)" />
+
+  <!-- L1 高空星点 -->
+  <g fill="#e6f2ff">
+    <circle cx="84" cy="54" r="1.1" opacity="0.65" />
+    <circle cx="162" cy="36" r="0.9" opacity="0.55" />
+    <circle cx="248" cy="72" r="1.2" opacity="0.7" />
+    <circle cx="318" cy="40" r="0.8" opacity="0.45" />
+    <circle cx="408" cy="64" r="1.3" opacity="0.75" />
+    <circle cx="512" cy="34" r="1.0" opacity="0.6" />
+    <circle cx="634" cy="48" r="1.2" opacity="0.75" />
+    <circle cx="718" cy="78" r="1.0" opacity="0.55" />
+    <circle cx="678" cy="122" r="0.9" opacity="0.48" />
+    <circle cx="122" cy="136" r="1.0" opacity="0.42" />
+    <circle cx="372" cy="116" r="0.9" opacity="0.5" />
+    <circle cx="582" cy="96" r="1.1" opacity="0.55" />
+    <circle cx="748" cy="148" r="0.9" opacity="0.38" />
+  </g>
+
+  <!-- L2 蔚蓝地球曲面与 #4db8ff 荧光蓝大气弧边 -->
+  <ellipse cx="420" cy="760" rx="680" ry="412" fill="none" stroke="#4db8ff" stroke-width="14" opacity="0.42" filter="url(#glowSoft)" />
+  <ellipse cx="420" cy="760" rx="680" ry="412" fill="url(#earthGrad)" stroke="#7ad0ff" stroke-width="2.5" />
+
+  <!-- LC-39A 发射塔剪影与远海 ASDS 无人回收船 X 靶心 -->
+  <g opacity="0.88">
+    <!-- 左侧 LC-39A 勤务塔与避雷塔 -->
+    <rect x="92" y="314" width="16" height="68" fill="#18263b" />
+    <path d="M92 314 L108 332 M108 314 L92 332 M92 332 L108 350 M108 332 L92 350 M92 350 L108 368 M108 350 L92 368" stroke="#35527a" stroke-width="1.4" />
+    <line x1="100" y1="296" x2="100" y2="314" stroke="#78bce8" stroke-width="1.2" />
+    <rect x="70" y="346" width="14" height="36" fill="#213552" />
+
+    <!-- 右下海上 ASDS 无人船与发光 X 靶心 -->
+    <g transform="translate(556,412)">
+      <polygon points="-74,0 74,0 64,16 -64,16" fill="#1c2530" stroke="#4c6480" stroke-width="1.2" />
+      <ellipse cx="0" cy="4" rx="44" ry="8.5" fill="none" stroke="#7fd3ff" stroke-width="2.2" opacity="0.88" />
+      <path d="M-18,0 L18,8 M18,0 L-18,8" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" />
+      <circle cx="-64" cy="-2" r="2.6" fill="#ff4b38" />
+      <circle cx="64" cy="-2" r="2.6" fill="#ff4b38" />
+    </g>
+  </g>
+
+  <!-- L3 弯曲上升白烟尾迹 -->
+  <path d="M 134 374 Q 254 352 384 268" fill="none" stroke="url(#trailGrad)" stroke-width="18" stroke-linecap="round" opacity="0.6" filter="url(#glowSoft)" />
+  <path d="M 136 374 Q 256 350 392 260" fill="none" stroke="url(#trailGrad)" stroke-width="6.5" stroke-linecap="round" opacity="0.88" />
+
+  <!-- L4 猎鹰九号 19:1 修长箭体与多层炽白马赫环尾焰 -->
+  <g transform="translate(462,196) rotate(32)">
+    <!-- 羽流暖橙光晕与马赫环 -->
+    <ellipse cx="0" cy="116" rx="34" ry="76" fill="url(#plumeGlow)" filter="url(#glowSoft)" />
+    <polygon points="-10,66 10,66 19,166 0,192 -19,166" fill="#ff9438" opacity="0.72" />
+    <polygon points="-6,66 6,66 9,138 0,152 -9,138" fill="#fff8ea" opacity="0.96" />
+    <ellipse cx="0" cy="86" rx="5.2" ry="3.2" fill="#fffdf7" />
+    <ellipse cx="0" cy="102" rx="4.4" ry="2.8" fill="#fff4d6" />
+    <ellipse cx="0" cy="118" rx="3.6" ry="2.4" fill="#ffe2a8" />
+
+    <!-- 一级箭体 + 烧蚀暗部 + 碳纤维折叠腿轮廓 -->
+    <rect x="-8.5" y="-54" width="17" height="118" rx="1.5" fill="url(#rocketBody)" />
+    <rect x="-8.5" y="18" width="17" height="46" fill="url(#sootGrad)" />
+    <polygon points="-8.5,24 -12,62 -8.5,64" fill="#181b20" />
+    <polygon points="8.5,24 12,62 8.5,64" fill="#181b20" />
+
+    <!-- 黑色碳纤级间段与钛格栅舵 -->
+    <rect x="-8.8" y="-74" width="17.6" height="20" fill="#15181d" />
+    <rect x="-13.5" y="-66" width="5" height="9" rx="1" fill="#6b727a" />
+    <rect x="8.5" y="-66" width="5" height="9" rx="1" fill="#6b727a" />
+
+    <!-- 二级箭体与尖拱双瓣整流罩 -->
+    <rect x="-8.5" y="-102" width="17" height="28" fill="url(#rocketBody)" />
+    <path d="M-8.5,-102 L-11.8,-108 L-11.8,-126 Q-11.8,-154 0,-166 Q11.8,-154 11.8,-126 L11.8,-108 L8.5,-102 Z" fill="url(#rocketBody)" />
+    <line x1="0" y1="-164" x2="0" y2="-104" stroke="#b6bec7" stroke-width="0.9" opacity="0.7" />
+  </g>
+
+  <!-- L5 左下角 SpaceX 直播双弧遥测装饰 -->
+  <g transform="translate(88,434)" opacity="0.92">
+    <circle cx="0" cy="0" r="30" fill="rgba(4,9,18,0.55)" stroke="rgba(255,255,255,0.2)" stroke-width="4" stroke-dasharray="126 190" transform="rotate(150)" />
+    <circle cx="0" cy="0" r="30" fill="none" stroke="#ffffff" stroke-width="4" stroke-dasharray="84 190" stroke-linecap="round" transform="rotate(150)" />
+    <text x="0" y="4" text-anchor="middle" fill="#ffffff" font-family="Bahnschrift,Segoe UI,sans-serif" font-size="13" font-weight="700">5,680</text>
+    <text x="0" y="16" text-anchor="middle" fill="#a8c9e8" font-family="Bahnschrift,Segoe UI,sans-serif" font-size="7.5" letter-spacing="1">KM/H</text>
+
+    <g transform="translate(76,0)">
+      <circle cx="0" cy="0" r="30" fill="rgba(4,9,18,0.55)" stroke="rgba(255,255,255,0.2)" stroke-width="4" stroke-dasharray="126 190" transform="rotate(150)" />
+      <circle cx="0" cy="0" r="30" fill="none" stroke="#4db8ff" stroke-width="4" stroke-dasharray="96 190" stroke-linecap="round" transform="rotate(150)" />
+      <text x="0" y="4" text-anchor="middle" fill="#ffffff" font-family="Bahnschrift,Segoe UI,sans-serif" font-size="13" font-weight="700">120</text>
+      <text x="0" y="16" text-anchor="middle" fill="#a8c9e8" font-family="Bahnschrift,Segoe UI,sans-serif" font-size="7.5" letter-spacing="1">KM</text>
+    </g>
+  </g>
+
+  <!-- L6 左上角冷峻工业标题区 -->
+  <g transform="translate(46,66)">
+    <text x="0" y="0" fill="#4db8ff" font-family="Bahnschrift,Segoe UI,sans-serif" font-size="12" font-weight="700" letter-spacing="3">ORBITAL LAUNCH &amp; ASDS RECOVERY</text>
+    <text x="0" y="38" fill="#ffffff" font-family="Bahnschrift,Segoe UI,sans-serif" font-size="38" font-weight="800" letter-spacing="2">FALCON 9 SIM</text>
+    <text x="0" y="64" fill="#d8e9fa" font-family="Microsoft YaHei UI,Segoe UI,sans-serif" font-size="17" font-weight="600" letter-spacing="2">猎鹰九号发射与回收</text>
+  </g>
+</svg>
