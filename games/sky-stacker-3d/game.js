@@ -38,6 +38,7 @@ let disposed = false;
 let currentTheme = 'light';
 let visualAltitude = 0;
 let saveData = createDefaultSaveState();
+let userTouchedPrefs = false;
 
 let fpsFrames = 0;
 let fpsTimeMs = 0;
@@ -60,23 +61,26 @@ const audio = createAudioEngine();
 const world = createStackWorld(saveData.paletteId);
 const atmo = createAtmosphereState();
 
-/** 合并本地与宿主异步存档，绝不覆盖更高的历史战绩 */
-function mergeSaveState(incoming) {
+/** 合并本地与宿主异步存档，绝不覆盖更高历史战绩或玩家已手动修改的偏好 */
+function mergeSaveState(incoming, { preservePrefs = false } = {}) {
+  if (!incoming || typeof incoming !== 'object') return;
   const clean = migrateSaveState(incoming);
+  const hasPalette = typeof incoming.paletteId === 'string' && Boolean(PALETTES[incoming.paletteId]);
+  const hasGuide = typeof incoming.showGuide === 'boolean';
   saveData = {
     version: 2,
     bestLayers: Math.max(saveData.bestLayers, clean.bestLayers),
     bestScore: Math.max(saveData.bestScore, clean.bestScore),
     bestStreak: Math.max(saveData.bestStreak, clean.bestStreak),
-    paletteId: PALETTES[clean.paletteId] ? clean.paletteId : saveData.paletteId,
-    showGuide: clean.showGuide,
+    paletteId: (!preservePrefs && hasPalette) ? clean.paletteId : saveData.paletteId,
+    showGuide: (!preservePrefs && hasGuide) ? clean.showGuide : saveData.showGuide,
   };
 }
 
 function readLocalFallback() {
   try {
     const raw = window.localStorage?.getItem(LOCAL_SAVE_KEY);
-    if (raw) mergeSaveState(JSON.parse(raw));
+    if (raw) mergeSaveState(JSON.parse(raw), { preservePrefs: false });
   } catch {
     // 忽略沙盒存储不可用
   }
@@ -97,21 +101,41 @@ function persistSaveState() {
     // 忽略沙盒存储限制
   }
   try {
-    sdk?.saveState?.(payload);
+    Promise.resolve(sdk?.saveState?.(payload)).catch(() => {});
   } catch {
     // 忽略非宿主环境
   }
 }
 
+function resetPointerDrag() {
+  if (activePointerId !== null) {
+    try {
+      stageEl.releasePointerCapture(activePointerId);
+    } catch {
+      // 忽略已释放的指针捕获
+    }
+  }
+  pointerDragging = false;
+  activePointerId = null;
+}
+
 const hud = createHudController({
-  onSelectPalette: (pid) => setPalette(pid, true),
-  onToggleGuide: () => setGuide(!saveData.showGuide),
+  onSelectPalette: (pid) => {
+    userTouchedPrefs = true;
+    setPalette(pid, true);
+  },
+  onToggleGuide: () => {
+    userTouchedPrefs = true;
+    setGuide(!saveData.showGuide);
+  },
   onToggleMute: () => {
     audio.unlock();
     audio.setMuted(!audio.isMuted());
     hud.setMutedState(audio.isMuted());
   },
-  onTogglePause: () => setPaused(!paused, false),
+  onTogglePause: () => {
+    if (world.phase !== 'gameover' || paused) setPaused(!paused, false);
+  },
   onResume: () => setPaused(false, false),
   onRestart: () => restartGame(),
   onTogglePureView: () => setPureView(!hud.isPureView()),
@@ -191,11 +215,11 @@ function handleDropEvents(events) {
       }
       if (world.score > 0) {
         try {
-          sdk?.submitScore?.(world.score, `${world.layersCount} 层 · ${atmo.zoneLabel}`, {
+          Promise.resolve(sdk?.submitScore?.(world.score, `${world.layersCount} 层 · ${atmo.zoneLabel}`, {
             layers: world.layersCount,
             maxStreak: world.maxStreak,
             paletteId: world.paletteId,
-          });
+          })).catch(() => {});
         } catch {
           // 忽略非宿主环境
         }
@@ -215,11 +239,13 @@ function handleDropEvents(events) {
         if (ev.widened) {
           audio.playWidenArpeggio();
           vfx.spawnWidenHalo(ev.x, ev.y, ev.z, ev.w, ev.d);
-          hud.showCallout(`WIDTH RESTORED · PERFECT ×${ev.streak}`, 'perfect');
+          hud.showCallout(`WIDTH RESTORED · ×${ev.streak}`, 'perfect');
         } else if (ev.isMonument && ev.monumentLit) {
-          hud.showCallout(`MONUMENT ${ev.layerIdx}F · PERFECT ×${ev.streak}`, 'monument');
-        } else {
+          hud.showCallout(`MONUMENT · ${ev.layerIdx}F`, 'monument');
+        } else if (!ev.feverActive) {
           hud.showCallout(`PERFECT ×${ev.streak}`, 'perfect');
+        } else {
+          hud.clearCallout();
         }
       } else if (ev.tier === 'GREAT') {
         audio.playGreatDrop(ev.harmonyHeat);
@@ -261,6 +287,7 @@ function triggerDrop() {
 
 function restartGame() {
   audio.unlock();
+  resetPointerDrag();
   resetStackRun(world, saveData.paletteId);
   visualAltitude = 0;
   stage.setCameraOverride(null);
@@ -282,8 +309,7 @@ function setPaused(nextPaused, hideOverlay = false) {
     return;
   }
   paused = target;
-  pointerDragging = false;
-  activePointerId = null;
+  resetPointerDrag();
   audio.setPaused(paused);
   hud.setPausedState(paused, hideOverlay);
 
@@ -395,8 +421,7 @@ stageEl.addEventListener('pointermove', (e) => {
 
 function releaseDrag(e) {
   if (e.pointerId !== activePointerId) return;
-  pointerDragging = false;
-  activePointerId = null;
+  resetPointerDrag();
 }
 
 stageEl.addEventListener('pointerup', releaseDrag);
@@ -420,7 +445,17 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'F11') return; // 保留给平台沉浸全屏
   if (e.repeat) return;
   const code = e.code;
-  if (code === 'Space' || code === 'Enter') {
+  if (code === 'Space') {
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+      document.activeElement.blur();
+    }
+    if (paused) {
+      setPaused(false, false);
+    } else if (world.phase !== 'gameover') {
+      triggerDrop();
+    }
+  } else if (code === 'Enter') {
     if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
     e.preventDefault();
     if (paused) {
@@ -432,7 +467,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     restartGame();
   } else if (code === 'KeyP' || code === 'Escape') {
-    if (world.phase !== 'gameover') {
+    if (world.phase !== 'gameover' || paused) {
       e.preventDefault();
       setPaused(!paused, false);
     }
@@ -443,6 +478,7 @@ window.addEventListener('keydown', (e) => {
     hud.setMutedState(audio.isMuted());
   } else if (code === 'KeyG') {
     e.preventDefault();
+    userTouchedPrefs = true;
     setGuide(!saveData.showGuide);
   } else if (code === 'KeyH' && world.phase === 'gameover') {
     e.preventDefault();
@@ -451,8 +487,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('blur', () => {
-  pointerDragging = false;
-  activePointerId = null;
+  resetPointerDrag();
 });
 
 window.addEventListener('resize', () => {
@@ -478,19 +513,28 @@ function disposeAll() {
 
 window.addEventListener('pagehide', disposeAll);
 
-// --- 接入 GP_GAME_SDK v1 全部生命周期回调 ---
+// --- 接入 GP_GAME_SDK v1 全部生命周期回调（优先读 rawVolume 避免宿主静音覆写原始音量）---
 if (sdk) {
+  const initTheme = sdk.getTheme?.();
+  if (typeof initTheme === 'string' && initTheme) currentTheme = initTheme;
+  const initRawVol = sdk.getRawVolume?.();
+  if (typeof initRawVol === 'number') audio.setVolume(initRawVol);
+  if (typeof sdk.isMuted?.() === 'boolean') audio.setMuted(Boolean(sdk.isMuted()));
+
   sdk.onPause?.(() => setPaused(true, false));
   sdk.onResume?.(() => setPaused(false, false));
   sdk.onRestart?.(() => restartGame());
   sdk.onAudioChange?.((info) => {
     if (!info) return;
+    const rawVol = typeof info.rawVolume === 'number'
+      ? info.rawVolume
+      : (!info.muted && typeof info.volume === 'number' ? info.volume : null);
+    if (typeof rawVol === 'number') {
+      audio.setVolume(rawVol);
+    }
     if (typeof info.muted === 'boolean') {
       audio.setMuted(info.muted);
       hud.setMutedState(info.muted);
-    }
-    if (typeof info.volume === 'number') {
-      audio.setVolume(info.volume);
     }
   });
   sdk.onThemeChange?.((theme) => {
@@ -545,12 +589,12 @@ installDebugHook({
   getFps: () => currentFps,
 });
 
-// 异步合并宿主持久存档（非破坏性合并历史最高纪录）
+// 异步合并宿主持久存档（非破坏性合并历史最高纪录，不覆写用户本轮刚切换的偏好）
 if (sdk?.loadState) {
   Promise.resolve(sdk.loadState())
     .then((loaded) => {
       if (!loaded || disposed) return;
-      mergeSaveState(loaded);
+      mergeSaveState(loaded, { preservePrefs: userTouchedPrefs });
       setPalette(saveData.paletteId, false);
       tower.setGuideVisible(saveData.showGuide);
       hud.setGuideState(saveData.showGuide);
@@ -560,5 +604,9 @@ if (sdk?.loadState) {
     .catch(() => {});
 }
 
-lastPerf = performance.now();
-rafId = requestAnimationFrame(frameLoop);
+if (sdk?.isPaused?.()) {
+  setPaused(true, false);
+} else {
+  lastPerf = performance.now();
+  rafId = requestAnimationFrame(frameLoop);
+}

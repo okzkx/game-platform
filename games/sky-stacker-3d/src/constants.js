@@ -15,9 +15,9 @@ export const ISLAND_PLINTH_H = 0.42;
 export const ISLAND_CONE_DEPTH = 2.80;
 export const SWING_SPAN = 4.45;
 
-// 正交等距 45° 基准视角锚点与窄屏最小水平半宽（保证 ±4.45 滑幅左右不裁切）
+// 正交等距 45° 基准视角锚点与窄屏最小水平半宽（保证 360–412px 竖屏 ±4.45 极限滑幅与安全边距零裁切）
 export const ORTHO_BASE_FRUSTUM = 10.5;
-export const MIN_ORTHO_HALF_W = 6.45;
+export const MIN_ORTHO_HALF_W = 8.45;
 export const CAM_BASE_AZIMUTH = Math.PI * 0.25;
 export const CAM_BASE_ELEVATION = Math.atan(0.92 / Math.SQRT2); // ≈ 33.04°
 export const CAM_ORBIT_RADIUS = 36.0;
@@ -42,31 +42,31 @@ export const ALTITUDE_ZONES = Object.freeze([
   { id: 'aurora', label: '极光星穹', minLayer: 49, maxLayer: 999 },
 ]);
 
-// 四套低饱和手账漆艺建筑色带（每层沿循环色阶平滑递进，相邻层保持明度区分）
+// 四套低饱和手账漆艺建筑色带（全段 S>=26% 防发灰，午夜星阁锁定冷色系将暖金专留拱窗与天灯）
 export const PALETTES = Object.freeze({
   terracotta: {
     id: 'terracotta',
     name: '暖纸釉陶',
     swatch: '#d97757',
-    stops: ['#d97757', '#e3b062', '#8aa88e', '#6d92a8', '#9b89a6'],
+    stops: ['#d97757', '#e3ab58', '#7da68a', '#5d8ca8', '#a37a9c'],
   },
   celadon: {
     id: 'celadon',
     name: '青瓷云水',
     swatch: '#4f8a96',
-    stops: ['#7cb8b0', '#4f8a96', '#b8cbb8', '#4c6482', '#6a96a3'],
+    stops: ['#76b5ad', '#4c8896', '#a8c3ae', '#49668a', '#6495a3'],
   },
   ukiyo: {
     id: 'ukiyo',
     name: '浮世日落',
     swatch: '#d96459',
-    stops: ['#d96459', '#eb9d56', '#d4829c', '#4d5785', '#c87266'],
+    stops: ['#d96459', '#eb9d56', '#d47c99', '#525e8f', '#c87062'],
   },
   nocturne: {
     id: 'nocturne',
     name: '午夜星阁',
-    swatch: '#5b6e94',
-    stops: ['#9eb0cc', '#5b6e94', '#c79a5b', '#3b5d69', '#756898'],
+    swatch: '#5d6ea3',
+    stops: ['#8f9ec9', '#5d6ea3', '#7782b8', '#4b5b8c', '#6879ad'],
   },
 });
 

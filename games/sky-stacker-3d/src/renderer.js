@@ -143,6 +143,9 @@ uniform float uStarWeight;
 uniform float uAuroraWeight;
 uniform float uPaperGrain;
 uniform float uFeverFactor;
+uniform float uCloudWeight;
+uniform float uCameraY;
+uniform vec3 uCloudTint;
 uniform vec3 uSkyTop;
 uniform vec3 uSkyMid;
 uniform vec3 uSkyBot;
@@ -153,6 +156,28 @@ float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbmCloud(vec2 p) {
+  float v = 0.0;
+  float a = 0.54;
+  for (int i = 0; i < 4; i++) {
+    v += a * vnoise(p);
+    p = p * 2.07 + vec2(13.4, 7.1);
+    a *= 0.48;
+  }
+  return v;
 }
 
 vec3 acesFilm(vec3 x) {
@@ -212,27 +237,54 @@ void main() {
     skySrgb += aurCol * uAuroraWeight * smoothstep(0.35, 0.65, y);
   }
 
+  // 显示空间手作层次云海（底部 3 层低对比视差云带 + 远景柔边卷云，严处 3D 宝塔之后）
+  if (uCloudWeight > 0.02) {
+    float sx = vUv.x * uAspect;
+    // 下层主云海波脊（底部 0%-26%，3 层不同移速视差波浪轮廓）
+    float ridge1 = 0.13 + 0.038 * sin(sx * 2.1 + uTime * 0.09) + 0.020 * cos(sx * 4.5 - uTime * 0.06);
+    float sea1 = (1.0 - smoothstep(ridge1 - 0.045, ridge1 + 0.030, y)) * 0.56;
+
+    float ridge2 = 0.21 + 0.042 * cos(sx * 1.65 - uTime * 0.065 + 1.4) + 0.018 * sin(sx * 3.8 + uTime * 0.05);
+    float sea2 = (1.0 - smoothstep(ridge2 - 0.055, ridge2 + 0.035, y)) * 0.38;
+
+    float ridge3 = 0.29 + 0.036 * sin(sx * 1.25 + uTime * 0.04 + 2.8) + 0.016 * cos(sx * 2.9 - uTime * 0.03);
+    float sea3 = (1.0 - smoothstep(ridge3 - 0.060, ridge3 + 0.040, y)) * 0.24;
+
+    // 远空清晰柔边手作扁云片（中空 44%-72%，避免灰污团块）
+    float puffField = fbmCloud(vec2(sx * 1.35 + uTime * 0.015, y * 5.2 + uCameraY * 0.014));
+    float midBand = smoothstep(0.40, 0.52, y) * (1.0 - smoothstep(0.68, 0.80, y));
+    float midPuff = smoothstep(0.60, 0.74, puffField) * midBand * 0.22;
+
+    // 提高前景云海波脊与云谷明度差（+6%），使杏桃云海三层视差层次清晰可辨
+    vec3 colValley = mix(uSkyBot * 0.90, uCloudTint * 0.92, 0.50);
+    vec3 colMidCloud = mix(uCloudTint * 0.96, vec3(0.985, 0.928, 0.868), 0.35);
+    vec3 colCrest = mix(uCloudTint, vec3(0.992, 0.962, 0.922), 0.58);
+    skySrgb = mix(skySrgb, colValley, clamp(sea3 * uCloudWeight, 0.0, 0.38));
+    skySrgb = mix(skySrgb, colMidCloud, clamp((sea2 + midPuff) * uCloudWeight, 0.0, 0.52));
+    skySrgb = mix(skySrgb, colCrest, clamp(sea1 * uCloudWeight, 0.0, 0.68));
+  }
+
   // 读取 Pass 1 透明底线性 HDR 主场景与 3 级 Bloom 金字塔
   vec4 fg = texture2D(uSceneTex, vUv);
   vec3 bloomSum = texture2D(uBloom0, vUv).rgb * 0.50
                 + texture2D(uBloom1, vUv).rgb * 0.30
                 + texture2D(uBloom2, vUv).rgb * 0.20;
 
-  // C07：safeCov >= 0.25 平滑解预乘，根除浅色天幕与塔体轮廓 1px 亮白边
+  // C07：safeCov >= 0.25 解预乘；仅在纯加色光晕（cov≈0）走加色分支，NormalBlending 半透金环/微尘严格按 cov 混合不溢白
   float cov = clamp(fg.a, 0.0, 1.0);
   float safeCov = max(cov, 0.25);
   vec3 surfaceCol = linearToSrgb(acesFilm(max(fg.rgb / safeCov, vec3(0.0)) * uExposure)) * cov;
   vec3 additiveCol = linearToSrgb(acesFilm(max(fg.rgb, vec3(0.0)) * uExposure));
-  vec3 fgMapped = mix(additiveCol, surfaceCol, smoothstep(0.02, 0.22, cov));
+  vec3 fgMapped = mix(additiveCol, surfaceCol, smoothstep(0.004, 0.05, cov));
   vec3 bloomMapped = linearToSrgb(acesFilm(max(bloomSum * uBloomStrength, vec3(0.0))));
 
   vec3 outColor = skySrgb * (1.0 - cov) + fgMapped + bloomMapped * 0.70;
 
-  // 黄金共鸣边缘轻暖金晕（绝不遮挡画面）
+  // 黄金共鸣边缘轻暖奶油金晕（绝不发柠檬黄、绝不遮挡画面）
   if (uFeverFactor > 0.01) {
     vec2 ndc = vUv * 2.0 - 1.0;
-    float edge = smoothstep(0.62, 1.32, length(ndc));
-    outColor += vec3(0.95, 0.72, 0.24) * edge * uFeverFactor * 0.14;
+    float edge = smoothstep(0.66, 1.35, length(ndc));
+    outColor = mix(outColor, vec3(0.988, 0.922, 0.784), edge * uFeverFactor * 0.16);
   }
 
   float dither = (hash21(gl_FragCoord.xy + fract(uTime * 17.0)) - 0.5) / 255.0;
@@ -267,26 +319,27 @@ export function createStageRenderer(container) {
 
   const camera = new THREE.OrthographicCamera(-9, 9, 5.25, -5.25, -80, 180);
 
-  // 常驻四光源（R7.2：全程零增删、不切 castShadow，零 Shader 重编译）
-  const sunMoonLight = new THREE.DirectionalLight('#fff1d8', 2.15);
+  // 常驻四光源（R7.2：全程零增删、不切 castShadow，2048 柔和投影根除切面边界伪影）
+  const sunMoonLight = new THREE.DirectionalLight('#fff1d8', 2.10);
   sunMoonLight.castShadow = true;
-  sunMoonLight.shadow.mapSize.set(1024, 1024);
+  sunMoonLight.shadow.mapSize.set(2048, 2048);
+  sunMoonLight.shadow.radius = 4;
   sunMoonLight.shadow.camera.near = 1;
-  sunMoonLight.shadow.camera.far = 64;
-  sunMoonLight.shadow.camera.left = -9.5;
-  sunMoonLight.shadow.camera.right = 9.5;
-  sunMoonLight.shadow.camera.top = 12;
-  sunMoonLight.shadow.camera.bottom = -12;
-  sunMoonLight.shadow.bias = -0.0006;
-  sunMoonLight.shadow.normalBias = 0.022;
+  sunMoonLight.shadow.camera.far = 68;
+  sunMoonLight.shadow.camera.left = -8.5;
+  sunMoonLight.shadow.camera.right = 8.5;
+  sunMoonLight.shadow.camera.top = 11.5;
+  sunMoonLight.shadow.camera.bottom = -11.5;
+  sunMoonLight.shadow.bias = -0.0005;
+  sunMoonLight.shadow.normalBias = 0.02;
   scene.add(sunMoonLight);
   scene.add(sunMoonLight.target);
 
   const hemiLight = new THREE.HemisphereLight('#fff9eb', '#c9b38f', 0.90);
   scene.add(hemiLight);
 
-  const nightRimLight = new THREE.DirectionalLight('#6f8fd8', 0.02);
-  nightRimLight.position.set(-10, 8, -11);
+  const nightRimLight = new THREE.DirectionalLight('#9fb4ff', 0.04);
+  nightRimLight.position.set(-14, 9, 5);
   scene.add(nightRimLight);
 
   const windowWarmLight = new THREE.PointLight('#ffd07b', 0.001, 10.0, 1.8);
@@ -365,6 +418,9 @@ export function createStageRenderer(container) {
       uAuroraWeight: { value: 0.0 },
       uPaperGrain: { value: 1.0 },
       uFeverFactor: { value: 0.0 },
+      uCloudWeight: { value: 0.55 },
+      uCameraY: { value: 0.9 },
+      uCloudTint: { value: new THREE.Vector3(1.0, 0.99, 0.96) },
       uSkyTop: { value: new THREE.Vector3(0.98, 0.96, 0.89) },
       uSkyMid: { value: new THREE.Vector3(0.94, 0.89, 0.76) },
       uSkyBot: { value: new THREE.Vector3(0.89, 0.81, 0.62) },
@@ -467,9 +523,11 @@ export function createStageRenderer(container) {
     camState.mode = 'showcase';
     const span = Math.max(4.6, bounds.yMax - bounds.yMin);
     const centerY = (bounds.yMin + bounds.yMax) * 0.5;
-    camState.targetFocusY = centerY;
-    camState.targetFrustumHalfH = Math.max(ORTHO_BASE_FRUSTUM * 0.52, span * 0.64);
-    camState.targetElevation = THREE.MathUtils.degToRad(30);
+    // 适配上 135px / 下 125px 安全区，留出完整塔顶与云岛锥底呼吸留白
+    const projectedSpan = span * 0.88 + 2.4;
+    camState.targetFocusY = centerY + 0.15;
+    camState.targetFrustumHalfH = Math.max(ORTHO_BASE_FRUSTUM * 0.56, projectedSpan / (2 * 0.56));
+    camState.targetElevation = THREE.MathUtils.degToRad(27);
     camState.targetUserZoom = 1.0;
     camState.targetPanY = 0;
     camState.panMin = -span * 0.42;
@@ -591,7 +649,7 @@ export function createStageRenderer(container) {
     hemiLight.intensity = atmo.hemiInt;
 
     nightRimLight.intensity = atmo.rimInt;
-    nightRimLight.position.set(-10, lightFocusY + 5.5, -11);
+    nightRimLight.position.set(-14, lightFocusY + 7.0, 5);
 
     windowWarmLight.position.set(2.4, warmLightY, 2.4);
     windowWarmLight.intensity = atmo.windowLightInt;
@@ -604,6 +662,9 @@ export function createStageRenderer(container) {
     compositeMat.uniforms.uAuroraWeight.value = atmo.auroraWeight;
     compositeMat.uniforms.uPaperGrain.value = atmo.paperGrain;
     compositeMat.uniforms.uFeverFactor.value = feverFactor;
+    compositeMat.uniforms.uCloudWeight.value = atmo.cloudWeight;
+    compositeMat.uniforms.uCameraY.value = lightFocusY;
+    compositeMat.uniforms.uCloudTint.value.set(atmo.cloudTint[0], atmo.cloudTint[1], atmo.cloudTint[2]);
     compositeMat.uniforms.uSkyTop.value.set(atmo.skyTop[0], atmo.skyTop[1], atmo.skyTop[2]);
     compositeMat.uniforms.uSkyMid.value.set(atmo.skyMid[0], atmo.skyMid[1], atmo.skyMid[2]);
     compositeMat.uniforms.uSkyBot.value.set(atmo.skyBot[0], atmo.skyBot[1], atmo.skyBot[2]);

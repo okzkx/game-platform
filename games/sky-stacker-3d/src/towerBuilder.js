@@ -127,7 +127,7 @@ function createCeramicMaps() {
   return { normalMap, roughnessMap };
 }
 
-/** 构造恒定世界微倒角建筑切片几何体，并在底缘 0.06m 施加 18% 顶点色暗缝 */
+/** 构造恒定世界微倒角建筑切片几何体，并在底缘 0.09m 施加 20% 顶点色暗缝 */
 function createBeveledSlabGeometry(w, h, d, bevel = BEVEL_SIZE) {
   const b = Math.max(0.008, Math.min(bevel, w * 0.28, d * 0.28, h * 0.28));
   const hw = Math.max(0.01, w * 0.5 - b);
@@ -151,7 +151,7 @@ function createBeveledSlabGeometry(w, h, d, bevel = BEVEL_SIZE) {
   geo.rotateX(-Math.PI / 2);
   geo.center();
 
-  // 底缘 0.07m 暗缝顶点色收口（AO 降明度约 18%，避免浅色块融入背景）
+  // 底缘 0.09m 暗缝顶点色收口（AO 降明度约 20%，避免浅色块融入背景）
   const pos = geo.attributes.position;
   const cols = new Float32Array(pos.count * 3);
   const minY = -h * 0.5;
@@ -166,9 +166,9 @@ function createBeveledSlabGeometry(w, h, d, bevel = BEVEL_SIZE) {
   return geo;
 }
 
-/** 构造分层平滑法线浮空云岛锥形岩底（严格经位置哈希焊缝平均法线 C04） */
+/** 构造分层平滑法线浮空云岛锥形岩底（高细分 4 级 + 位置哈希焊缝平均法线 C04） */
 function createFloatingRockConeGeo() {
-  const geo = new THREE.IcosahedronGeometry(2.68, 3);
+  const geo = new THREE.IcosahedronGeometry(2.68, 4);
   const pos = geo.attributes.position;
   const cols = new Float32Array(pos.count * 3);
   const topCol = new THREE.Color('#b9a68a');
@@ -213,19 +213,34 @@ function createFloatingRockConeGeo() {
   return weldNormalsByPosition(geo, 1e4);
 }
 
-/** 构造拱形窗框几何体（用于每 5 层纪念阁四壁） */
+/** 构造带实体前后封盖与外法线侧壁的凸拱形窗体（规避 ExtrudeGeometry 无倒角丢盖） */
 function createArchWindowGeo(w = 0.34, h = 0.38, depth = 0.05) {
   const hw = w * 0.5;
-  const rectH = h - hw;
-  const shape = new THREE.Shape();
-  shape.moveTo(-hw, -h * 0.5);
-  shape.lineTo(hw, -h * 0.5);
-  shape.lineTo(hw, -h * 0.5 + rectH);
-  shape.absarc(0, -h * 0.5 + rectH, hw, 0, Math.PI, false);
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
-  geo.center();
+  const yBot = -h * 0.5;
+  const yArc = h * 0.5 - hw;
+  const pts = [[-hw, yBot], [hw, yBot]];
+  const segs = 14;
+  for (let i = 0; i <= segs; i += 1) {
+    const a = (i / segs) * Math.PI;
+    pts.push([Math.cos(a) * hw, yArc + Math.sin(a) * hw]);
+  }
+  const n = pts.length;
+  const hz = depth * 0.5;
+  const positions = [];
+  const pushTri = (ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+  };
+  for (let i = 0; i < n; i += 1) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % n];
+    pushTri(0, 0, hz, x0, y0, hz, x1, y1, hz);
+    pushTri(0, 0, -hz, x1, y1, -hz, x0, y0, -hz);
+    pushTri(x0, y0, hz, x0, y0, -hz, x1, y1, -hz);
+    pushTri(x0, y0, hz, x1, y1, -hz, x1, y1, hz);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
   return geo;
 }
 
@@ -244,7 +259,7 @@ uniform vec3 uColor;
 uniform float uOpacity;
 varying float vDist;
 void main() {
-  float dash = step(0.42, fract(vDist * 3.8));
+  float dash = step(0.42, fract(vDist * 2.1));
   if (dash < 0.5) discard;
   gl_FragColor = vec4(uColor, uOpacity);
 }
@@ -284,6 +299,46 @@ export function createTowerBuilder(scene) {
   rockMesh.position.y = -ISLAND_PLINTH_H + 0.02;
   rockMesh.receiveShadow = true;
   islandGroup.add(rockMesh);
+
+  // 石座下缘阴影托檐与 4 枚微浮伴生浮岩砾石（强化云岛悬空雕塑轮廓）
+  const collarGeo = trackPersist(createBeveledSlabGeometry(ISLAND_WIDTH - 0.52, 0.20, ISLAND_WIDTH - 0.52, 0.04));
+  const collarMat = trackPersist(new THREE.MeshStandardMaterial({
+    color: '#c4b59c',
+    vertexColors: true,
+    roughness: 0.84,
+    normalMap,
+    normalScale,
+  }));
+  const collarMesh = new THREE.Mesh(collarGeo, collarMat);
+  collarMesh.position.y = -ISLAND_PLINTH_H - 0.08;
+  collarMesh.receiveShadow = true;
+  islandGroup.add(collarMesh);
+
+  const pebbleGeo = trackPersist(new THREE.IcosahedronGeometry(0.24, 1));
+  weldNormalsByPosition(pebbleGeo, 1e3);
+  const pebbleMat = trackPersist(new THREE.MeshStandardMaterial({
+    color: '#a38d74',
+    roughness: 0.88,
+    metalness: 0.0,
+    normalMap,
+    normalScale: new THREE.Vector2(0.20, 0.20),
+  }));
+  const pebbleCoords = [
+    [-2.45, -1.45, 1.35, 1.05],
+    [2.38, -1.62, -1.20, 0.90],
+    [-1.10, -1.92, -2.05, 0.68],
+    [1.65, -1.78, 1.85, 0.78],
+  ];
+  const pebbleMeshes = [];
+  for (let i = 0; i < pebbleCoords.length; i += 1) {
+    const c = pebbleCoords[i];
+    const pm = new THREE.Mesh(pebbleGeo, pebbleMat);
+    pm.position.set(c[0], c[1], c[2]);
+    pm.scale.set(c[3] * 1.15, c[3] * 0.72, c[3]);
+    pm.rotation.set(i * 0.7, i * 1.2, 0.3);
+    islandGroup.add(pm);
+    pebbleMeshes.push({ mesh: pm, baseY: c[1], phase: i * 1.55 });
+  }
 
   // 石砖平台顶座（5.4 × 5.4）
   const plinthGeo = trackPersist(createBeveledSlabGeometry(ISLAND_WIDTH, ISLAND_PLINTH_H, ISLAND_WIDTH, 0.06));
@@ -371,45 +426,49 @@ export function createTowerBuilder(scene) {
     roughness: 0.34,
   }));
   const windowFrameMat = trackPersist(new THREE.MeshStandardMaterial({
-    color: '#3a3430',
-    roughness: 0.72,
-    metalness: 0.1,
+    color: '#5a3a22',
+    roughness: 0.64,
+    metalness: 0.22,
   }));
   const windowLitMat = trackPersist(new THREE.MeshStandardMaterial({
-    color: '#ffd07b',
-    emissive: '#ffaa3b',
-    emissiveIntensity: 0.14,
-    roughness: 0.22,
-    metalness: 0.05,
+    color: '#f2c76a',
+    emissive: '#f2b84b',
+    emissiveIntensity: 0.34,
+    roughness: 0.24,
+    metalness: 0.04,
   }));
-  const windowUnlitMat = trackPersist(new THREE.MeshStandardMaterial({
-    color: '#57504b',
-    roughness: 0.68,
-    metalness: 0.08,
-  }));
-  const archFrameGeo = trackPersist(createArchWindowGeo(0.38, 0.42, 0.045));
-  const archPaneGeo = trackPersist(createArchWindowGeo(0.28, 0.33, 0.052));
+  // 细雅描边框（较窗玻璃仅外扩 0.025m，精致不显粗厚贴纸感）
+  const archFrameGeo = trackPersist(createArchWindowGeo(0.31, 0.34, 0.032));
+  const archPaneGeo = trackPersist(createArchWindowGeo(0.26, 0.30, 0.040));
 
-  // --- 3. 可选对齐投影虚线框（贴合塔顶轮廓，轻柔不抢画面）---
-  const guidePosArr = new Float32Array(8 * 3);
-  const guideDistArr = new Float32Array(8);
+  // --- 3. 可选对齐投影虚线框（四边纤细实心条带，规避 WebGL 1px 线宽上限且零 Z-fighting）---
+  const guidePosArr = new Float32Array(4 * 6 * 3);
+  const guideDistArr = new Float32Array(4 * 6);
   const guideGeo = trackPersist(new THREE.BufferGeometry());
   guideGeo.setAttribute('position', new THREE.BufferAttribute(guidePosArr, 3));
   guideGeo.setAttribute('aDist', new THREE.BufferAttribute(guideDistArr, 1));
-  const guideMat = trackPersist(configureAlphaSafeBlending(new THREE.ShaderMaterial({
+  const guideMat = trackPersist(new THREE.ShaderMaterial({
     vertexShader: GUIDE_VERT,
     fragmentShader: GUIDE_FRAG,
     uniforms: {
-      uColor: { value: new THREE.Vector3(0.42, 0.36, 0.28) },
-      uOpacity: { value: 0.52 },
+      uColor: { value: new THREE.Vector3(0.08, 0.22, 0.20) },
+      uOpacity: { value: 0.90 },
     },
-  }), 'normal'));
-  const guideLines = new THREE.LineSegments(guideGeo, guideMat);
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.DoubleSide,
+  }));
+  const guideLines = new THREE.Mesh(guideGeo, guideMat);
   guideLines.frustumCulled = false;
+  guideLines.renderOrder = 10;
   guideLines.visible = false;
   root.add(guideLines);
 
   let showGuide = false;
+  let lastGuideSlabId = -1;
+  let lastGuideY = NaN;
+  const liveDebrisIds = new Set();
 
   // --- 4. 动态塔层、当前滑块与翻滚余料容器（重开与出屏 100% dispose 零泄漏）---
   const towerGroup = new THREE.Group();
@@ -469,8 +528,8 @@ export function createTowerBuilder(scene) {
       beltMesh.position.y = -BLOCK_HEIGHT * 0.30;
       group.add(beltMesh);
 
-      // 四壁极简拱形窗棂（宽 >= 1.15m 排 2 扇，0.62..1.15m 排 1 扇）
-      const paneMat = slab.monumentLit ? windowLitMat : windowUnlitMat;
+      // 四壁极简拱形窗棂（宽 >= 1.28m 排 2 扇，0.62..1.28m 排 1 扇，全塔统一温润暖窗）
+      const paneMat = windowLitMat;
       const addWallWindows = (faceSpan, axis) => {
         if (faceSpan < 0.62) return;
         const offsets = faceSpan >= 1.28 ? [-faceSpan * 0.24, faceSpan * 0.24] : [0];
@@ -480,15 +539,15 @@ export function createTowerBuilder(scene) {
             const frame = new THREE.Mesh(archFrameGeo, windowFrameMat);
             const pane = new THREE.Mesh(archPaneGeo, paneMat);
             if (axis === 'z') {
-              const pz = side * (slab.d * 0.5 + 0.004);
-              frame.position.set(off, 0.02, pz);
-              pane.position.set(off, 0.02, pz + side * 0.008);
+              const pz = side * (slab.d * 0.5 + 0.008);
+              frame.position.set(off, 0.01, pz);
+              pane.position.set(off, 0.005, pz + side * 0.010);
             } else {
-              const px = side * (slab.w * 0.5 + 0.004);
+              const px = side * (slab.w * 0.5 + 0.008);
               frame.rotation.y = Math.PI / 2;
               pane.rotation.y = Math.PI / 2;
-              frame.position.set(px, 0.02, off);
-              pane.position.set(px + side * 0.008, 0.02, off);
+              frame.position.set(px, 0.01, off);
+              pane.position.set(px + side * 0.010, 0.005, off);
             }
             group.add(frame, pane);
           }
@@ -568,37 +627,66 @@ export function createTowerBuilder(scene) {
       guideLines.visible = false;
       return;
     }
-    const y = activeY - BLOCK_HEIGHT * 0.48;
-    const x0 = topSlab.x - topSlab.w * 0.5;
-    const x1 = topSlab.x + topSlab.w * 0.5;
-    const z0 = topSlab.z - topSlab.d * 0.5;
-    const z1 = topSlab.z + topSlab.d * 0.5;
-    const segs = [
-      [x0, z0, x1, z0],
-      [x1, z0, x1, z1],
-      [x1, z1, x0, z1],
-      [x0, z1, x0, z0],
-    ];
-    let dist = 0;
-    for (let i = 0; i < 4; i += 1) {
-      const s = segs[i];
-      const o = i * 6;
-      guidePosArr[o] = s[0]; guidePosArr[o + 1] = y; guidePosArr[o + 2] = s[1];
-      guidePosArr[o + 3] = s[2]; guidePosArr[o + 4] = y; guidePosArr[o + 5] = s[3];
-      guideDistArr[i * 2] = dist;
-      dist += Math.hypot(s[2] - s[0], s[3] - s[1]);
-      guideDistArr[i * 2 + 1] = dist;
+    const y = topSlab.y + BLOCK_HEIGHT * 0.5 + 0.022;
+    if (topSlab.id !== lastGuideSlabId || Math.abs(y - lastGuideY) > 1e-4) {
+      lastGuideSlabId = topSlab.id;
+      lastGuideY = y;
+      const hw = topSlab.w * 0.5;
+      const hd = topSlab.d * 0.5;
+      const thick = 0.082;
+      const cx = topSlab.x;
+      const cz = topSlab.z;
+      let pOff = 0;
+      let dOff = 0;
+      let dist = 0;
+
+      const writeQuad = (ax, az, bx, bz, nx, nz) => {
+        const segLen = Math.hypot(bx - ax, bz - az);
+        const ax2 = ax + nx * thick;
+        const az2 = az + nz * thick;
+        const bx2 = bx + nx * thick;
+        const bz2 = bz + nz * thick;
+        const d0 = dist;
+        const d1 = dist + segLen;
+        dist = d1;
+
+        guidePosArr[pOff++] = ax;  guidePosArr[pOff++] = y; guidePosArr[pOff++] = az;
+        guidePosArr[pOff++] = bx;  guidePosArr[pOff++] = y; guidePosArr[pOff++] = bz;
+        guidePosArr[pOff++] = bx2; guidePosArr[pOff++] = y; guidePosArr[pOff++] = bz2;
+        guidePosArr[pOff++] = ax;  guidePosArr[pOff++] = y; guidePosArr[pOff++] = az;
+        guidePosArr[pOff++] = bx2; guidePosArr[pOff++] = y; guidePosArr[pOff++] = bz2;
+        guidePosArr[pOff++] = ax2; guidePosArr[pOff++] = y; guidePosArr[pOff++] = az2;
+
+        guideDistArr[dOff++] = d0; guideDistArr[dOff++] = d1; guideDistArr[dOff++] = d1;
+        guideDistArr[dOff++] = d0; guideDistArr[dOff++] = d1; guideDistArr[dOff++] = d0;
+      };
+
+      const x0 = cx - hw;
+      const x1 = cx + hw;
+      const z0 = cz - hd;
+      const z1 = cz + hd;
+      writeQuad(x0, z0, x1, z0, 0, -1);
+      writeQuad(x1, z0, x1, z1, 1, 0);
+      writeQuad(x1, z1, x0, z1, 0, 1);
+      writeQuad(x0, z1, x0, z0, -1, 0);
+
+      guideGeo.attributes.position.needsUpdate = true;
+      guideGeo.attributes.aDist.needsUpdate = true;
     }
-    guideGeo.attributes.position.needsUpdate = true;
-    guideGeo.attributes.aDist.needsUpdate = true;
-    guideMat.uniforms.uColor.value.set(darkInk ? 0.36 : 0.96, darkInk ? 0.30 : 0.88, darkInk ? 0.24 : 0.68);
+
+    // 线性空间深墨青（昼）/ 暖米金（夜），确保在青瓷与暖纸塔顶均清晰可见
+    guideMat.uniforms.uColor.value.set(darkInk ? 0.06 : 0.95, darkInk ? 0.16 : 0.80, darkInk ? 0.15 : 0.36);
     guideLines.visible = true;
   }
 
   /** 按帧同步塔层（含新增层、保体积压扁回弹、活跃滑块、余料刚体创建与出屏即刻 dispose） */
   function sync(world, atmo, timeSec) {
-    // 浮空云岛锥底极轻呼吸浮游（仅装饰底锥微动，不偏移塔身零物理误差）
+    // 浮空云岛锥底与伴生浮岩砾石极轻呼吸浮游（不偏移塔身零物理误差）
     rockMesh.position.y = -ISLAND_PLINTH_H + 0.02 + Math.sin(timeSec * 1.57) * 0.035;
+    for (let i = 0; i < pebbleMeshes.length; i += 1) {
+      const p = pebbleMeshes[i];
+      p.mesh.position.y = p.baseY + Math.sin(timeSec * 1.35 + p.phase) * 0.09;
+    }
 
     // 随海拔同步全塔共享纪念阁暖窗自发光强度（白昼压低防泛白，星夜点亮 R4.4）
     windowLitMat.emissiveIntensity = atmo.windowEmissive;
@@ -639,23 +727,29 @@ export function createTowerBuilder(scene) {
         rec.group.position.set(slab.x, slab.y, slab.z);
       }
 
-      // 8 连 FEVER 仅轻染顶层边缘金芒，0.6s 内可逆归零
+      // 8 连 FEVER 仅轻染顶层边缘金芒，0.6s 内可逆归零（零字符串解析）
       if (i === topIdx && world.feverFactor > 0.01) {
-        rec.mainMat.emissive.set('#e6a832');
-        rec.mainMat.emissiveIntensity = world.feverFactor * 0.34;
+        rec.mainMat.emissive.setHex(0xe6a832);
+        rec.mainMat.emissiveIntensity = world.feverFactor * 0.22;
       } else if (rec.mainMat.emissiveIntensity !== 0) {
         rec.mainMat.emissiveIntensity = 0;
       }
     }
 
-    // 3. 同步当前滑行积木块（尺寸或纪念属性变化时重建并立即释放旧几何）
+    // 3. 同步当前滑行积木块（纯数值比较零字符串分配）
     const act = world.activeSlab;
     if (act && world.phase !== 'gameover') {
-      const key = `${act.id}_${act.w.toFixed(3)}_${act.d.toFixed(3)}_${act.isMonument ? 1 : 0}`;
-      if (!activeRecord || activeRecord.key !== key) {
+      const changed = !activeRecord
+        || activeRecord.id !== act.id
+        || Math.abs(activeRecord.slabW - act.w) > 1e-4
+        || Math.abs(activeRecord.slabD - act.d) > 1e-4
+        || activeRecord.isMonument !== act.isMonument;
+      if (changed) {
         if (activeRecord) disposeLayerRecord(activeRecord);
         activeRecord = createLayerRecord({ ...act, monumentLit: false });
-        activeRecord.key = key;
+        activeRecord.slabW = act.w;
+        activeRecord.slabD = act.d;
+        activeRecord.isMonument = act.isMonument;
         towerGroup.add(activeRecord.group);
       }
       activeRecord.group.position.set(act.x, act.y, act.z);
@@ -669,31 +763,33 @@ export function createTowerBuilder(scene) {
       guideLines.visible = false;
     }
 
-    // 4. 同步翻滚余料刚体并即刻 dispose() 已出屏余料
-    const liveIds = new Set();
-    for (let i = 0; i < world.debris.length; i += 1) {
-      const d = world.debris[i];
-      liveIds.add(d.id);
-      let entry = debrisMap.get(d.id);
-      if (!entry) {
-        const geo = createBeveledSlabGeometry(d.w, BLOCK_HEIGHT, d.d, BEVEL_SIZE);
-        const mat = makeCeramicMat(d.colorRgb, false);
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        towerGroup.add(mesh);
-        entry = { mesh, geo, mat };
-        debrisMap.set(d.id, entry);
+    // 4. 同步翻滚余料刚体并即刻 dispose() 已出屏余料（复用闭包 Set 零每帧分配）
+    if (world.debris.length > 0 || debrisMap.size > 0) {
+      liveDebrisIds.clear();
+      for (let i = 0; i < world.debris.length; i += 1) {
+        const d = world.debris[i];
+        liveDebrisIds.add(d.id);
+        let entry = debrisMap.get(d.id);
+        if (!entry) {
+          const geo = createBeveledSlabGeometry(d.w, BLOCK_HEIGHT, d.d, BEVEL_SIZE);
+          const mat = makeCeramicMat(d.colorRgb, false);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          towerGroup.add(mesh);
+          entry = { mesh, geo, mat };
+          debrisMap.set(d.id, entry);
+        }
+        entry.mesh.position.set(d.x, d.y, d.z);
+        entry.mesh.rotation.set(d.rx, d.ry, d.rz);
       }
-      entry.mesh.position.set(d.x, d.y, d.z);
-      entry.mesh.rotation.set(d.rx, d.ry, d.rz);
-    }
-    for (const [id, entry] of debrisMap.entries()) {
-      if (!liveIds.has(id)) {
-        towerGroup.remove(entry.mesh);
-        entry.geo.dispose();
-        entry.mat.dispose();
-        debrisMap.delete(id);
+      for (const [id, entry] of debrisMap.entries()) {
+        if (!liveDebrisIds.has(id)) {
+          towerGroup.remove(entry.mesh);
+          entry.geo.dispose();
+          entry.mat.dispose();
+          debrisMap.delete(id);
+        }
       }
     }
   }
@@ -711,6 +807,10 @@ export function createTowerBuilder(scene) {
       monumentLit: true,
     });
     warmupRec.group.position.set(0, -14, 0);
+    // 禁用视锥裁剪确保 archFrameGeo/archPaneGeo 与纪念阁材质在首帧前真正上传编译
+    warmupRec.group.traverse((obj) => {
+      if (obj.isMesh) obj.frustumCulled = false;
+    });
     towerGroup.add(warmupRec.group);
     guideLines.visible = true;
 

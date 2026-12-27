@@ -1,14 +1,13 @@
 /**
- * 零 GC 海拔生态与特效实例池：体积飘云、纸艺飞鸟、暮空天灯、双层完美金环与柔边微尘金箔。
+ * 零 GC 海拔生态与特效实例池：纸艺飞鸟、暮空天灯、双层完美香槟金环与柔边微尘金箔。
  */
 
 import * as THREE from 'three';
 import { BLOCK_HEIGHT } from './constants.js';
 import { configureAlphaSafeBlending } from './renderer.js';
 
-const MAX_CLOUDS = 30;
 const MAX_BIRDS = 6;
-const MAX_LANTERNS = 32;
+const MAX_LANTERNS = 28;
 const MAX_HALOS = 16;
 const MAX_PARTICLES = 160;
 
@@ -32,18 +31,20 @@ precision highp float;
 varying vec2 vUv;
 varying vec3 vColor;
 void main() {
-  // 贴合方塔轮廓的圆角方环（内外双层扩波，R4.3 Alpha 保护）
+  // 贴合方塔轮廓的双层香槟金环（线性空间输出 + NormalBlending，杜绝昼间纯白溢出）
   vec2 p = abs(vUv * 2.0 - 1.0);
-  float d = length(max(p - vec2(0.58), 0.0)) + min(max(p.x - 0.58, p.y - 0.58), 0.0);
-  float outer = exp(-pow((d - 0.28) / 0.042, 2.0));
-  float inner = exp(-pow((d - 0.14) / 0.032, 2.0)) * 0.58;
-  float alpha = (outer + inner) * (1.0 - smoothstep(0.36, 0.42, d));
-  if (alpha < 0.01) discard;
-  gl_FragColor = vec4(min(vColor, vec3(1.32)), clamp(alpha * 0.86, 0.0, 0.86));
+  float d = length(max(p - vec2(0.56), 0.0)) + min(max(p.x - 0.56, p.y - 0.56), 0.0);
+  float outer = exp(-pow((d - 0.28) / 0.025, 2.0));
+  float inner = exp(-pow((d - 0.16) / 0.019, 2.0)) * 0.72;
+  float edgeFade = 1.0 - smoothstep(0.32, 0.42, d);
+  float alpha = clamp((outer + inner) * edgeFade * 0.78, 0.0, 0.80);
+  if (alpha < 0.015) discard;
+  vec3 goldLin = mix(vColor * 0.86, vColor * 1.06, inner);
+  gl_FragColor = vec4(min(goldLin, vec3(0.76, 0.52, 0.14)), alpha);
 }
 `;
 
-// 柔边陶粉/金箔星芒粒子着色器（严禁实心白球，C06 无条件 varying）
+// 柔边陶粉/金箔星芒粒子着色器（菱形金箔与柔砂，线性空间 + NormalBlending，彻底杜绝白球白点）
 const PARTICLE_VERT = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vColor;
@@ -52,7 +53,7 @@ void main() {
   #ifdef USE_INSTANCING_COLOR
     vColor = instanceColor;
   #else
-    vColor = vec3(1.0, 0.9, 0.7);
+    vColor = vec3(0.68, 0.42, 0.09);
   #endif
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
 }
@@ -65,11 +66,11 @@ varying vec3 vColor;
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float r = length(p);
-  float diamond = exp(-(abs(p.x) + abs(p.y)) * 3.0);
-  float soft = exp(-r * r * 5.2);
-  float alpha = clamp((soft * 0.7 + diamond * 0.45) * (1.0 - smoothstep(0.72, 1.0, r)), 0.0, 0.88);
-  if (alpha < 0.01) discard;
-  gl_FragColor = vec4(min(vColor, vec3(1.30)), alpha);
+  float diamond = exp(-(abs(p.x) * 1.35 + abs(p.y) * 1.35) * 3.1);
+  float soft = exp(-r * r * 6.5) * 0.35;
+  float alpha = clamp((diamond * 0.82 + soft) * (1.0 - smoothstep(0.62, 0.95, r)) * 0.82, 0.0, 0.82);
+  if (alpha < 0.02) discard;
+  gl_FragColor = vec4(min(vColor, vec3(0.72, 0.48, 0.14)), alpha);
 }
 `;
 
@@ -87,21 +88,16 @@ void main() {
 }
 `;
 
-/** 构造柔边多瓣云簇几何（哑光扁椭球，非硬白球） */
-function createCloudPuffGeo() {
-  const geo = new THREE.IcosahedronGeometry(1.0, 2);
-  geo.scale(1.65, 0.42, 1.12);
-  return geo;
-}
-
-/** 构造轻量双翼纸艺飞鸟剪影几何 */
+/** 构造两段舒展双翼纸艺飞鸟剪影几何（柔弯翼尖，杜绝生硬单三角） */
 function createPaperBirdGeo() {
   const geo = new THREE.BufferGeometry();
   const verts = new Float32Array([
-    // 左翼
-    0, 0, 0.14,   -0.42, 0.12, -0.06,   0, 0, -0.14,
-    // 右翼
-    0, 0, 0.14,    0, 0, -0.14,          0.42, 0.12, -0.06,
+    // 左内翼与左翼尖
+    0, 0, 0.09,   -0.24, 0.11, 0.01,   0, 0, -0.09,
+    -0.24, 0.11, 0.01,  -0.46, 0.04, -0.09,  -0.16, 0.07, -0.06,
+    // 右内翼与右翼尖
+    0, 0, 0.09,   0, 0, -0.09,   0.24, 0.11, 0.01,
+    0.24, 0.11, 0.01,  0.16, 0.07, -0.06,  0.46, 0.04, -0.09,
   ]);
   geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
   geo.computeVertexNormals();
@@ -125,37 +121,10 @@ export function createVfxAndEnv(scene) {
     return rng / 4294967296;
   };
 
-  // --- 1. 柔边体积层云簇（30 槽，围绕塔身外环缓慢飘移）---
-  const cloudGeo = track(createCloudPuffGeo());
-  const cloudMat = track(configureAlphaSafeBlending(new THREE.MeshLambertMaterial({
-    color: '#ffffff',
-    opacity: 0.72,
-  }), 'normal'));
-  const cloudInst = track(new THREE.InstancedMesh(cloudGeo, cloudMat, MAX_CLOUDS));
-  cloudInst.frustumCulled = false;
-  cloudInst.renderOrder = 1;
-  root.add(cloudInst);
-
-  const clouds = [];
-  for (let i = 0; i < MAX_CLOUDS; i += 1) {
-    const ang = rand() * Math.PI * 2;
-    const rad = 6.2 + rand() * 8.5;
-    clouds.push({
-      x: Math.cos(ang) * rad,
-      yOff: -3.2 + rand() * 14.0,
-      z: Math.sin(ang) * rad,
-      sx: 0.9 + rand() * 1.4,
-      sy: 0.75 + rand() * 0.65,
-      sz: 0.85 + rand() * 1.15,
-      speed: 0.18 + rand() * 0.28,
-      yaw: rand() * Math.PI,
-    });
-  }
-
-  // --- 2. 晨光/杏桃纸艺飞鸟（6 槽）---
+  // --- 1. 晨光/杏桃纸艺飞鸟（4 槽温润灰褐实面，在低空翼侧扇区舒展滑翔，避开顶栏与塔身）---
   const birdGeo = track(createPaperBirdGeo());
   const birdMat = track(new THREE.MeshBasicMaterial({
-    color: '#6b5e54',
+    color: '#9c8774',
     side: THREE.DoubleSide,
   }));
   const birdInst = track(new THREE.InstancedMesh(birdGeo, birdMat, MAX_BIRDS));
@@ -163,18 +132,19 @@ export function createVfxAndEnv(scene) {
   root.add(birdInst);
 
   const birds = [];
+  const birdSlots = [
+    { angle: 2.32, radius: 7.8, yOff: 0.9, speed: 0.16, scale: 0.50 },
+    { angle: 2.68, radius: 8.6, yOff: 1.4, speed: 0.15, scale: 0.44 },
+    { angle: 5.55, radius: 7.9, yOff: 0.8, speed: 0.17, scale: 0.48 },
+    { angle: 5.88, radius: 8.8, yOff: 1.3, speed: 0.14, scale: 0.42 },
+    { angle: 2.08, radius: 9.2, yOff: 0.4, speed: 0.18, scale: 0.40 },
+    { angle: 5.28, radius: 9.4, yOff: 0.5, speed: 0.16, scale: 0.40 },
+  ];
   for (let i = 0; i < MAX_BIRDS; i += 1) {
-    birds.push({
-      angle: rand() * Math.PI * 2,
-      radius: 5.5 + rand() * 4.5,
-      yOff: 1.5 + rand() * 5.2,
-      speed: 0.28 + rand() * 0.18,
-      phase: rand() * Math.PI * 2,
-      scale: 0.75 + rand() * 0.45,
-    });
+    birds.push({ ...birdSlots[i], phase: i * 1.15 });
   }
 
-  // --- 3. 暮紫/星夜漂浮暖光天灯（32 槽灯身 + 32 槽柔晕，R4.3 Alpha 保护）---
+  // --- 2. 暮紫/星夜漂浮暖光天灯（28 槽灯身 + 28 槽柔晕，居远外环且避开顶部 HUD 区）---
   const lanternGeo = track(new THREE.CylinderGeometry(0.14, 0.10, 0.26, 8));
   const lanternMat = track(new THREE.MeshBasicMaterial({ color: '#ffcf76' }));
   const lanternInst = track(new THREE.InstancedMesh(lanternGeo, lanternMat, MAX_LANTERNS));
@@ -196,26 +166,30 @@ export function createVfxAndEnv(scene) {
 
   const lanterns = [];
   for (let i = 0; i < MAX_LANTERNS; i += 1) {
-    const ang = rand() * Math.PI * 2;
-    const rad = 4.2 + rand() * 8.2;
+    // 避开 (+X,+Z) 相机正面窄锥区，让天灯自然点缀塔体左右与后景夜空
+    const ang = Math.PI * 0.56 + (i / MAX_LANTERNS) * Math.PI * 1.44 + (rand() - 0.5) * 0.14;
+    const rad = 5.4 + rand() * 7.6;
     lanterns.push({
       x: Math.cos(ang) * rad,
-      yPhase: rand() * 16.0,
+      yPhase: rand() * 8.6,
       z: Math.sin(ang) * rad,
-      riseSpeed: 0.42 + rand() * 0.36,
+      riseSpeed: 0.36 + rand() * 0.30,
       swayPhase: rand() * Math.PI * 2,
-      scale: 0.78 + rand() * 0.55,
+      scale: 0.72 + rand() * 0.44,
     });
   }
 
-  // --- 4. 双层完美/拓宽扩波金环（16 槽，R4.3 Alpha 保护）---
+  // --- 3. 双层完美/拓宽香槟金环（16 槽，标准 NormalBlending 写实有效 Alpha，与显示空间晴空柔和混合不溢白）---
   const haloGeo = track(new THREE.PlaneGeometry(1.0, 1.0));
   haloGeo.rotateX(-Math.PI / 2);
-  const haloMat = track(configureAlphaSafeBlending(new THREE.ShaderMaterial({
+  const haloMat = track(new THREE.ShaderMaterial({
     vertexShader: HALO_VERT,
     fragmentShader: HALO_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
     side: THREE.DoubleSide,
-  }), 'additive'));
+  }));
   const haloInst = track(new THREE.InstancedMesh(haloGeo, haloMat, MAX_HALOS));
   haloInst.frustumCulled = false;
   haloInst.renderOrder = 4;
@@ -229,18 +203,21 @@ export function createVfxAndEnv(scene) {
       x: 0, y: 0, z: 0,
       w: 3.6, d: 3.6,
       age: 0, life: 0.55,
-      r: 1.0, g: 0.80, b: 0.36,
+      r: 0.68, g: 0.42, b: 0.09,
     });
   }
   let haloCursor = 0;
 
-  // --- 5. 釉陶微尘与 8 连 FEVER 飘浮金箔粒子（160 槽）---
-  const partGeo = track(new THREE.PlaneGeometry(0.28, 0.28));
-  const partMat = track(configureAlphaSafeBlending(new THREE.ShaderMaterial({
+  // --- 4. 釉陶微尘与 8 连 FEVER 飘浮金箔粒子（160 槽，标准 NormalBlending 菱形金箔与温砂）---
+  const partGeo = track(new THREE.PlaneGeometry(0.18, 0.18));
+  const partMat = track(new THREE.ShaderMaterial({
     vertexShader: PARTICLE_VERT,
     fragmentShader: PARTICLE_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
     side: THREE.DoubleSide,
-  }), 'additive'));
+  }));
   const partInst = track(new THREE.InstancedMesh(partGeo, partMat, MAX_PARTICLES));
   partInst.frustumCulled = false;
   partInst.renderOrder = 4;
@@ -272,9 +249,10 @@ export function createVfxAndEnv(scene) {
     h.d = d;
     h.age = 0;
     h.life = isFever ? 0.65 : 0.52;
-    h.r = isFever ? 1.15 : 1.02;
-    h.g = isFever ? 0.88 : 0.78;
-    h.b = isFever ? 0.32 : 0.38;
+    // 真线性空间香槟金（ACES+sRGB 映射后落于 #e2b964 ~ #f0d08a，绝不溢白）
+    h.r = isFever ? 0.66 : 0.72;
+    h.g = isFever ? 0.39 : 0.46;
+    h.b = isFever ? 0.065 : 0.11;
   }
 
   function spawnWidenHalo(x, y, z, w, d) {
@@ -288,9 +266,9 @@ export function createVfxAndEnv(scene) {
     h.d = d * 1.08;
     h.age = 0;
     h.life = 0.68;
-    h.r = 0.96;
-    h.g = 0.84;
-    h.b = 0.44;
+    h.r = 0.62;
+    h.g = 0.36;
+    h.b = 0.06;
   }
 
   function spawnCeramicDust(x, y, z, w, d, count = 14, isGold = false) {
@@ -318,10 +296,11 @@ export function createVfxAndEnv(scene) {
       p.vz = outZ * inv * spd;
       p.age = 0;
       p.life = isGold ? (0.85 + rand() * 0.55) : (0.45 + rand() * 0.32);
-      p.scale = isGold ? (0.85 + rand() * 0.8) : (0.65 + rand() * 0.55);
-      p.r = isGold ? 1.08 : 0.94;
-      p.g = isGold ? 0.84 : 0.86;
-      p.b = isGold ? 0.34 : 0.72;
+      p.scale = isGold ? (0.72 + rand() * 0.48) : (0.55 + rand() * 0.40);
+      // 真线性空间琥珀金箔（sRGB≈#e6bb68）与温砂微尘（sRGB≈#e5cea0），杜绝纯白像素
+      p.r = isGold ? 0.66 : 0.60;
+      p.g = isGold ? 0.40 : 0.45;
+      p.b = isGold ? 0.08 : 0.22;
     }
   }
 
@@ -337,50 +316,25 @@ export function createVfxAndEnv(scene) {
   const tmpCol = new THREE.Color();
   const camQuat = new THREE.Quaternion();
 
-  /** 按帧同步体积飘云、纸艺飞鸟、暮空天灯、双层金环与微尘金箔 */
+  /** 按帧同步纸艺飞鸟、暮空天灯、双层金环与微尘金箔 */
   function update(dt, world, atmo, focusY, camera) {
     if (camera) camQuat.copy(camera.quaternion);
     const timeSec = world.timeSec;
 
-    // 1. 柔边体积飘云（围绕当前焦点高度循环分层飘移）
-    const cloudVis = atmo.cloudWeight > 0.04;
-    if (cloudVis) {
-      cloudMat.color.setRGB(atmo.cloudTint[0], atmo.cloudTint[1], atmo.cloudTint[2], THREE.SRGBColorSpace);
-      cloudMat.opacity = 0.68 * atmo.cloudWeight;
-      let cc = 0;
-      for (let i = 0; i < MAX_CLOUDS; i += 1) {
-        const c = clouds[i];
-        c.x += c.speed * dt;
-        if (c.x > 16) c.x = -16;
-        // 避开中心塔体柱状净空（水平半径 >= 4.8m）
-        const distXZ = Math.hypot(c.x, c.z);
-        const cx = distXZ < 4.8 ? c.x + (c.x >= 0 ? 4.8 : -4.8) : c.x;
-        const cy = focusY - 5.2 + ((c.yOff + focusY * 0.15) % 14.5);
-        dummy.position.set(cx, cy, c.z);
-        dummy.rotation.set(0, c.yaw, 0);
-        dummy.scale.set(c.sx, c.sy, c.sz);
-        dummy.updateMatrix();
-        cloudInst.setMatrixAt(cc, dummy.matrix);
-        cc += 1;
-      }
-      cloudInst.count = cc;
-      cloudInst.instanceMatrix.needsUpdate = true;
-    } else {
-      cloudInst.count = 0;
-    }
-
-    // 2. 纸艺飞鸟（晨光与杏桃低空悠然盘旋）
-    if (atmo.birdWeight > 0.05) {
-      const targetBirds = Math.max(1, Math.round(MAX_BIRDS * atmo.birdWeight));
+    // 1. 纸艺飞鸟（仅在低空翼侧扇区滑翔，严格避开顶栏与塔身中心）
+    if (atmo.birdWeight > 0.05 && world.phase !== 'gameover') {
+      const targetBirds = Math.min(4, Math.max(1, Math.round(4 * atmo.birdWeight)));
       for (let i = 0; i < targetBirds; i += 1) {
         const b = birds[i];
-        b.angle += b.speed * dt;
-        const bx = Math.cos(b.angle) * b.radius;
-        const bz = Math.sin(b.angle) * b.radius;
-        const by = focusY + b.yOff - 2.0 + Math.sin(timeSec * 1.4 + b.phase) * 0.45;
-        const flap = 0.65 + 0.55 * Math.sin(timeSec * 8.5 + b.phase);
+        // 在左右两翼安全弧段缓慢往复盘旋，永不飞入顶栏或穿塔
+        const baseAng = i < 2 ? 2.42 : 5.62;
+        const ang = baseAng + Math.sin(timeSec * b.speed + b.phase) * 0.34;
+        const bx = Math.cos(ang) * b.radius;
+        const bz = Math.sin(ang) * b.radius;
+        const by = focusY - 1.4 + b.yOff + Math.sin(timeSec * 1.3 + b.phase) * 0.28;
+        const flap = 0.58 + 0.52 * Math.sin(timeSec * 7.5 + b.phase);
         dummy.position.set(bx, by, bz);
-        dummy.rotation.set(0, -b.angle, 0);
+        dummy.rotation.set(0, -ang + Math.PI * 0.5, 0);
         dummy.scale.set(b.scale, b.scale * flap, b.scale);
         dummy.updateMatrix();
         birdInst.setMatrixAt(i, dummy.matrix);
@@ -391,16 +345,18 @@ export function createVfxAndEnv(scene) {
       birdInst.count = 0;
     }
 
-    // 3. 暮紫与极光星穹漂浮暖光天灯
+    // 2. 暮紫与极光星穹漂浮暖光天灯（纵界锁在 focusY-6.2 .. focusY+2.4，避开顶部 120px HUD）
     if (atmo.lanternWeight > 0.04) {
       const targetLanterns = Math.max(4, Math.round(MAX_LANTERNS * atmo.lanternWeight));
       tmpCol.setRGB(1.05 * atmo.lanternWeight, 0.72 * atmo.lanternWeight, 0.28 * atmo.lanternWeight);
       for (let i = 0; i < targetLanterns; i += 1) {
         const l = lanterns[i];
-        l.yPhase = (l.yPhase + l.riseSpeed * dt) % 16.0;
+        l.yPhase = (l.yPhase + l.riseSpeed * dt) % 6.2;
         const lx = l.x + Math.sin(timeSec * 0.7 + l.swayPhase) * 0.35;
         const lz = l.z + Math.cos(timeSec * 0.6 + l.swayPhase) * 0.35;
-        const ly = focusY - 7.5 + l.yPhase;
+        // 抵消等距视角下后景坐标上抬偏移，确保全部天灯严处顶部 120px HUD 安全线下方
+        const backDepth = Math.max(0, -(lx + lz) * 0.7071);
+        const ly = focusY - 4.8 + l.yPhase - backDepth * 0.58;
 
         dummy.position.set(lx, ly, lz);
         dummy.rotation.set(0, timeSec * 0.4 + l.swayPhase, 0);
@@ -424,7 +380,7 @@ export function createVfxAndEnv(scene) {
       lanternGlowInst.count = 0;
     }
 
-    // 4. 8 连 FEVER 期间持续升起飘浮金箔微尘（随 feverFactor 0.6s 平滑停止）
+    // 3. 8 连 FEVER 期间持续升起飘浮金箔微尘（随 feverFactor 0.6s 平滑停止）
     if (world.feverFactor > 0.08 && world.layers.length > 0 && dt > 0) {
       feverSpawnAccum += dt * 36 * world.feverFactor;
       const top = world.layers[world.layers.length - 1];
@@ -434,7 +390,7 @@ export function createVfxAndEnv(scene) {
       }
     }
 
-    // 5. 更新双层完美/回血扩波金环（0.55s 内从 1.0× 扩至 1.68×）
+    // 4. 更新双层完美/回血扩波金环（0.55s 内从 1.0× 扩至 1.68×）
     let hc = 0;
     for (let i = 0; i < MAX_HALOS; i += 1) {
       const h = halos[i];
@@ -463,7 +419,7 @@ export function createVfxAndEnv(scene) {
       if (haloInst.instanceColor) haloInst.instanceColor.needsUpdate = true;
     }
 
-    // 6. 更新柔边釉陶微尘与金箔粒子（面向相机公告牌）
+    // 5. 更新柔边釉陶微尘与金箔粒子（面向相机公告牌）
     let pc = 0;
     const damp = Math.exp(-dt * 2.4);
     for (let i = 0; i < MAX_PARTICLES; i += 1) {
@@ -498,7 +454,7 @@ export function createVfxAndEnv(scene) {
 
   /** 启动 PSO 预热钩子：无条件初始化全部着色实例池的 instanceColor（C10） */
   function getWarmupHook() {
-    const allInsts = [cloudInst, birdInst, lanternInst, lanternGlowInst, haloInst, partInst];
+    const allInsts = [birdInst, lanternInst, lanternGlowInst, haloInst, partInst];
     const colored = [lanternGlowInst, haloInst, partInst];
     const prevCounts = allInsts.map((m) => m.count);
 

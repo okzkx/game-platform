@@ -71,18 +71,18 @@ export function installDebugHook(api) {
       setGuide(false);
       buildPresetTower(world, 15, { paletteId: opts.palette || 'terracotta', slightTrim: false });
       setPalette(world.paletteId, false);
-      world.activeSlab.z = -2.4;
+      const top = world.layers[world.layers.length - 1];
+      // 滑块置左前侧低位，确保与顶栏 MONUMENT 徽章和画面上缘保留充足呼吸安全区
+      world.activeSlab.z = top.z + 2.35;
       tower.rebuildFromWorld(world);
-      const topY = world.layers[world.layers.length - 1].y;
-      // 近景等距特写锁定第 15 层飞檐、古铜腰带与拱形窗棂细节
       stage.setCameraOverride({
-        focusY: topY - 0.35,
+        focusY: top.y + 0.15,
         azimuth: Math.PI * 0.23,
         elevation: 0.44,
-        frustumHalfH: 2.75,
+        frustumHalfH: 3.35,
       });
       hud.showCallout('MONUMENT · 15F', 'monument');
-      syncAndRender(0.016, true);
+      syncAndRender(0, true);
       return getState();
     }
 
@@ -92,10 +92,14 @@ export function installDebugHook(api) {
       buildPresetTower(world, 25, { paletteId: opts.palette || 'celadon', slightTrim: true });
       setPalette(world.paletteId, false);
       const top = world.layers[world.layers.length - 1];
-      world.activeSlab.x = top.x - 1.35;
+      const offset = Number.isFinite(opts.slabOffset) ? opts.slabOffset : -1.65;
+      // 始终沿当前滑行块实际往复轴向摆放，确保窄屏极端测试精准覆盖真实最大摆幅
+      if (world.activeSlab.axis === 'x') world.activeSlab.x = top.x + offset;
+      else world.activeSlab.z = top.z + offset;
       tower.rebuildFromWorld(world);
       stage.setPlayFocus(top.y, true);
       vfx.spawnPerfectHalos(top.x, top.y, top.z, top.w, top.d, false);
+      syncAndRender(0, true);
       syncAndRender(0.10, true);
       return getState();
     }
@@ -110,6 +114,7 @@ export function installDebugHook(api) {
       world.timeSec = 6.4;
       tower.rebuildFromWorld(world);
       stage.setPlayFocus(top.y, true);
+      syncAndRender(0, true);
       // 推进几帧让暮空天灯就位于视野中
       for (let k = 0; k < 6; k += 1) syncAndRender(0.05, true);
       return getState();
@@ -128,8 +133,10 @@ export function installDebugHook(api) {
       stage.setPlayFocus(top.y, true);
       vfx.spawnPerfectHalos(top.x, top.y, top.z, top.w, top.d, true);
       vfx.spawnWidenHalo(top.x, top.y, top.z, top.w, top.d);
-      vfx.spawnCeramicDust(top.x, top.y + 0.15, top.z, top.w * 1.1, top.d * 1.1, 36, true);
-      hud.showCallout('PERFECT ×10 · GOLDEN FEVER', 'perfect');
+      vfx.spawnCeramicDust(top.x, top.y + 0.15, top.z, top.w * 1.1, top.d * 1.1, 32, true);
+      // FEVER 态仅由唯一顶部金带表达，不与 callout 重复叠双胶囊
+      hud.clearCallout();
+      syncAndRender(0, true);
       syncAndRender(0.12, true);
       return getState();
     }
@@ -167,7 +174,7 @@ export function installDebugHook(api) {
     syncAndRender(0.016, true);
     const baseline = stage.getMemoryInfo();
 
-    // 连续堆叠 60 层（穿插裁切碎片）并同步创建全部 Three.js 几何与材质
+    // 连续堆叠 60 层（穿插裁切碎片）并同步跟焦与 Three.js 几何材质
     world.phase = 'playing';
     for (let i = 1; i <= 60; i += 1) {
       const top = world.layers[world.layers.length - 1];
@@ -176,15 +183,19 @@ export function installDebugHook(api) {
       if (act.axis === 'x') act.x = top.x + off;
       else act.z = top.z + off;
       dropActiveSlab(world, null);
-      if (i % 10 === 0) syncAndRender(0.016, false);
+      if (i % 10 === 0) {
+        stage.setPlayFocus(world.layers[world.layers.length - 1].y, true);
+        syncAndRender(0.016, false);
+      }
     }
+    stage.setPlayFocus(world.layers[world.layers.length - 1].y, true);
     syncAndRender(0.016, false);
     const peak = stage.getMemoryInfo();
 
-    // 推进 220 子步让全部余料出屏 dispose
+    // 推进 300 子步让全部余料出屏 dispose
     const focusY = stage.getFocusY();
     const halfH = stage.getOrthoHalfH();
-    for (let s = 0; s < 220; s += 1) stepStackSubstep(world, FIXED_DT, focusY, halfH);
+    for (let s = 0; s < 300; s += 1) stepStackSubstep(world, FIXED_DT, focusY, halfH);
     syncAndRender(0.016, false);
     const debrisRemaining = tower.getDebrisMeshCount();
 

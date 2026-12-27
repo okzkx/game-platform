@@ -23,6 +23,9 @@ export function createAudioEngine() {
   let muted = false;
   let volume = 0.78;
   let paused = false;
+  let lastBreezeGain = -1;
+  let lastBreezeFreq = -1;
+  let lastFeverGain = -1;
 
   function ensureContext() {
     if (ctx) return true;
@@ -205,17 +208,27 @@ export function createAudioEngine() {
     }
   }
 
-  /** 按当前海拔与黄金共鸣系数平滑调制微风滤波与风铃垫音（每帧轻量调用） */
+  /** 按当前海拔与黄金共鸣系数平滑调制微风滤波与风铃垫音（带阈值去重，避免重复写入时间线） */
   function syncAmbience(altitudeLayer, feverFactor, isPlaying) {
     if (!ctx || !breezeGain || !feverGain) return;
     const now = ctx.currentTime;
     const altNorm = Math.min(1, Math.max(0, altitudeLayer / 52));
     const targetBreeze = (!muted && !paused && isPlaying) ? (0.009 + altNorm * 0.015) : 0.0;
-    breezeGain.gain.setTargetAtTime(targetBreeze, now, 0.25);
-    breezeFilter.frequency.setTargetAtTime(380 + altNorm * 560, now, 0.35);
-
+    const targetFreq = 380 + altNorm * 560;
     const targetFever = (!muted && !paused) ? Math.max(0, feverFactor) * 0.036 : 0.0;
-    feverGain.gain.setTargetAtTime(targetFever, now, 0.12);
+
+    if (Math.abs(targetBreeze - lastBreezeGain) > 1e-4) {
+      lastBreezeGain = targetBreeze;
+      breezeGain.gain.setTargetAtTime(targetBreeze, now, 0.25);
+    }
+    if (Math.abs(targetFreq - lastBreezeFreq) > 0.5) {
+      lastBreezeFreq = targetFreq;
+      breezeFilter.frequency.setTargetAtTime(targetFreq, now, 0.35);
+    }
+    if (Math.abs(targetFever - lastFeverGain) > 1e-4) {
+      lastFeverGain = targetFever;
+      feverGain.gain.setTargetAtTime(targetFever, now, 0.12);
+    }
   }
 
   function setMuted(nextMuted) {

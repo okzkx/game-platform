@@ -4,11 +4,11 @@
   --font-serif: 'Georgia', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif;
   --font-sans: 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --ink: #2b2418;
-  --ink-muted: rgba(43, 36, 24, 0.68);
+  --ink-muted: rgba(43, 36, 24, 0.72);
   --ink-halo: 0 1px 10px rgba(251, 246, 226, 0.62);
-  --glass-bg: rgba(252, 248, 236, 0.72);
-  --glass-hover: rgba(255, 252, 243, 0.90);
-  --glass-border: rgba(74, 58, 40, 0.16);
+  --glass-bg: rgba(252, 252, 243, 0.88);
+  --glass-hover: rgba(255, 254, 248, 0.96);
+  --glass-border: #e6ddbf;
   --glass-shadow: 0 6px 20px rgba(68, 52, 32, 0.08);
   --accent: #c96c4c;
   --accent-text: #fffcf5;
@@ -333,10 +333,8 @@ body[data-phase="gameover"] #stage:active {
 }
 
 .fever-ribbon {
-  position: absolute;
-  top: 124px;
-  left: 50%;
-  transform: translateX(-50%);
+  display: inline-block;
+  margin-top: 8px;
   padding: 3px 16px;
   border-radius: 999px;
   font-size: 11px;
@@ -347,7 +345,7 @@ body[data-phase="gameover"] #stage:active {
   border: 1px solid var(--gold-soft);
   box-shadow: 0 0 18px var(--gold-soft);
   backdrop-filter: blur(8px);
-  transition: opacity 0.3s ease;
+  transition: opacity 0.25s ease;
 }
 
 /* 底部 4 色带切换胶囊 */
@@ -633,7 +631,7 @@ body.pure-view .pure-toggle-btn {
     letter-spacing: 0.16em;
   }
   .fever-ribbon {
-    top: 138px;
+    margin-top: 6px;
     font-size: 10px;
     padding: 3px 12px;
   }
