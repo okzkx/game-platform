@@ -1,32 +1,217 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
   <defs>
-    <linearGradient id="lbg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f3ebd1"/>
-      <stop offset="100%" stop-color="#e3d5af"/>
+    <!-- L0: 暖纸画室桌面渐变与柔台灯光晕 -->
+    <linearGradient id="deskBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f1de" />
+      <stop offset="56%" stop-color="#ece0c2" />
+      <stop offset="100%" stop-color="#dccba2" />
     </linearGradient>
-    <radialGradient id="ball" cx="35%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="45%" stop-color="#cbd5e1"/>
-      <stop offset="100%" stop-color="#475569"/>
+    <radialGradient id="lampGlow" cx="30%" cy="22%" r="60%">
+      <stop offset="0%" stop-color="#fffdf4" stop-opacity="0.72" />
+      <stop offset="58%" stop-color="#f7ecd0" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#dccba2" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- L2: 木盒底部柔和投射影 -->
+    <radialGradient id="boxShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2b1a0e" stop-opacity="0.44" />
+      <stop offset="68%" stop-color="#2b1a0e" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#2b1a0e" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- L3: 北美黑胡桃木外箱与浅橡木内板 -->
+    <linearGradient id="walnutTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#563522" />
+      <stop offset="50%" stop-color="#3e2415" />
+      <stop offset="100%" stop-color="#2a160c" />
+    </linearGradient>
+    <linearGradient id="walnutSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#341d10" />
+      <stop offset="100%" stop-color="#1b0e07" />
+    </linearGradient>
+    <linearGradient id="oakDeck" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dfbf8a" />
+      <stop offset="52%" stop-color="#cea56b" />
+      <stop offset="100%" stop-color="#b88c52" />
+    </linearGradient>
+
+    <!-- 拉丝黄铜、古铜陷阱井、铬钢滚珠与翡翠星盘 -->
+    <linearGradient id="brassMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5d58b" />
+      <stop offset="48%" stop-color="#cfa04d" />
+      <stop offset="100%" stop-color="#8b6223" />
+    </linearGradient>
+    <radialGradient id="wellInterior" cx="38%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#4e301d" />
+      <stop offset="42%" stop-color="#1e110a" />
+      <stop offset="100%" stop-color="#050302" />
+    </radialGradient>
+    <radialGradient id="chromeBall" cx="32%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="28%" stop-color="#e8eff7" />
+      <stop offset="64%" stop-color="#9ca8b8" />
+      <stop offset="92%" stop-color="#455060" />
+      <stop offset="100%" stop-color="#7d8a9a" />
+    </radialGradient>
+    <radialGradient id="portalGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7af0c2" stop-opacity="0.96" />
+      <stop offset="45%" stop-color="#1ca673" stop-opacity="0.82" />
+      <stop offset="85%" stop-color="#0d5c40" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#0d5c40" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="spiritLiquid" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fbf3d1" />
+      <stop offset="65%" stop-color="#d7c27d" />
+      <stop offset="100%" stop-color="#9d8342" />
     </radialGradient>
   </defs>
-  <rect width="480" height="280" fill="url(#lbg)"/>
-  <g transform="translate(240, 152) rotate(-6)">
-    <rect x="-152" y="-82" width="304" height="164" rx="14" fill="#8b5a2b" stroke="#5c3a1a" stroke-width="5"/>
-    <rect x="-136" y="-68" width="272" height="136" rx="8" fill="#d8b989"/>
-    <!-- Maze walls -->
-    <rect x="-78" y="-68" width="16" height="84" rx="4" fill="#6f4518"/>
-    <rect x="-12" y="-12" width="16" height="80" rx="4" fill="#6f4518"/>
-    <rect x="52" y="-68" width="16" height="82" rx="4" fill="#6f4518"/>
-    <!-- Trap holes -->
-    <circle cx="-106" cy="36" r="13" fill="#2c1810" stroke="#c23030" stroke-width="2.5"/>
-    <circle cx="24" cy="-36" r="13" fill="#2c1810" stroke="#c23030" stroke-width="2.5"/>
-    <!-- Goal portal -->
-    <circle cx="102" cy="34" r="17" fill="#16794f" opacity="0.9"/>
-    <circle cx="102" cy="34" r="10" fill="#34d399"/>
-    <!-- Steel marble -->
-    <circle cx="-46" cy="24" r="14" fill="url(#ball)"/>
+
+  <!-- L0 & L1: 暖纸画室书桌背景与暖光池 -->
+  <rect width="800" height="500" fill="url(#deskBg)" />
+  <rect width="800" height="500" fill="url(#lampGlow)" />
+
+  <!-- 书桌细微工坊坐标线条装饰 -->
+  <g stroke="#8e744c" stroke-opacity="0.11" stroke-width="1">
+    <line x1="28" y1="28" x2="772" y2="28" />
+    <line x1="28" y1="472" x2="772" y2="472" />
+    <line x1="28" y1="28" x2="28" y2="472" />
+    <line x1="772" y1="28" x2="772" y2="472" />
   </g>
-  <text x="24" y="34" fill="#2c2a24" font-family="sans-serif" font-size="18" font-weight="700">TILT LABYRINTH 3D</text>
-  <text x="24" y="52" fill="#5c4628" font-family="sans-serif" font-size="11">THREE.JS PHYSICS PUZZLE</text>
+
+  <!-- L2: 柔边落地投影 -->
+  <ellipse cx="456" cy="404" rx="286" ry="62" fill="url(#boxShadow)" />
+
+  <!-- L3: 微透视北美黑胡桃木燕尾外箱 -->
+  <g id="walnut-cabinet">
+    <!-- 前侧与右侧厚度箱壁 -->
+    <polygon points="184,344 654,344 662,386 196,386" fill="url(#walnutSide)" stroke="#1b0e07" stroke-width="1.5" />
+    <polygon points="654,344 714,158 720,194 662,386" fill="#231209" stroke="#180c06" stroke-width="1.5" />
+    <!-- 外箱顶框 -->
+    <polygon points="244,158 714,158 654,344 184,344" fill="url(#walnutTop)" stroke="#231209" stroke-width="2" />
+
+    <!-- 四角拉丝黄铜 L 形角护片与埋头螺丝 -->
+    <g fill="url(#brassMetal)" stroke="#684617" stroke-width="1">
+      <polygon points="244,158 292,158 287,172 256,172 246,200 231,200" />
+      <polygon points="714,158 666,158 661,172 694,172 684,200 700,200" />
+      <polygon points="184,344 234,344 239,330 205,330 214,302 198,302" />
+      <polygon points="654,344 604,344 609,330 642,330 651,302 667,302" />
+    </g>
+    <!-- 前箱左下方燕尾榫齿与黄铜铭牌 -->
+    <g fill="#c9a368" opacity="0.72">
+      <rect x="200" y="352" width="11" height="7" rx="1" />
+      <rect x="202" y="366" width="11" height="7" rx="1" />
+      <rect x="641" y="352" width="11" height="7" rx="1" />
+      <rect x="639" y="366" width="11" height="7" rx="1" />
+    </g>
+    <rect x="252" y="355" width="96" height="20" rx="2.5" fill="url(#brassMetal)" stroke="#6a4718" stroke-width="1" />
+    <text x="300" y="368.5" text-anchor="middle" font-family="Georgia, serif" font-size="8.2" font-weight="700" letter-spacing="0.8" fill="#2c190a">LABYRINTH NO.01</text>
+
+    <!-- L7: 右侧与前侧滚花黄铜联动旋钮 -->
+    <g id="knurled-knobs">
+      <!-- 右侧旋钮 -->
+      <rect x="688" y="236" width="14" height="26" rx="3" fill="#8b6223" />
+      <ellipse cx="722" cy="249" rx="17" ry="21" fill="url(#brassMetal)" stroke="#5c3d12" stroke-width="1.5" />
+      <ellipse cx="725" cy="249" rx="12" ry="15" fill="#e8c373" stroke="#7d561b" stroke-width="1" />
+      <line x1="718" y1="242" x2="732" y2="256" stroke="#3c260d" stroke-width="2.4" stroke-linecap="round" />
+      <!-- 前侧旋钮 -->
+      <rect x="424" y="382" width="22" height="14" rx="3" fill="#8b6223" />
+      <ellipse cx="435" cy="404" rx="24" ry="14" fill="url(#brassMetal)" stroke="#5c3d12" stroke-width="1.5" />
+      <ellipse cx="435" cy="407" rx="17" ry="9" fill="#e8c373" stroke="#7d561b" stroke-width="1" />
+      <line x1="424" y1="407" x2="446" y2="407" stroke="#3c260d" stroke-width="2.2" stroke-linecap="round" />
+    </g>
+
+    <!-- 内层黄铜万向细悬框 -->
+    <polygon points="266,174 690,174 636,328 212,328" fill="none" stroke="url(#brassMetal)" stroke-width="4" />
+
+    <!-- L4: 浅橡木迷宫底板与镶铜微细坐标线 -->
+    <polygon points="274,180 680,180 628,322 222,322" fill="url(#oakDeck)" stroke="#684524" stroke-width="1.5" />
+    <g stroke="#a07c43" stroke-opacity="0.28" stroke-width="1">
+      <line x1="340" y1="180" x2="288" y2="322" />
+      <line x1="410" y1="180" x2="358" y2="322" />
+      <line x1="480" y1="180" x2="428" y2="322" />
+      <line x1="550" y1="180" x2="498" y2="322" />
+      <line x1="620" y1="180" x2="568" y2="322" />
+      <line x1="258" y1="224" x2="664" y2="224" />
+      <line x1="240" y1="274" x2="646" y2="274" />
+    </g>
+
+    <!-- 真挖孔立体凹陷古铜陷阱井（暗月牙井壁 + 古铜套环） -->
+    <g id="recessed-holes">
+      <!-- 陷阱井 1 -->
+      <ellipse cx="322" cy="278" rx="23" ry="15" fill="url(#brassMetal)" stroke="#6c2d1d" stroke-width="2.2" />
+      <ellipse cx="322" cy="278" rx="18" ry="11.5" fill="url(#wellInterior)" />
+      <path d="M 306,277 A 18,11.5 0 0,1 338,274 A 16,9 0 0,0 306,277 Z" fill="#5e3b23" opacity="0.65" />
+
+      <!-- 陷阱井 2 -->
+      <ellipse cx="520" cy="212" rx="21" ry="13.5" fill="url(#brassMetal)" stroke="#6c2d1d" stroke-width="2.2" />
+      <ellipse cx="520" cy="212" rx="16.5" ry="10.2" fill="url(#wellInterior)" />
+      <path d="M 505,211 A 16.5,10.2 0 0,1 535,209 A 14.5,8 0 0,0 505,211 Z" fill="#5e3b23" opacity="0.65" />
+    </g>
+
+    <!-- 倒角胡桃木迷宫挡墙与双轨黄铜悬桥 -->
+    <g id="maze-walls">
+      <!-- 挡墙 1 -->
+      <polygon points="366,184 388,184 358,270 336,270" fill="url(#walnutTop)" stroke="#231209" stroke-width="1.2" />
+      <polygon points="336,270 358,270 358,284 336,284" fill="#231209" />
+      <line x1="368" y1="186" x2="339" y2="268" stroke="#9d7352" stroke-opacity="0.5" stroke-width="1.5" />
+
+      <!-- 挡墙 2 -->
+      <polygon points="484,234 506,234 476,318 454,318" fill="url(#walnutTop)" stroke="#231209" stroke-width="1.2" />
+      <polygon points="454,318 476,318 476,330 454,330" fill="#231209" />
+      <line x1="486" y1="236" x2="457" y2="316" stroke="#9d7352" stroke-opacity="0.5" stroke-width="1.5" />
+
+      <!-- 中央弹性黄铜碰撞柱 -->
+      <ellipse cx="442" cy="218" rx="14" ry="9" fill="#6b4b18" />
+      <rect x="429" y="198" width="26" height="20" rx="6" fill="url(#brassMetal)" stroke="#624214" stroke-width="1.2" />
+      <ellipse cx="442" cy="198" rx="13" ry="7.5" fill="#f7da94" stroke="#855c1d" stroke-width="1" />
+    </g>
+
+    <!-- L6: 翡翠星盘终点、八面密钥与压花黄金晶币 -->
+    <g id="portal-and-collectibles">
+      <ellipse cx="584" cy="284" rx="34" ry="22" fill="url(#portalGlow)" />
+      <ellipse cx="584" cy="284" rx="30" ry="19" fill="none" stroke="url(#brassMetal)" stroke-width="3.2" />
+      <ellipse cx="584" cy="284" rx="22" ry="14" fill="none" stroke="#62eab5" stroke-width="2" stroke-dasharray="9 5" />
+      <circle cx="574" cy="264" r="2.6" fill="#92f7cf" />
+      <circle cx="595" cy="258" r="2.1" fill="#7cf0c0" />
+      <circle cx="586" cy="249" r="1.8" fill="#c7fce6" />
+
+      <!-- 翡翠八面密钥 -->
+      <polygon points="596,204 606,216 596,228 586,216" fill="#32c994" stroke="#0c5c40" stroke-width="1.2" />
+      <polygon points="596,204 606,216 596,219" fill="#8df5ce" opacity="0.8" />
+
+      <!-- 压花黄金晶币 -->
+      <ellipse cx="404" cy="284" rx="11" ry="7.5" fill="#f2c451" stroke="#8c5f14" stroke-width="1.4" />
+      <ellipse cx="404" cy="282.5" rx="6.5" ry="4" fill="none" stroke="#fff0b8" stroke-width="1" />
+    </g>
+
+    <!-- L5: 主视觉焦点——高反差拉丝铬钢滚珠与贴板接触暗影 -->
+    <g id="hero-marble">
+      <ellipse cx="412" cy="256" rx="25" ry="12" fill="#2b190d" opacity="0.48" />
+      <circle cx="408" cy="240" r="22" fill="url(#chromeBall)" stroke="#3f4a5a" stroke-width="1.1" />
+      <!-- 棚拍软箱高光窗倒影 -->
+      <ellipse cx="400" cy="231" rx="7.5" ry="4.5" transform="rotate(-24 400 231)" fill="#ffffff" opacity="0.94" />
+      <circle cx="419" cy="249" r="2.8" fill="#dbe6f4" opacity="0.58" />
+    </g>
+  </g>
+
+  <!-- L8: 左上角温暖衬线双语标题（避开主体留足 ≥ 28px 安全边距） -->
+  <g id="title-lockup">
+    <rect x="38" y="38" width="122" height="22" rx="11" fill="#efe2bf" stroke="#b99352" stroke-width="1" />
+    <text x="99" y="53" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="#6d4b1e">WORKSHOP V2</text>
+    <text x="38" y="102" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="38" font-weight="700" fill="#2d1e12" letter-spacing="2">重力迷宫滚球</text>
+    <text x="40" y="128" font-family="Georgia, 'Times New Roman', serif" font-size="13.5" font-weight="700" letter-spacing="3.2" fill="#7c5b2f">TILT LABYRINTH 3D</text>
+  </g>
+
+  <!-- L9: 左下角标志性拉丝黄铜双轴机械气泡水平仪徽章 -->
+  <g id="spirit-badge" transform="translate(88, 408)">
+    <circle cx="0" cy="3" r="40" fill="#2e1d0f" opacity="0.22" />
+    <circle cx="0" cy="0" r="39" fill="url(#brassMetal)" stroke="#684718" stroke-width="1.6" />
+    <circle cx="0" cy="0" r="30.5" fill="url(#spiritLiquid)" stroke="#7b6127" stroke-width="1.2" />
+    <line x1="-24" y1="0" x2="24" y2="0" stroke="#3c2b12" stroke-opacity="0.34" stroke-width="1" />
+    <line x1="0" y1="-24" x2="0" y2="24" stroke="#3c2b12" stroke-opacity="0.34" stroke-width="1" />
+    <circle cx="0" cy="0" r="10.5" fill="none" stroke="#3c2b12" stroke-opacity="0.38" stroke-width="1" />
+    <!-- 偏右上漂浮琥珀气泡 -->
+    <circle cx="8" cy="-7" r="7.5" fill="#fffdf2" stroke="#b7862d" stroke-width="1.2" />
+    <circle cx="6" cy="-9" r="2.2" fill="#ffffff" />
+  </g>
 </svg>
