@@ -1,5 +1,5 @@
 /**
- * 重力迷宫滚球 V2 主调度入口：1/120s 固定步长、左/右键互斥输入、GP_GAME_SDK 存档迁移与遥测生命周期。
+ * 重力迷宫滚球主调度入口：1/120s 固定步长、左/右键互斥输入、平台 SDK 存档迁移与遥测生命周期。
  */
 
 import * as THREE from 'three';
@@ -25,7 +25,7 @@ import { createAudioEngine } from './src/audioEngine.js';
 import { attachDebugHook } from './src/debugHook.js';
 
 const LOCAL_SAVE_KEY = 'gp_tilt_labyrinth_v2_save';
-const sdk = window.GP_GAME_SDK || null;
+const sdk = window.GamePlatform || null;
 
 const stageEl = document.getElementById('stage');
 const pbr = createWoodPbrTextures();
@@ -37,6 +37,7 @@ const audio = createAudioEngine();
 let saveData = loadLocalSaveFallback();
 let totalScore = saveData.bestScore || 0;
 let userTouchedMarble = false;
+let hasUserInteracted = false;
 let currentTheme = 'light';
 let isMuted = false;
 let isPaused = false;
@@ -94,12 +95,20 @@ function mergeIncomingSave(raw) {
     const inc = Number(mergedTime[k]);
     mergedTime[k] = Number.isFinite(inc) && inc > 0 ? Math.min(inc, Number(v)) : Number(v);
   }
+  const mergedUnlocked = Math.max(saveData.unlockedLevel, incoming.unlockedLevel);
+  const hasExplicitIncomingMarble = Boolean(
+    raw && typeof raw === 'object' && typeof raw.marbleId === 'string' && MARBLE_PRESETS[raw.marbleId],
+  );
+  const chosenLast = incoming.unlockedLevel >= saveData.unlockedLevel
+    ? (incoming.lastLevel || saveData.lastLevel)
+    : saveData.lastLevel;
+
   saveData = {
     version: 2,
-    unlockedLevel: Math.max(saveData.unlockedLevel, incoming.unlockedLevel),
+    unlockedLevel: mergedUnlocked,
     bestScore: Math.max(saveData.bestScore, incoming.bestScore),
-    lastLevel: Math.max(1, Math.min(Math.max(saveData.unlockedLevel, incoming.unlockedLevel), incoming.lastLevel || saveData.lastLevel)),
-    marbleId: userTouchedMarble ? saveData.marbleId : incoming.marbleId,
+    lastLevel: Math.max(1, Math.min(mergedUnlocked, chosenLast)),
+    marbleId: (!userTouchedMarble && hasExplicitIncomingMarble) ? incoming.marbleId : saveData.marbleId,
     starsByLevel: mergedStars,
     bestTimeByLevel: mergedTime,
   };
@@ -109,14 +118,28 @@ function mergeIncomingSave(raw) {
   hud.refreshStars(sim.levelIdx, saveData);
 }
 
+function restartCurrentLevel() {
+  rendererCtrl.resetInspectOffset();
+  loadLevel(sim.levelIdx, false);
+  if (isPaused) renderSingleFrame(true);
+}
+
+function advanceNextLevel() {
+  const nextIdx = (sim.levelIdx + 1) % LEVELS.length;
+  loadLevel(nextIdx, false);
+  if (isPaused) renderSingleFrame(true);
+}
+
 const hud = createHudController({
   onSelectLevel: (idx) => {
     if (idx + 1 > saveData.unlockedLevel) return;
+    hasUserInteracted = true;
     audio.unlock();
     loadLevel(idx, false);
     if (isPaused) renderSingleFrame(true);
   },
   onSelectMarble: (mid) => {
+    hasUserInteracted = true;
     audio.unlock();
     userTouchedMarble = true;
     applyMarble(mid, true);
@@ -135,17 +158,17 @@ const hud = createHudController({
     setPaused(false, false);
   },
   onResetLevel: () => {
+    hasUserInteracted = true;
     audio.unlock();
-    loadLevel(sim.levelIdx, false);
-    if (isPaused) renderSingleFrame(true);
+    restartCurrentLevel();
   },
   onNextLevel: () => {
+    hasUserInteracted = true;
     audio.unlock();
-    const nextIdx = (sim.levelIdx + 1) % LEVELS.length;
-    loadLevel(nextIdx, false);
-    if (isPaused) renderSingleFrame(true);
+    advanceNextLevel();
   },
   onTouchTilt: (tx, tz) => {
+    if (tx !== 0 || tz !== 0) hasUserInteracted = true;
     audio.unlock();
     touchTilt.x = tx;
     touchTilt.z = tz;
@@ -158,8 +181,11 @@ function resetInputs() {
   dragTilt.pointerId = null;
   dragTilt.x = 0;
   dragTilt.z = 0;
-  inspectDrag.active = false;
-  inspectDrag.pointerId = null;
+  if (inspectDrag.active) {
+    inspectDrag.active = false;
+    inspectDrag.pointerId = null;
+    rendererCtrl.resetInspectOffset();
+  }
   touchTilt.x = 0;
   touchTilt.z = 0;
   hud.resetTouchInput();
@@ -392,13 +418,13 @@ function tick(nowPerf) {
   }
 }
 
-// --- 指针输入：左键拖拽倾板 vs 右键微调检视视角严格互斥（R6.1）---
+// --- 指针输入：左键拖拽倾板 vs 右键微调检视视角严格互斥（松手柔和回中 + 和弦键校验）---
 function onStagePointerDown(e) {
   if (e.target.closest('[data-hud-interactive="true"]')) return;
+  hasUserInteracted = true;
   audio.unlock();
 
   if (e.button === 2) {
-    // 互斥：若正在左键倾板，先收起倾板
     dragTilt.active = false;
     dragTilt.pointerId = null;
     dragTilt.x = 0;
@@ -407,7 +433,7 @@ function onStagePointerDown(e) {
     inspectDrag.pointerId = e.pointerId;
     inspectDrag.lastX = e.clientX;
     inspectDrag.lastY = e.clientY;
-    try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try { stageEl.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
     return;
   }
 
@@ -418,12 +444,19 @@ function onStagePointerDown(e) {
     dragTilt.startY = e.clientY;
     dragTilt.x = 0;
     dragTilt.z = 0;
-    try { stageEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try { stageEl.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
   }
 }
 
 function onStagePointerMove(e) {
   if (inspectDrag.active && e.pointerId === inspectDrag.pointerId) {
+    if (e.pointerType === 'mouse' && (e.buttons & 2) === 0) {
+      inspectDrag.active = false;
+      inspectDrag.pointerId = null;
+      rendererCtrl.resetInspectOffset();
+      if (isPaused) renderSingleFrame(false);
+      return;
+    }
     const dx = e.clientX - inspectDrag.lastX;
     const dy = e.clientY - inspectDrag.lastY;
     inspectDrag.lastX = e.clientX;
@@ -433,6 +466,13 @@ function onStagePointerMove(e) {
     return;
   }
   if (dragTilt.active && e.pointerId === dragTilt.pointerId) {
+    if (e.pointerType === 'mouse' && ((e.buttons & 1) === 0 || (e.buttons & 2) !== 0)) {
+      dragTilt.active = false;
+      dragTilt.pointerId = null;
+      dragTilt.x = 0;
+      dragTilt.z = 0;
+      return;
+    }
     const span = Math.max(85, Math.min(stageEl.clientWidth, stageEl.clientHeight) * 0.22);
     const dx = Math.max(-1, Math.min(1, (e.clientX - dragTilt.startX) / span));
     const dy = Math.max(-1, Math.min(1, (e.clientY - dragTilt.startY) / span));
@@ -446,6 +486,8 @@ function onStagePointerUp(e) {
   if (inspectDrag.active && e.pointerId === inspectDrag.pointerId) {
     inspectDrag.active = false;
     inspectDrag.pointerId = null;
+    rendererCtrl.resetInspectOffset();
+    if (isPaused) renderSingleFrame(false);
   }
   if (dragTilt.active && e.pointerId === dragTilt.pointerId) {
     dragTilt.active = false;
@@ -466,6 +508,7 @@ function onKeyDown(e) {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
     e.preventDefault();
   }
+  hasUserInteracted = true;
   audio.unlock();
 
   if (e.code === 'KeyP' || e.code === 'Escape') {
@@ -477,14 +520,11 @@ function onKeyDown(e) {
     return;
   }
   if (e.code === 'KeyR') {
-    rendererCtrl.resetInspectOffset();
-    loadLevel(sim.levelIdx, false);
-    if (isPaused) renderSingleFrame(true);
+    restartCurrentLevel();
     return;
   }
   if ((e.code === 'Enter' || e.code === 'Space') && sim.status === 'won') {
-    const nextIdx = (sim.levelIdx + 1) % LEVELS.length;
-    loadLevel(nextIdx, false);
+    advanceNextLevel();
     return;
   }
   if (e.code.startsWith('Digit') && e.code.length === 6) {
@@ -512,7 +552,10 @@ function onWindowBlur() {
 }
 
 function onVisibilityChange() {
-  if (document.hidden) resetInputs();
+  if (document.hidden) {
+    resetInputs();
+    audio.updateRoll(0, false, false);
+  }
 }
 
 stageEl.addEventListener('pointerdown', onStagePointerDown);
@@ -547,8 +590,19 @@ if (sdk) {
     });
     if (typeof u === 'function') sdkUnsubs.push(u);
   }
-  if (typeof sdk.onPauseChange === 'function') {
-    const u = sdk.onPauseChange((p) => setPaused(Boolean(p), false));
+  if (typeof sdk.onPause === 'function') {
+    const u = sdk.onPause(() => setPaused(true, false));
+    if (typeof u === 'function') sdkUnsubs.push(u);
+  }
+  if (typeof sdk.onResume === 'function') {
+    const u = sdk.onResume(() => setPaused(false, false));
+    if (typeof u === 'function') sdkUnsubs.push(u);
+  }
+  if (typeof sdk.onRestart === 'function') {
+    const u = sdk.onRestart(() => {
+      restartCurrentLevel();
+      if (isPaused) setPaused(false, false);
+    });
     if (typeof u === 'function') sdkUnsubs.push(u);
   }
   if (typeof sdk.loadState === 'function') {
@@ -556,7 +610,7 @@ if (sdk) {
       if (disposed || !raw) return;
       mergeIncomingSave(raw);
       const targetIdx = Math.max(0, Math.min(LEVELS.length - 1, (saveData.lastLevel || 1) - 1));
-      if (targetIdx !== sim.levelIdx && sim.levelTime < 0.25) {
+      if (!hasUserInteracted && targetIdx !== sim.levelIdx) {
         loadLevel(targetIdx, true);
       } else {
         hud.refreshStars(sim.levelIdx, saveData);
@@ -607,7 +661,7 @@ function disposeAll() {
   stopLoop();
   detachDebug();
   for (let i = 0; i < sdkUnsubs.length; i += 1) {
-    try { sdkUnsubs[i](); } catch { /* ignore */ }
+    try { sdkUnsubs[i](); } catch { /* 忽略 */ }
   }
   stageEl.removeEventListener('pointerdown', onStagePointerDown);
   stageEl.removeEventListener('pointermove', onStagePointerMove);

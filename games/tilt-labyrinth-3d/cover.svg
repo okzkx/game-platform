@@ -194,12 +194,12 @@
     </g>
   </g>
 
-  <!-- L8: 左上角温暖衬线双语标题（避开主体留足 ≥ 28px 安全边距） -->
+  <!-- L8: 左上角温暖衬线双语标题（避开主体留足 ≥ 28px 安全边距，标签 14px 确保 400×250 清晰可读） -->
   <g id="title-lockup">
-    <rect x="38" y="38" width="122" height="22" rx="11" fill="#efe2bf" stroke="#b99352" stroke-width="1" />
-    <text x="99" y="53" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.4" fill="#6d4b1e">WORKSHOP V2</text>
-    <text x="38" y="102" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="38" font-weight="700" fill="#2d1e12" letter-spacing="2">重力迷宫滚球</text>
-    <text x="40" y="128" font-family="Georgia, 'Times New Roman', serif" font-size="13.5" font-weight="700" letter-spacing="3.2" fill="#7c5b2f">TILT LABYRINTH 3D</text>
+    <rect x="38" y="34" width="148" height="28" rx="14" fill="#efe2bf" stroke="#b99352" stroke-width="1.4" />
+    <text x="112" y="53" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="14" font-weight="700" letter-spacing="1.4" fill="#5e3e14">WORKSHOP V2</text>
+    <text x="38" y="106" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="38" font-weight="700" fill="#2d1e12" letter-spacing="2">重力迷宫滚球</text>
+    <text x="40" y="132" font-family="Georgia, 'Times New Roman', serif" font-size="14" font-weight="700" letter-spacing="3.2" fill="#7c5b2f">TILT LABYRINTH 3D</text>
   </g>
 
   <!-- L9: 左下角标志性拉丝黄铜双轴机械气泡水平仪徽章 -->

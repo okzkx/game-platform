@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { THEME_DESK_SPECS } from './constants.js';
 
-/** 为透明夜光效锁死 Alpha 保护混合（R4.3）；亮色常规半透光效改用 THREE.NormalBlending（C11） */
+/** 为夜光半透特效配置 Alpha 保护加色混合，白昼半透效果保持标准 NormalBlending */
 export function configureAlphaSafeBlending(mat, mode = 'additive') {
   mat.transparent = true;
   mat.depthWrite = false;
@@ -162,11 +162,21 @@ void main() {
   vec3 desk = mix(uDeskBot, uDeskMid, smoothstep(0.0, 0.54, y));
   desk = mix(desk, uDeskTop, smoothstep(0.46, 1.0, y));
 
-  // 柔和左上书桌台灯光晕（昼间温润米光，深夜柔和暖金桌晕）
-  float lampDist = length((vUv - vec2(0.32, 0.72)) * vec2(1.15, 0.95));
-  float lampPool = exp(-lampDist * lampDist * 2.8);
-  vec3 poolCol = mix(vec3(0.996, 0.980, 0.925), vec3(0.24, 0.20, 0.16), uIsDark);
-  desk = mix(desk, poolCol, lampPool * mix(0.26, 0.34, uIsDark));
+  // 书桌径向台灯光池（昼间温润微光，深夜在盒周形成清晰 3:1 暖金台灯光圈并向四角衰减）
+  vec2 poolCenter = mix(vec2(0.32, 0.72), vec2(0.47, 0.52), uIsDark);
+  float lampDist = length((vUv - poolCenter) * vec2(1.08, 0.98));
+  float lampPool = exp(-lampDist * lampDist * mix(2.6, 3.8, uIsDark));
+  vec3 poolCol = mix(vec3(0.996, 0.984, 0.942), vec3(0.37, 0.28, 0.18), uIsDark);
+  desk = mix(desk, poolCol, lampPool * mix(0.24, 0.92, uIsDark));
+  if (uIsDark > 0.5) {
+    float vig = smoothstep(0.28, 0.88, length((vUv - vec2(0.5, 0.5)) * vec2(1.15, 1.05)));
+    desk *= mix(1.0, 0.32, vig);
+    // 木盒底部桌面柔接触投影，赋予深夜工作台扎实落地感
+    vec2 boxD = abs(vUv - vec2(0.50, 0.49)) - vec2(0.34, 0.31);
+    float boxSdf = length(max(boxD, vec2(0.0))) + min(max(boxD.x, boxD.y), 0.0);
+    float contactOcc = 1.0 - smoothstep(-0.02, 0.07, boxSdf);
+    desk *= mix(1.0, 0.32, contactOcc * 0.78);
+  }
 
   // 暖纸/亚麻细织微肌理（克制 1.5% 纤维感）
   if (uPaperGrain > 0.05) {
@@ -226,32 +236,39 @@ export function createLabyrinthRenderer(container) {
 
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.2, 140);
 
-  // 常驻五光源（三主题切换仅插值色温与强度，零 Shader 重编译）
-  const keyLight = new THREE.DirectionalLight('#ffdcaa', 2.35);
+  // 常驻六光源（含深夜聚焦台灯 SpotLight，三主题切换仅改参数，零 Shader 重编译）
+  const keyLight = new THREE.DirectionalLight('#fff6e8', 2.15);
   keyLight.position.set(-7.5, 19.0, 9.5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.radius = 3.5;
   keyLight.shadow.camera.near = 4;
-  keyLight.shadow.camera.far = 44;
-  keyLight.shadow.camera.left = -9.5;
-  keyLight.shadow.camera.right = 9.5;
-  keyLight.shadow.camera.top = 9.5;
-  keyLight.shadow.camera.bottom = -9.5;
+  keyLight.shadow.camera.far = 46;
+  keyLight.shadow.camera.left = -11.5;
+  keyLight.shadow.camera.right = 11.5;
+  keyLight.shadow.camera.top = 11.5;
+  keyLight.shadow.camera.bottom = -11.5;
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.022;
   scene.add(keyLight);
 
-  const hemiLight = new THREE.HemisphereLight('#fff6e2', '#b89a6a', 0.82);
+  // 深夜专用聚焦书桌暖台灯（收窄束角与柔和羽化，打造 3:1 暖金光池衰减）
+  const lampSpot = new THREE.SpotLight('#ffd9a0', 0.0, 38, 0.54, 0.60, 1.65);
+  lampSpot.position.set(-2.6, 11.4, 2.0);
+  lampSpot.target.position.set(-0.5, 0.0, -0.3);
+  scene.add(lampSpot);
+  scene.add(lampSpot.target);
+
+  const hemiLight = new THREE.HemisphereLight('#ffffff', '#b5a387', 0.88);
   scene.add(hemiLight);
 
-  // 冷蓝轮廓光（深夜模式 R4.4 强分离深胡桃外箱边缘与深色桌面）
-  const rimLight = new THREE.DirectionalLight('#8fb4d9', 0.34);
-  rimLight.position.set(10.5, 7.0, -12.0);
+  // 冷蓝背光轮廓灯（深夜模式低仰角掠射后箱胡桃顶沿形成 1-2px 清晰冷蓝高光边）
+  const rimLight = new THREE.DirectionalLight('#8fb4ff', 0.26);
+  rimLight.position.set(0.0, 4.4, -15.5);
   scene.add(rimLight);
 
-  // 柔和前置冷补光（保证前箱燕尾与旋钮滚花细节可读）
-  const frontFill = new THREE.DirectionalLight('#fff2db', 0.28);
+  // 柔和前置暖补光（保证前箱燕尾与旋钮滚花清晰可读）
+  const frontFill = new THREE.DirectionalLight('#fff2db', 0.24);
   frontFill.position.set(5.5, 8.5, 12.5);
   scene.add(frontFill);
 
@@ -356,12 +373,13 @@ export function createLabyrinthRenderer(container) {
 
     keyLight.color.setRGB(spec.lampCol[0], spec.lampCol[1], spec.lampCol[2], THREE.SRGBColorSpace);
     keyLight.intensity = spec.lampInt;
+    lampSpot.intensity = spec.spotInt || 0;
     hemiLight.color.setRGB(spec.hemiSky[0], spec.hemiSky[1], spec.hemiSky[2], THREE.SRGBColorSpace);
     hemiLight.groundColor.setRGB(spec.hemiGnd[0], spec.hemiGnd[1], spec.hemiGnd[2], THREE.SRGBColorSpace);
     hemiLight.intensity = spec.hemiInt;
     rimLight.color.setRGB(spec.rimCol[0], spec.rimCol[1], spec.rimCol[2], THREE.SRGBColorSpace);
     rimLight.intensity = spec.rimInt;
-    frontFill.intensity = spec.isDark ? 0.14 : 0.28;
+    frontFill.intensity = spec.isDark ? 0.08 : 0.24;
     portalLight.intensity = spec.portalLightInt;
     scene.environmentIntensity = spec.envInt;
 
@@ -394,22 +412,22 @@ export function createLabyrinthRenderer(container) {
 
     camera.fov = 40;
     const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(20));
-    // 横向半宽 8.55 已含右侧滚花旋钮外凸 0.6 与四边安全留白，竖屏自动抬距完整框住整盒
-    const distV = 6.9 / tanHalfFov;
-    const distH = 8.65 / (tanHalfFov * Math.max(0.35, aspect));
     const isPortrait = aspect < 0.78;
-    const dist = Math.max(distV, distH) * (isPortrait ? 1.08 : 1.04);
+    // 横屏半宽 8.65 稳留四边余量；竖屏半宽 8.15 使整盒占据视口宽约 92% 并居于 42% 高度处
+    const distV = 6.9 / tanHalfFov;
+    const distH = (isPortrait ? 8.15 : 8.65) / (tanHalfFov * Math.max(0.35, aspect));
+    const dist = Math.max(distV, distH) * (isPortrait ? 1.01 : 1.04);
 
-    const elev = THREE.MathUtils.degToRad(isPortrait ? 62 : 58) + inspectPitch;
+    const elev = THREE.MathUtils.degToRad(isPortrait ? 60 : 58) + inspectPitch;
     const clampedElev = THREE.MathUtils.clamp(elev, THREE.MathUtils.degToRad(44), THREE.MathUtils.degToRad(74));
     const horiz = Math.cos(clampedElev) * dist;
     const camY = Math.sin(clampedElev) * dist;
     const camX = Math.sin(inspectYaw) * horiz;
     const camZ = Math.cos(inspectYaw) * horiz;
 
-    // 竖屏将万向木盒轻微上移至屏高约 42% 位置，底部稳留 26%+ 给虚拟倾板盘
+    // 竖屏将万向木盒居中微下移至视口黄金中段，与底端气泡仪/虚拟倾板盘呼应均衡
     if (isPortrait) {
-      camera.setViewOffset(viewportW, viewportH, 0, Math.round(viewportH * 0.08), viewportW, viewportH);
+      camera.setViewOffset(viewportW, viewportH, 0, Math.round(viewportH * 0.012), viewportW, viewportH);
     } else {
       camera.clearViewOffset();
     }

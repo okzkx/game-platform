@@ -26,6 +26,7 @@ export function createHudController(callbacks = {}) {
     touchPad: document.getElementById('touchPad'),
     touchKnob: document.getElementById('touchKnob'),
     btnTouchReset: document.getElementById('btnTouchReset'),
+    winBackdrop: document.getElementById('winBackdrop'),
     winCard: document.getElementById('winCard'),
     winEyebrow: document.getElementById('winEyebrow'),
     winTitle: document.getElementById('winTitle'),
@@ -97,7 +98,6 @@ export function createHudController(callbacks = {}) {
 
   // 窄屏虚拟双轴倾板盘指针控制
   let touchActiveId = null;
-  const touchTilt = { x: 0, z: 0 };
 
   function updateTouchFromEvent(e) {
     const rect = els.touchPad.getBoundingClientRect();
@@ -112,16 +112,12 @@ export function createHudController(callbacks = {}) {
       dy /= mag;
     }
     // 右推倾板让球向右滚 (+X -> tiltZ < 0)；下推让球向下滚 (+Z -> tiltX > 0)
-    touchTilt.z = -dx;
-    touchTilt.x = dy;
     els.touchKnob.style.transform = `translate(${(dx * 30).toFixed(1)}px, ${(dy * 30).toFixed(1)}px)`;
-    callbacks.onTouchTilt?.(touchTilt.x, touchTilt.z);
+    callbacks.onTouchTilt?.(dy, -dx);
   }
 
   function releaseTouchPad() {
     touchActiveId = null;
-    touchTilt.x = 0;
-    touchTilt.z = 0;
     els.touchKnob.style.transform = 'translate(0px, 0px)';
     callbacks.onTouchTilt?.(0, 0);
   }
@@ -262,11 +258,15 @@ export function createHudController(callbacks = {}) {
     els.winTimeVal.textContent = `${summary.timeSec.toFixed(1)}s`;
     els.winScoreVal.textContent = `+${summary.levelScore}`;
     els.btnNextLevel.textContent = isLastLevel ? '重返第 1 关 (Enter)' : '下一关 (Enter)';
+    els.winBackdrop?.classList.remove('hidden');
     els.winCard.classList.remove('hidden');
+    els.body.classList.add('win-open');
   }
 
   function hideWinCard() {
+    els.winBackdrop?.classList.add('hidden');
     els.winCard.classList.add('hidden');
+    els.body.classList.remove('win-open');
   }
 
   function refreshStars(activeIdx, saveData) {
