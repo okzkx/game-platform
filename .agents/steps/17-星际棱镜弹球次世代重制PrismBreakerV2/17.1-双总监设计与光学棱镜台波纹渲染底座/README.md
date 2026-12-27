@@ -4,14 +4,14 @@ kind: segment
 id: "17.1"
 step: 17
 title: 双总监设计与光学棱镜台波纹渲染底座
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 落盘星际棱镜弹球 V2 提示词正本至 design.json 并完成双总监前置设计，落地撞击波纹曜石玻璃球台、常驻 4 槽光源池、离线 PMREM + 3～4 级 Alpha 安全 Bloom、多面体晶砖族与机械光翼挡板
 ---
 
 # 17.1 双总监设计与光学棱镜台波纹渲染底座
 
-> 状态：**⬜ 待开工**（2026-12-27 已立案）｜ 上级：[步骤 17：星际棱镜弹球次世代重制（Prism Breaker 3D V2）](../README.md)
+> 状态：**✅ 收官**（2026-12-27）｜ 上级：[步骤 17：星际棱镜弹球次世代重制（Prism Breaker 3D V2）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,14 @@ summary: 落盘星际棱镜弹球 V2 提示词正本至 design.json 并完成双
 
 ## 结果
 
-尚未开工（2026-12-27 已立案）。
+本段全部 2 个小步均已落地并通过语法与架构零耦合检查：已完成 V2 设计档案落盘与双总监联合方案定稿（技术总监 Gemini Carbon High、美术总监 Claude Opus 5.5 High），搭建好 HalfFloat 透明主场景 + 离线 PMREM + 4 级 Alpha 安全 Bloom + 显示空间星云终合成管线、8 波源撞击波纹曜石球台、5 类多面体倒角晶砖与机关、机械独立滑出双翼磁浮挡板、外扩 17.7% 正面纯菲涅耳护盾 Boss 与 9 球防尖刺彗尾及 192 槽旋转碎晶池。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 17.1.1 | 复核规范并落盘 V2 `design.json`，并行产出双总监方案；搭建 `src/` 模块骨架、撞击波纹曜石球台、显示空间星云、离线 PMREM + 3～4 级 Alpha 安全 Bloom 与常驻 4 槽光源池 | 尚未开工 |
-| 17.1.2 | 精雕 5 类多面体晶砖/分光/超新星/碰柱、可机械展翼的磁浮能量挡板与真线性 HDR 光球 + 首点铺平防尖刺彗尾条带 | 尚未开工 |
+| 17.1.1 | 复核规范并落盘 V2 `design.json`，并行产出双总监方案；搭建 `src/` 模块骨架、撞击波纹曜石球台、显示空间星云、离线 PMREM + 3～4 级 Alpha 安全 Bloom 与常驻 4 槽光源池 | ✅ 完成（`75b1808`）：落盘 7 字段 `design.json`，并行收齐双总监蓝图，实现 `constants.js`、`renderer.js` 与 `arenaTable.js`，通过 `node --check` 与 `check:arch` |
+| 17.1.2 | 精雕 5 类多面体晶砖/分光/超新星/碰柱、可机械展翼的磁浮能量挡板与真线性 HDR 光球 + 首点铺平防尖刺彗尾条带 | ✅ 完成（`aaf678a`）：实现 `bricksAndBoss.js`、`paddleAndBalls.js` 与 `vfxPool.js`，零 `transmission`、零 `scale.x` 拉伸、全量 `InstancedMesh.dispose()`，通过 `node --check` 与 `check:arch` |
 
 ## 详细材料
 
