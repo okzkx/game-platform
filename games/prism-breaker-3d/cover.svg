@@ -40,8 +40,10 @@
     </filter>
   </defs>
 
-  <!-- 层 1：深空星云背景 -->
+  <!-- 层 1：深空星云背景 + 左右层次紫青云雾 -->
   <rect width="800" height="500" fill="url(#nebulaBg)"/>
+  <ellipse cx="148" cy="145" rx="220" ry="135" fill="#3a1e7a" opacity="0.28" filter="url(#softGlow)"/>
+  <ellipse cx="676" cy="366" rx="210" ry="125" fill="#0d4b72" opacity="0.30" filter="url(#softGlow)"/>
 
   <!-- 层 2：稀疏微光星尘 -->
   <g fill="#cfe8ff" opacity="0.52">
@@ -88,13 +90,13 @@
 
   <!-- 层 5：紫、青、金三行多面倒角折射晶砖（含钛银裂纹砖与分光三角棱镜） -->
   <g>
-    <!-- 第 1 行：极光紫 + 钛银锚砖 -->
+    <!-- 第 1 行：极光紫 + 钛银锚砖（色板与游戏内完全统一） -->
     <g transform="translate(0, 0)">
-      <polygon points="204,132 266,132 272,140 272,158 266,164 204,164 198,158 198,140" fill="#cbd5e1" stroke="#f8fafc" stroke-width="1.6"/>
-      <polygon points="284,132 346,132 352,140 352,158 346,164 284,164 278,158 278,140" fill="#8b5cf6" fill-opacity="0.86" stroke="#ddd6fe" stroke-width="1.6"/>
-      <polygon points="364,132 426,132 432,140 432,158 426,164 364,164 358,158 358,140" fill="#8b5cf6" fill-opacity="0.86" stroke="#ddd6fe" stroke-width="1.6"/>
-      <polygon points="444,132 506,132 512,140 512,158 506,164 444,164 438,158 438,140" fill="#8b5cf6" fill-opacity="0.86" stroke="#ddd6fe" stroke-width="1.6"/>
-      <polygon points="524,132 586,132 592,140 592,158 586,164 524,164 518,158 518,140" fill="#cbd5e1" stroke="#f8fafc" stroke-width="1.6"/>
+      <polygon points="204,132 266,132 272,140 272,158 266,164 204,164 198,158 198,140" fill="#9fb2cc" stroke="#e2e8f0" stroke-width="1.6"/>
+      <polygon points="284,132 346,132 352,140 352,158 346,164 284,164 278,158 278,140" fill="#8b5cf6" fill-opacity="0.88" stroke="#ddd6fe" stroke-width="1.6"/>
+      <polygon points="364,132 426,132 432,140 432,158 426,164 364,164 358,158 358,140" fill="#8b5cf6" fill-opacity="0.88" stroke="#ddd6fe" stroke-width="1.6"/>
+      <polygon points="444,132 506,132 512,140 512,158 506,164 444,164 438,158 438,140" fill="#8b5cf6" fill-opacity="0.88" stroke="#ddd6fe" stroke-width="1.6"/>
+      <polygon points="524,132 586,132 592,140 592,158 586,164 524,164 518,158 518,140" fill="#9fb2cc" stroke="#e2e8f0" stroke-width="1.6"/>
     </g>
     <!-- 第 2 行：电光青 + 分光三角棱镜 -->
     <g>
@@ -107,11 +109,11 @@
       <line x1="392" y1="184" x2="406" y2="205" stroke="#38bdf8" stroke-width="2"/>
       <polygon points="544,174 610,174 616,182 616,200 610,208 544,208 538,200 538,182" fill="#22d3ee" fill-opacity="0.84" stroke="#cffafe" stroke-width="1.6"/>
     </g>
-    <!-- 第 3 行：琥珀金 + 翡翠绿 -->
+    <!-- 第 3 行：翡翠青绿 + 纯正琥珀金 -->
     <g>
-      <polygon points="212,220 278,220 284,228 284,246 278,254 212,254 206,246 206,228" fill="#10b981" fill-opacity="0.86" stroke="#a7f3d0" stroke-width="1.6"/>
-      <polygon points="300,220 366,220 372,228 372,246 366,254 300,254 294,246 294,228" fill="#f59e0b" fill-opacity="0.88" stroke="#fef3c7" stroke-width="1.6"/>
-      <polygon points="528,220 594,220 600,228 600,246 594,254 528,254 522,246 522,228" fill="#f59e0b" fill-opacity="0.88" stroke="#fef3c7" stroke-width="1.6"/>
+      <polygon points="212,220 278,220 284,228 284,246 278,254 212,254 206,246 206,228" fill="#14b8a6" fill-opacity="0.88" stroke="#99f6e4" stroke-width="1.6"/>
+      <polygon points="300,220 366,220 372,228 372,246 366,254 300,254 294,246 294,228" fill="#f5b018" fill-opacity="0.90" stroke="#fef08a" stroke-width="1.6"/>
+      <polygon points="528,220 594,220 600,228 600,246 594,254 528,254 522,246 522,228" fill="#f5b018" fill-opacity="0.90" stroke="#fef08a" stroke-width="1.6"/>
     </g>
   </g>
 
@@ -149,10 +151,10 @@
     <polygon points="0,-10 22,0 0,10 -22,0" fill="#e0f7ff" stroke="#22d3ee" stroke-width="2"/>
   </g>
 
-  <!-- 层 9：高可读光学铭牌（缩至 400×250 关键元素仍清晰锐利 >= 12px） -->
+  <!-- 层 9：高可读光学铭牌（缩至 400×250 副标题仍 >= 11px 清晰锐利） -->
   <g>
-    <rect x="196" y="24" width="408" height="58" rx="12" fill="#080c1e" fill-opacity="0.78" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.8"/>
-    <text x="400" y="55" text-anchor="middle" fill="#f4fbff" font-family="ui-monospace, Consolas, monospace" font-size="28" font-weight="800" letter-spacing="5">PRISM BREAKER</text>
-    <text x="400" y="74" text-anchor="middle" fill="#67e8f9" font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" font-size="13" font-weight="600" letter-spacing="3">星际棱镜弹球 · OPTICAL V2</text>
+    <rect x="176" y="18" width="448" height="68" rx="12" fill="#080c1e" fill-opacity="0.82" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.8"/>
+    <text x="400" y="51" text-anchor="middle" fill="#f4fbff" font-family="ui-monospace, Consolas, monospace" font-size="30" font-weight="800" letter-spacing="5">PRISM BREAKER</text>
+    <text x="400" y="76" text-anchor="middle" fill="#67e8f9" font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700" letter-spacing="2.5">星际棱镜弹球</text>
   </g>
 </svg>

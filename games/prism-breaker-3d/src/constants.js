@@ -1,6 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L0 公共常量与色板配置（零外部依赖，可由 Node 离线直跑）
- * 统一定义光学实验台硬尺度、CCD 子步参数、5 类晶砖、6 种胶囊与存档迁移逻辑。
+ * 星际棱镜弹球公共常量、硬尺度锚点、线性色表与存档标准化模块（零外部依赖）。
  */
 
 export const FIXED_DT = 1 / 120;
@@ -39,11 +38,11 @@ export const BRICK_BEVEL = 0.09;
 export const BUMPER_RADIUS = 0.50;
 export const BUMPER_HEIGHT = 0.72;
 
-// 镜头横屏基准锚点（俯角约 54.7°，台体占画幅高约 76%）
+// 镜头横屏基准锚点（俯角约 54°，底缘留足 >=28px 震屏安全边）
 export const CAM_BASE_FOV = 46;
-export const CAM_BASE_Y = 19.2;
-export const CAM_BASE_Z = 14.4;
-export const CAM_LOOK_Z = 0.80;
+export const CAM_BASE_Y = 20.2;
+export const CAM_BASE_Z = 15.1;
+export const CAM_LOOK_Z = 0.55;
 
 // 球速与控球手感参数
 export const BASE_BALL_SPEED = 11.6;
@@ -73,12 +72,12 @@ export const BRICK_KIND = Object.freeze({
   SUPERNOVA: 3,
 });
 
-// 四光谱晶砖色板（HEX）
+// 四光谱晶砖色板（HEX，琥珀金提纯防顶面洗白）
 export const SPECTRAL_HEX = Object.freeze([
   '#8b5cf6', // 0 极光紫
   '#22d3ee', // 1 电光青
   '#10b981', // 2 翡翠绿
-  '#f59e0b', // 3 琥珀金
+  '#f5b018', // 3 琥珀金
 ]);
 
 // 6 种能量胶囊定义
@@ -115,11 +114,11 @@ export const WAVE_NAMES = Object.freeze([
   'DUAL SENTINEL',
 ]);
 
-// 主题微调参数（保持深空星云主调的同时适配平台三主题边缘对比）
+// 主题微调参数（保持深空星云主调的同时微调三主题曝光偏置）
 export const THEME_PROFILES = Object.freeze({
-  light: { exposureBias: 0.03, nebulaLift: 0.025, hudBorder: 'rgba(139, 92, 246, 0.36)' },
-  warm_beige: { exposureBias: 0.02, nebulaLift: 0.018, hudBorder: 'rgba(245, 158, 11, 0.36)' },
-  dark: { exposureBias: 0.0, nebulaLift: 0.0, hudBorder: 'rgba(56, 189, 248, 0.34)' },
+  light: { exposureBias: 0.03, nebulaLift: 0.025 },
+  warm_beige: { exposureBias: 0.02, nebulaLift: 0.018 },
+  dark: { exposureBias: 0.0, nebulaLift: 0.0 },
 });
 
 /** 将 sRGB HEX 转为 [0,1] sRGB 三元组（供显示空间着色器使用） */
@@ -157,7 +156,7 @@ export const LINEAR_COLORS = Object.freeze({
   emerald: hexToLinearRgb('#34d399'),
 });
 
-/** 创建默认 v2 持久化档案 */
+/** 创建默认持久化档案结构 */
 export function createDefaultSaveState() {
   return {
     version: 2,
@@ -169,7 +168,7 @@ export function createDefaultSaveState() {
   };
 }
 
-/** 迁移并安全合并存档（兼容初代仅含 bestScore/maxWave 的旧结构，绝不倒退历史纪录） */
+/** 标准化读取到的存档对象，对缺省字段补齐安全初值并防负值污染 */
 export function migrateSaveState(raw) {
   const base = createDefaultSaveState();
   if (!raw || typeof raw !== 'object') return base;

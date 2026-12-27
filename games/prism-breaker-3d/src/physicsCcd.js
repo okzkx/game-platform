@@ -1,8 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L0 纯数学 1/120s 扫掠 CCD 物理与道具引擎（零 Three.js / DOM 依赖）：
- * - 圆-圆角 AABB / 圆-圆 / 圆-旋转扇叶 OBB 精确扫掠连续碰撞（9 球高速零穿砖、零假角）
- * - 发球双段折射预览线求交、挡板侧旋恒速保能 Magnus 弧线、双向 ±90ms 能量猛击贯穿
- * - 12 秒防横跳死锁校正（碰柱不重置防双柱死循环）、超新星延时级联队列与 6 种平滑可逆胶囊
+ * 1/120s 纯数学扫掠 CCD 物理、控球旋球、黄金猛击与六胶囊可逆状态引擎（零外部依赖）。
  */
 
 import {
@@ -413,6 +410,9 @@ export function clearTransientEntities(world) {
   world.paddle.pulseOffset = 0;
   world.paddle.pulseVisual = 0;
   world.paddle.laserFireTimer = 0;
+  world.dangerFlash = 0;
+  world.pulseFlash = 0;
+  world.shakeAmt = 0;
 }
 
 /** 将一枚停泊待发弹球归位至挡板中心 */
@@ -617,7 +617,7 @@ export function computeAimPreview(world, out) {
     const dot = d1x * aimSegTmp.nx + d1z * aimSegTmp.nz;
     const d2x = d1x - 2 * dot * aimSegTmp.nx;
     const d2z = d1z - 2 * dot * aimSegTmp.nz;
-    castPreviewRay(world, p1x + aimSegTmp.nx * 0.02, p1z + aimSegTmp.nz * 0.02, d2x, d2z, 5.2, aimSegTmp);
+    castPreviewRay(world, p1x + aimSegTmp.nx * 0.02, p1z + aimSegTmp.nz * 0.02, d2x, d2z, 7.6, aimSegTmp);
     p2x = aimSegTmp.x;
     p2z = aimSegTmp.z;
   }
@@ -1027,10 +1027,11 @@ export function stepWorldSubstep(world, input, dt, events, stepBossFn = null) {
         pad.pulseVisual = 1.0;
         pushEvent(events, 'pulseSwing', pad.x, PADDLE_Z - 0.4);
 
-        // 后置 90ms 黄金窗口：刚触板飞出的球立即点燃为 2.2s 炽金贯穿火球
+        // 后置 90ms 黄金窗口：刚触板飞出的球立即点燃为 2.2s 炽金贯穿火球并消耗本次猛击窗
         for (let i = 0; i < MAX_BALLS; i += 1) {
           const b = world.balls[i];
           if (b.active && !b.attached && b.sincePaddleHit <= PULSE_WINDOW && b.z > PADDLE_Z - 2.6 && b.vz < 0) {
+            pad.pulseEarlyWindow = 0;
             ignitePulseFireBall(world, b, events);
             break;
           }
@@ -1078,47 +1079,27 @@ export function stepWorldSubstep(world, input, dt, events, stepBossFn = null) {
     stepBossFn(world, dt, simDt, events);
   }
 
-  // 6. 更新双联激光与分光高能光束
+  // 6. 统一线性投射物碰撞检测（双联激光与分光光束共用，含精确 Boss 扇叶 OBB）
   const topWallZ = -ARENA_HALF_D + 0.1;
-  for (let i = 0; i < MAX_LASERS; i += 1) {
-    const l = world.lasers[i];
-    if (!l.active) continue;
-    l.z -= LASER_SPEED * simDt;
-    if (l.z < topWallZ) {
-      l.active = false;
-      continue;
-    }
-
-    // 激光拦截 Boss 红光干扰弹
-    let consumed = false;
+  const collidePointProjectile = (px, pz, padX, padZ) => {
     for (let h = 0; h < MAX_HAZARDS; h += 1) {
       const hz = world.hazards[h];
       if (!hz.active) continue;
-      if (Math.hypot(l.x - hz.x, l.z - hz.z) <= BOSS_HAZARD_RADIUS + 0.24) {
+      if (Math.hypot(px - hz.x, pz - hz.z) <= BOSS_HAZARD_RADIUS + 0.24) {
         hz.active = false;
-        l.active = false;
         world.score += 150;
         pushEvent(events, 'hazardBreak', hz.x, hz.z);
-        consumed = true;
-        break;
+        return true;
       }
     }
-    if (consumed) continue;
-
-    // 激光击砖
     for (let bIdx = 0; bIdx < MAX_BRICKS; bIdx += 1) {
       const br = world.bricks[bIdx];
       if (!br.alive) continue;
-      if (Math.abs(l.x - br.x) <= BRICK_HALF_W + 0.08 && Math.abs(l.z - br.z) <= BRICK_HALF_D + 0.35) {
-        l.active = false;
+      if (Math.abs(px - br.x) <= BRICK_HALF_W + padX && Math.abs(pz - br.z) <= BRICK_HALF_D + padZ) {
         damageBrick(world, bIdx, 1, events);
-        consumed = true;
-        break;
+        return true;
       }
     }
-    if (consumed) continue;
-
-    // 激光击中 Boss 扇叶或核心
     if (world.boss.active && world.boss.phase === 'active') {
       const boss = world.boss;
       for (let k = 0; k < 4; k += 1) {
@@ -1126,17 +1107,33 @@ export function stepWorldSubstep(world, input, dt, events, stepBossFn = null) {
         const ang = boss.orbitAngle + (k * Math.PI) / 2;
         const bx = boss.x + Math.cos(ang) * BOSS_ORBIT_RADIUS;
         const bz = boss.z + Math.sin(ang) * BOSS_ORBIT_RADIUS;
-        if (Math.hypot(l.x - bx, l.z - bz) <= BOSS_BLADE_HALF_W + 0.16) {
-          l.active = false;
-          damageBossBlade(world, k, 1, l.x, l.z, events);
-          consumed = true;
-          break;
+        const tx = Math.sin(ang);
+        const tz = -Math.cos(ang);
+        const rx = Math.cos(ang);
+        const rz = Math.sin(ang);
+        const dxB = px - bx;
+        const dzB = pz - bz;
+        const lx = dxB * tx + dzB * tz;
+        const lz = dxB * rx + dzB * rz;
+        if (Math.abs(lx) <= BOSS_BLADE_HALF_W + 0.10 && Math.abs(lz) <= BOSS_BLADE_HALF_D + 0.14) {
+          damageBossBlade(world, k, 1, px, pz, events);
+          return true;
         }
       }
-      if (!consumed && Math.hypot(l.x - boss.x, l.z - boss.z) <= BOSS_CORE_RADIUS + 0.14) {
-        l.active = false;
-        damageBossCore(world, 1, l.x, l.z, events);
+      if (Math.hypot(px - boss.x, pz - boss.z) <= BOSS_CORE_RADIUS + 0.14) {
+        damageBossCore(world, 1, px, pz, events);
+        return true;
       }
+    }
+    return false;
+  };
+
+  for (let i = 0; i < MAX_LASERS; i += 1) {
+    const l = world.lasers[i];
+    if (!l.active) continue;
+    l.z -= LASER_SPEED * simDt;
+    if (l.z < topWallZ || collidePointProjectile(l.x, l.z, 0.08, 0.35)) {
+      l.active = false;
     }
   }
 
@@ -1146,18 +1143,9 @@ export function stepWorldSubstep(world, input, dt, events, stepBossFn = null) {
     sb.life -= simDt;
     sb.x += sb.vx * simDt;
     sb.z += sb.vz * simDt;
-    if (sb.life <= 0 || Math.abs(sb.x) > ARENA_HALF_W || sb.z < -ARENA_HALF_D || sb.z > ARENA_HALF_D) {
+    if (sb.life <= 0 || Math.abs(sb.x) > ARENA_HALF_W || sb.z < -ARENA_HALF_D || sb.z > ARENA_HALF_D
+      || collidePointProjectile(sb.x, sb.z, 0.12, 0.18)) {
       sb.active = false;
-      continue;
-    }
-    for (let bIdx = 0; bIdx < MAX_BRICKS; bIdx += 1) {
-      const br = world.bricks[bIdx];
-      if (!br.alive) continue;
-      if (Math.abs(sb.x - br.x) <= BRICK_HALF_W + 0.12 && Math.abs(sb.z - br.z) <= BRICK_HALF_D + 0.18) {
-        sb.active = false;
-        damageBrick(world, bIdx, 1, events);
-        break;
-      }
     }
   }
 
@@ -1428,6 +1416,9 @@ export function stepWorldSubstep(world, input, dt, events, stepBossFn = null) {
             }
             ball.spin *= 0.65;
             if (!destroyed) {
+              if (isFire && br.kind === BRICK_KIND.TITANIUM) {
+                pushEvent(events, 'pierceCrush', br.x, br.z, 1);
+              }
               ball.lastGuardBrickIdx = hitIdx;
               ball.lastGuardTimer = 0.08;
             }
@@ -1484,12 +1475,12 @@ export function stepWorldSubstep(world, input, dt, events, stepBossFn = null) {
     }
   }
 
-  // 全部弹球漏出：扣除 1 点护盾生命并收敛道具
+  // 全部弹球漏出：扣除 1 点护盾生命，先收敛道具再点亮台缘红闪与震屏反馈
   if (world.phase === 'playing' && activeBallCount === 0) {
     world.lives = Math.max(0, world.lives - 1);
+    clearTransientEntities(world);
     world.dangerFlash = 1.0;
     world.shakeAmt = 0.28;
-    clearTransientEntities(world);
     pushEvent(events, 'lifeLost', pad.x, PADDLE_Z, world.lives);
 
     if (world.lives <= 0) {

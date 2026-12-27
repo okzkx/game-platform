@@ -1,9 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L2 精密曜石光学实验台：
- * - 深曜石微磨砂玻盘内置 8 组片元撞击扩散光学波纹（dt 指数衰减兼容 240Hz）
- * - fwidth() 抗摩尔纹极坐标干涉圆环与微格刻线（随视距阻尼，对比 <= 12%）
- * - 倒角拉丝钨钢激光导槽护轨（撞击分段点亮）与四角水晶能量导柱
- * - 发球 / 蓝磁吸附双段虚线光学折射预览线
+ * 精密曜石光学实验台：8 波源片元撞击波纹、抗摩尔纹极坐标刻线、钨钢激光导轨与双段折射预览线。
  */
 
 import * as THREE from 'three';
@@ -42,6 +38,7 @@ uniform vec3 uKeyDir;
 uniform float uPaddleX;
 uniform float uPaddleHalfW;
 uniform float uDangerFlash;
+uniform float uRippleScale;
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
@@ -52,19 +49,22 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorldPos);
   float viewDist = length(cameraPosition - vWorldPos);
 
-  // 深曜石基底（真线性低明度 #10142a，L 保持 8%-14%）
-  vec3 baseCol = vec3(0.0055, 0.0082, 0.0255);
+  // 真曜石深黑玻璃基底（去海军蓝偏色，拉出高光对比）
+  vec3 baseCol = vec3(0.0028, 0.0038, 0.0105);
 
-  // 离轴柔镜面 + 克制视角菲涅耳（C09：最高亮度严格受控不过曝）
+  // 离轴柔镜面 + 曜石微弱环境反射条带（冷青顶灯与极光紫侧灯映照，做出黑曜石玻璃质感）
   vec3 L = normalize(uKeyDir);
   vec3 H = normalize(L + V);
+  vec3 R = reflect(-V, N);
   float ndl = max(dot(N, L), 0.0);
-  float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.16;
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6) * 0.14;
+  float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.16;
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4) * 0.18;
+  float reflBand = smoothstep(0.35, 0.92, R.y) * (0.5 + 0.5 * sin(vBoardXZ.x * 0.24 - vBoardXZ.y * 0.18));
+  vec3 envRefl = mix(vec3(0.025, 0.048, 0.115), vec3(0.085, 0.055, 0.165), smoothstep(-6.0, 6.0, vBoardXZ.x)) * reflBand * 0.22;
 
-  vec3 col = baseCol * (0.72 + 0.36 * ndl) + vec3(0.11, 0.16, 0.32) * (spec + fresnel);
+  vec3 col = baseCol * (0.76 + 0.34 * ndl) + envRefl + vec3(0.10, 0.17, 0.30) * (spec + fresnel);
 
-  // 抗摩尔纹极坐标干涉环（环距 0.6m）与微格刻线（1.2m），随视距淡化
+  // 抗摩尔纹极坐标干涉环（环距 0.6m）与降对比微格刻线（1.2m，方格透明度压低 35% 保持下半区通透）
   float distDamp = 1.0 - smoothstep(18.0, 38.0, viewDist);
   float rCenter = length(vBoardXZ - vec2(0.0, -0.6));
   float ringPhase = fract(rCenter / 0.6);
@@ -79,9 +79,8 @@ void main() {
   float gz = 1.0 - smoothstep(0.004, gridW.y + 0.012, gridDist.y);
   float gridMask = max(gx, gz);
 
-  // 干涉刻线颜色 #283566（线性值），与底色对比克制 <= 12%
-  vec3 etchCol = vec3(0.024, 0.042, 0.135);
-  col += etchCol * (ringMask * 0.55 + gridMask * 0.32) * (0.35 + 0.65 * distDamp);
+  vec3 etchCol = vec3(0.022, 0.042, 0.120);
+  col += etchCol * (ringMask * 0.48 + gridMask * 0.20) * (0.35 + 0.65 * distDamp);
 
   // 中央微弱光学准星十字与底线挡板滑轨指示线
   float axisX = 1.0 - smoothstep(0.008, 0.026, abs(vBoardXZ.x));
@@ -112,10 +111,10 @@ void main() {
       float innerRing = exp(-pow((d - waveR * 0.72) / 0.14, 2.0)) * 0.35;
       float envelope = exp(-age * 2.4) * smoothstep(rp.w, rp.w * 0.55, d);
       float pulse = (band * (0.76 + 0.24 * cos((d - waveR) * 22.0)) + innerRing) * envelope;
-      rippleSum += uRippleColors[i] * pulse * 0.44;
+      rippleSum += uRippleColors[i] * pulse * 0.44 * uRippleScale;
     }
   }
-  col += min(rippleSum, vec3(0.85));
+  col += min(rippleSum, vec3(0.82));
 
   // 顶部台面输出 alpha = 1.0 锁定清晰台体边界，防与透明底星云混边
   gl_FragColor = vec4(min(col, vec3(0.82)), 1.0);
@@ -124,9 +123,12 @@ void main() {
 
 const AIM_VERT = /* glsl */ `
 attribute float aDist;
+attribute float aSeg;
 varying float vDist;
+varying float vSeg;
 void main() {
   vDist = aDist;
+  vSeg = aSeg;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -135,15 +137,18 @@ const AIM_FRAG = /* glsl */ `
 precision highp float;
 uniform float uTime;
 uniform float uOpacity;
-uniform vec3 uColor;
+uniform vec3 uColorPrimary;
+uniform vec3 uColorBounce;
 varying float vDist;
+varying float vSeg;
 
 void main() {
-  float dash = step(0.36, fract(vDist * 1.45 - uTime * 2.6));
-  float fade = exp(-vDist * 0.095);
+  float dash = step(0.32, fract(vDist * 1.45 - uTime * 2.6));
+  float fade = exp(-vDist * 0.078);
   float alpha = dash * fade * uOpacity;
   if (alpha < 0.01) discard;
-  gl_FragColor = vec4(uColor * 1.05, alpha);
+  vec3 col = mix(uColorPrimary, uColorBounce, step(0.5, vSeg));
+  gl_FragColor = vec4(col * 1.08, alpha);
 }
 `;
 
@@ -207,18 +212,21 @@ export function createArenaTable(scene) {
       uPaddleX: { value: 0 },
       uPaddleHalfW: { value: 1.6 },
       uDangerFlash: { value: 0 },
+      uRippleScale: { value: 1.0 },
     },
   }));
   const deckMesh = new THREE.Mesh(deckGeo, deckMat);
   deckMesh.position.y = 0.0;
   root.add(deckMesh);
 
-  // 2. 悬浮台体厚重下底座（暗色钨钢倒角裙边，托起光学仪器厚重体积感）
+  // 2. 悬浮台体厚重下底座（暗钨钢 #192038 + 微环境自发光托底消除内壁死黑）
   const plinthGeo = track(new THREE.BoxGeometry(ARENA_WIDTH + 1.12, 0.72, ARENA_DEPTH + 1.12));
   const tungstenMat = track(new THREE.MeshStandardMaterial({
-    color: '#232a3e',
-    metalness: 0.82,
-    roughness: 0.34,
+    color: '#19213a',
+    emissive: '#0c173d',
+    emissiveIntensity: 0.36,
+    metalness: 0.72,
+    roughness: 0.32,
   }));
   const plinthMesh = new THREE.Mesh(plinthGeo, tungstenMat);
   plinthMesh.position.y = -0.37;
@@ -252,6 +260,20 @@ export function createArenaTable(scene) {
   const topRail = new THREE.Mesh(topRailGeo, tungstenMat);
   topRail.position.set(0, 0.36, -(ARENA_HALF_D + 0.27));
   root.add(topRail);
+
+  // 护轨顶缘极细青色霓虹灯带（暗金属配细灯带，勾勒精密光学仪器外框并消除暗壁死黑）
+  const rimEdgeMat = track(new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+  const sideTopRimGeo = track(new THREE.BoxGeometry(0.055, 0.045, ARENA_DEPTH + 0.42));
+  const topTopRimGeo = track(new THREE.BoxGeometry(ARENA_WIDTH + 0.56, 0.045, 0.055));
+  const leftRim = new THREE.Mesh(sideTopRimGeo, rimEdgeMat);
+  leftRim.position.set(-(ARENA_HALF_W + 0.05), 0.76, 0);
+  root.add(leftRim);
+  const rightRim = new THREE.Mesh(sideTopRimGeo, rimEdgeMat);
+  rightRim.position.set(ARENA_HALF_W + 0.05, 0.76, 0);
+  root.add(rightRim);
+  const topRim = new THREE.Mesh(topTopRimGeo, rimEdgeMat);
+  topRim.position.set(0, 0.76, -(ARENA_HALF_D + 0.05));
+  root.add(topRim);
 
   // 分段激光导槽（左右各 4 段，顶部 4 段，撞击时点亮对应区间并指数回落）
   const railStrips = [];
@@ -324,22 +346,25 @@ export function createArenaTable(scene) {
     pylonCrystals.push(crystal);
   }
 
-  // 5. 双段虚线光学折射预览线（发球 / 蓝磁吸附时显示，alpha <= 0.65，R4.3 Alpha 保护）
-  const aimPosArr = new Float32Array(3 * 3);
-  const aimDistArr = new Float32Array(3);
+  // 5. 双段虚线光学折射预览线（首段冰青、二段反射洋红紫，使用 4 顶点独立分段着色）
+  const aimPosArr = new Float32Array(4 * 3);
+  const aimDistArr = new Float32Array(4);
+  const aimSegArr = new Float32Array([0, 0, 1, 1]);
   const aimGeo = track(new THREE.BufferGeometry());
   aimGeo.setAttribute('position', new THREE.BufferAttribute(aimPosArr, 3));
   aimGeo.setAttribute('aDist', new THREE.BufferAttribute(aimDistArr, 1));
+  aimGeo.setAttribute('aSeg', new THREE.BufferAttribute(aimSegArr, 1));
   const aimMat = track(configureAlphaSafeBlending(new THREE.ShaderMaterial({
     vertexShader: AIM_VERT,
     fragmentShader: AIM_FRAG,
     uniforms: {
       uTime: { value: 0 },
-      uOpacity: { value: 0.62 },
-      uColor: { value: new THREE.Vector3(0.45, 0.92, 1.0) },
+      uOpacity: { value: 0.66 },
+      uColorPrimary: { value: new THREE.Vector3(0.42, 0.92, 1.0) },
+      uColorBounce: { value: new THREE.Vector3(1.0, 0.48, 0.85) },
     },
   }), 'additive'));
-  const aimLine = new THREE.Line(aimGeo, aimMat);
+  const aimLine = new THREE.LineSegments(aimGeo, aimMat);
   aimLine.frustumCulled = false;
   aimLine.visible = false;
   root.add(aimLine);
@@ -399,12 +424,14 @@ export function createArenaTable(scene) {
     const y = 0.42;
     aimPosArr[0] = p0x; aimPosArr[1] = y; aimPosArr[2] = p0z;
     aimPosArr[3] = p1x; aimPosArr[4] = y; aimPosArr[5] = p1z;
-    aimPosArr[6] = p2x; aimPosArr[7] = y; aimPosArr[8] = p2z;
+    aimPosArr[6] = p1x; aimPosArr[7] = y; aimPosArr[8] = p1z;
+    aimPosArr[9] = p2x; aimPosArr[10] = y; aimPosArr[11] = p2z;
     const d1 = Math.hypot(p1x - p0x, p1z - p0z);
     const d2 = d1 + Math.hypot(p2x - p1x, p2z - p1z);
     aimDistArr[0] = 0;
     aimDistArr[1] = d1;
-    aimDistArr[2] = d2;
+    aimDistArr[2] = d1;
+    aimDistArr[3] = d2;
     aimGeo.attributes.position.needsUpdate = true;
     aimGeo.attributes.aDist.needsUpdate = true;
     aimLine.visible = true;
@@ -413,11 +440,13 @@ export function createArenaTable(scene) {
     aimNodeMesh.visible = true;
   }
 
-  function update(dt, timeSec, paddleX, paddleHalfW, dangerFlash) {
+  function update(dt, timeSec, paddleX, paddleHalfW, dangerFlash, activeBalls = 1) {
     deckMat.uniforms.uTime.value = timeSec;
     deckMat.uniforms.uPaddleX.value = paddleX;
     deckMat.uniforms.uPaddleHalfW.value = paddleHalfW;
     deckMat.uniforms.uDangerFlash.value = dangerFlash;
+    // 多球狂飙时自动衰减波纹峰值，确保弹球清晰可读
+    deckMat.uniforms.uRippleScale.value = activeBalls >= 4 ? 0.60 : 1.0;
     aimMat.uniforms.uTime.value = timeSec;
 
     for (let i = 0; i < MAX_RIPPLES; i += 1) {

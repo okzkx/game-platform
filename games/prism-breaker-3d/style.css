@@ -1,4 +1,4 @@
-/* 《星际棱镜弹球 V2》精密光学仪器四角 HUD 与多端触控样式 */
+/* 星际棱镜弹球精密光学四角 HUD 与多端触控样式 */
 
 :root {
   --hud-bg: rgba(9, 13, 30, 0.56);
@@ -58,20 +58,20 @@ html, body {
   display: none !important;
 }
 
-/* 开屏零阻塞轻透光学铭牌 */
+/* 开屏零阻塞轻透光学铭牌（位于台面中下留白区，绝不遮挡晶砖阵与磁浮挡板） */
 .title-banner {
   position: fixed;
   left: 50%;
-  top: 72px;
+  top: 47%;
   transform: translateX(-50%);
   text-align: center;
   pointer-events: none;
   z-index: 12;
-  padding: 10px 24px 12px;
+  padding: 10px 26px 12px;
   border-radius: 14px;
-  background: linear-gradient(180deg, rgba(10, 14, 34, 0.62), rgba(10, 14, 34, 0.24));
-  border: 1px solid rgba(103, 232, 249, 0.24);
-  backdrop-filter: blur(6px);
+  background: linear-gradient(180deg, rgba(10, 14, 34, 0.54), rgba(10, 14, 34, 0.22));
+  border: 1px solid rgba(103, 232, 249, 0.26);
+  backdrop-filter: blur(5px);
   transition: opacity 0.26s ease, transform 0.26s ease;
 }
 
@@ -183,29 +183,29 @@ html, body {
   color: rgba(196, 181, 253, 0.88);
 }
 
-/* 顶部居中波次胶囊 + Boss 双层血条 */
+/* 顶部居中波次胶囊 + Boss 双层光学血条 */
 .hud-top-center {
   position: fixed;
-  top: 16px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
 }
 
 .wave-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px;
+  padding: 4px 14px;
   border-radius: 999px;
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
   backdrop-filter: blur(8px);
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: 0.12em;
 }
 
@@ -224,9 +224,9 @@ html, body {
 }
 
 .boss-bar-wrap {
-  width: min(46vw, 420px);
-  padding: 7px 12px 9px;
-  border-radius: 10px;
+  width: min(42vw, 396px);
+  padding: 5px 11px 7px;
+  border-radius: 9px;
   background: rgba(10, 12, 28, 0.72);
   border: 1px solid rgba(255, 77, 79, 0.46);
   backdrop-filter: blur(8px);
@@ -250,11 +250,36 @@ html, body {
   color: var(--accent-gold);
 }
 
+.boss-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.boss-meter-row:last-child {
+  margin-bottom: 0;
+}
+
+.boss-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.boss-icon.shield {
+  color: #3ee8ff;
+}
+
+.boss-icon.core {
+  color: #ff6b4a;
+}
+
 .boss-shield-row {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  margin-bottom: 4px;
 }
 
 .boss-shield-seg {
@@ -273,6 +298,7 @@ html, body {
 }
 
 .boss-core-track {
+  flex: 1;
   height: 5px;
   border-radius: 3px;
   background: rgba(255, 77, 79, 0.18);
@@ -617,18 +643,18 @@ html, body {
     font-size: 11px;
   }
   .hud-top-center {
-    top: 58px;
+    top: 82px;
   }
   .wave-pill {
     font-size: 11px;
     padding: 4px 12px;
   }
   .boss-bar-wrap {
-    width: min(86vw, 340px);
-    padding: 6px 10px;
+    width: min(88vw, 356px);
+    padding: 5px 10px 7px;
   }
   .title-banner {
-    top: 98px;
+    top: 49%;
     width: calc(100vw - 28px);
     padding: 8px 12px;
   }
@@ -639,9 +665,39 @@ html, body {
     font-size: 11px;
   }
   .hud-bl {
-    bottom: 104px;
-    left: 10px;
-    min-width: 146px;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    right: 12px;
+    min-width: 0;
+    padding: 5px 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 32px;
+  }
+  .buff-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .buff-item {
+    min-width: 82px;
+  }
+  .pulse-meter {
+    flex: 1;
+    max-width: 200px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .pulse-head {
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .pulse-track {
+    flex: 1;
+    min-width: 56px;
   }
   .pulse-head,
   .buff-row-top {

@@ -1,8 +1,5 @@
 /**
- * 《星际棱镜弹球 V2》L2 零 GC 光学粒子与震波特效池：
- * - 192 定长多面体旋转碎晶 InstancedMesh（无条件 varying 传实例色 C06 + 显式 dispose C04）
- * - 超新星 3.4m 十字光矛 + 双层硬切/柔边等离子震波环（R4.3 Alpha 保护、限幅防白洞）
- * - 黄金猛击音爆金环 + 径向柔边光晕火花（严禁实心白球冒充火花）
+ * 零 GC 光学粒子与震波特效池：多面碎晶、径向星芒火花、超新星十字光矛与双层等离子震波。
  */
 
 import * as THREE from 'three';
@@ -197,8 +194,8 @@ export function createVfxPool(scene) {
   }
   let waveCursor = 0;
 
-  // 4. 超新星十字等离子光矛（8 槽，每槽由正交 2 条光束构成）
-  const crossGeo = track(new THREE.PlaneGeometry(1.0, 0.32));
+  // 4. 超新星十字等离子光矛（8 槽正交双束：琥珀金核心渐变为品红尾端，清晰可读不冲白）
+  const crossGeo = track(new THREE.PlaneGeometry(1.0, 0.68));
   crossGeo.rotateX(-Math.PI / 2);
   const crossMat = track(configureAlphaSafeBlending(new THREE.ShaderMaterial({
     vertexShader: SPARK_VERT,
@@ -208,9 +205,14 @@ export function createVfxPool(scene) {
       varying vec2 vUv;
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
-        float core = exp(-abs(p.y) * 5.0) * (1.0 - smoothstep(0.45, 1.0, abs(p.x)));
-        if (core < 0.01) discard;
-        gl_FragColor = vec4(min(vColor * 1.18, vec3(1.30)), clamp(core * 0.85, 0.0, 0.85));
+        float distX = abs(p.x);
+        float beam = exp(-abs(p.y) * 2.5) * (1.0 - smoothstep(0.68, 1.0, distX));
+        if (beam < 0.01) discard;
+        // 沿十字臂从暖金 #ffb347 渐变至洋红 #ff4fd8，中心限幅 <= 1.28 绝不冲白洞
+        vec3 colGold = vec3(1.0, 0.62, 0.16);
+        vec3 colMagenta = vec3(0.98, 0.18, 0.68);
+        vec3 armCol = mix(colGold, colMagenta, smoothstep(0.06, 0.82, distX)) * vColor * 1.18;
+        gl_FragColor = vec4(min(armCol, vec3(1.28)), clamp(beam * 0.94, 0.0, 0.94));
       }
     `,
     side: THREE.DoubleSide,
@@ -299,10 +301,10 @@ export function createVfxPool(scene) {
   }
 
   function spawnSupernova(x, z) {
-    spawnShockwave(x, z, LINEAR_COLORS.fireOrange, 0.45, SUPERNOVA_RADIUS * 1.08, 0.44);
-    spawnShockwave(x, z, LINEAR_COLORS.gold, 0.28, SUPERNOVA_RADIUS * 0.78, 0.32);
-    spawnShards(x, z, LINEAR_COLORS.fireOrange, 16, 1.32);
-    spawnSparks(x, z, LINEAR_COLORS.gold, 14, 1.35);
+    spawnShockwave(x, z, LINEAR_COLORS.fireOrange, 0.55, SUPERNOVA_RADIUS * 1.10, 0.48);
+    spawnShockwave(x, z, LINEAR_COLORS.gold, 0.35, SUPERNOVA_RADIUS * 0.74, 0.36);
+    spawnShards(x, z, LINEAR_COLORS.fireOrange, 14, 1.28);
+    spawnSparks(x, z, LINEAR_COLORS.gold, 10, 1.22);
 
     const cr = crosses[crossCursor];
     crossCursor = (crossCursor + 1) % MAX_CROSSES;
@@ -310,8 +312,8 @@ export function createVfxPool(scene) {
     cr.x = x;
     cr.z = z;
     cr.age = 0;
-    cr.life = 0.40;
-    cr.maxLen = SUPERNOVA_RADIUS * 2.15;
+    cr.life = 0.52;
+    cr.maxLen = SUPERNOVA_RADIUS * 2.45;
   }
 
   function clear() {
@@ -441,17 +443,13 @@ export function createVfxPool(scene) {
       }
       const p = cr.age / cr.life;
       const ease = 1.0 - Math.pow(1.0 - p, 3.0);
-      const len = cr.maxLen * (0.25 + 0.75 * ease);
-      const thick = (1.0 - p) * 2.2;
-      const fade = Math.pow(1.0 - p, 1.5);
-      tmpCol.setRGB(
-        LINEAR_COLORS.gold[0] * fade,
-        LINEAR_COLORS.gold[1] * fade,
-        LINEAR_COLORS.gold[2] * fade,
-      );
+      const len = cr.maxLen * (0.62 + 0.38 * ease);
+      const thick = (0.65 + 0.60 * (1.0 - p)) * 1.85;
+      const fade = Math.pow(1.0 - p, 1.15);
+      tmpCol.setRGB(fade, fade, fade);
 
       for (let axis = 0; axis < 2; axis += 1) {
-        dummy.position.set(cr.x, 0.40, cr.z);
+        dummy.position.set(cr.x, 0.78, cr.z);
         dummy.rotation.set(0, axis === 0 ? 0 : Math.PI / 2, 0);
         dummy.scale.set(len, 1, thick);
         dummy.updateMatrix();
@@ -477,11 +475,11 @@ export function createVfxPool(scene) {
     tmpCol.setRGB(0.2, 0.8, 1.0);
     for (let i = 0; i < insts.length; i += 1) {
       const m = insts[i];
+      m.setColorAt(0, tmpCol);
+      m.instanceColor.needsUpdate = true;
       if (m.count === 0) {
         m.setMatrixAt(0, dummy.matrix);
-        m.setColorAt(0, tmpCol);
         m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.count = 1;
       }
     }
