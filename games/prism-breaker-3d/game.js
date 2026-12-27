@@ -1,491 +1,547 @@
-import * as THREE from 'three';
+/**
+ * 星际棱镜弹球主控入口：组装物理、渲染、声景与 HUD，驱动 1/120s 固定子步循环与 GP_GAME_SDK 闭环。
+ */
+
+import {
+  FIXED_DT,
+  MAX_FRAME_DT,
+  LINEAR_COLORS,
+  BRICK_KIND,
+  PADDLE_Y,
+  PADDLE_Z,
+  createDefaultSaveState,
+  migrateSaveState,
+} from './src/constants.js';
+import { createStageRenderer } from './src/renderer.js';
+import { createArenaTable } from './src/arenaTable.js';
+import { createBricksAndBoss } from './src/bricksAndBoss.js';
+import { createPaddleAndBalls } from './src/paddleAndBalls.js';
+import { createVfxPool } from './src/vfxPool.js';
+import { createAudioEngine } from './src/audioEngine.js';
+import { createHudController } from './src/hudController.js';
+import {
+  createWorldState,
+  applyWaveSpec,
+  stepWorldSubstep,
+  computeAimPreview,
+  isWaveCleared,
+  completeWaveBonus,
+} from './src/physicsCcd.js';
+import { buildWaveSpec, stepBossKinematics } from './src/waveCharts.js';
+import { installDebugHook } from './src/debugHook.js';
 
 const sdk = window.GamePlatform;
+const stageContainer = document.getElementById('stage');
 
-class PrismAudio {
-  constructor() { this.ctx = null; }
-  vol() { return !sdk ? 0.5 : sdk.isMuted() ? 0 : sdk.getVolume(); }
-  beep(freq, dur = 0.12, type = 'triangle', peak = 0.18) {
-    const v = this.vol();
-    if (v <= 0.001) return;
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
-    }
-    if (!this.ctx) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(peak * v, now + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(g);
-    g.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
-  }
-  paddle() { this.beep(320, 0.09, 'sine', 0.16); }
-  brick(combo) { this.beep(480 + Math.min(combo, 10) * 55, 0.13, 'triangle', 0.19); }
-  powerup() { this.beep(660, 0.22, 'sine', 0.2); setTimeout(() => this.beep(880, 0.22, 'sine', 0.18), 70); }
-  lose() { this.beep(140, 0.3, 'sawtooth', 0.2); }
-}
+const stage = createStageRenderer(stageContainer);
+const arena = createArenaTable(stage.scene);
+const bricksAndBoss = createBricksAndBoss(stage.scene);
+const paddleAndBalls = createPaddleAndBalls(stage.scene);
+const vfx = createVfxPool(stage.scene);
+const audio = createAudioEngine();
 
-const audio = new PrismAudio();
-
-const ARENA_W = 14;
-const ARENA_H = 18;
-const HALF_W = ARENA_W / 2;
-const HALF_H = ARENA_H / 2;
-const PADDLE_Z = HALF_H - 1.5;
-
-const container = document.getElementById('canvas-wrap');
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d0c1d);
-scene.fog = new THREE.FogExp2(0x0d0c1d, 0.018);
-
-const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 120);
-camera.position.set(0, 17.5, 13.5);
-camera.lookAt(0, 0, 1.0);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-container.appendChild(renderer.domElement);
-
-scene.add(new THREE.AmbientLight(0x94a3b8, 0.75));
-const topLight = new THREE.DirectionalLight(0xe0e7ff, 1.35);
-topLight.position.set(6, 20, 10);
-scene.add(topLight);
-const ballLight = new THREE.PointLight(0x38bdf8, 3.2, 16);
-ballLight.position.set(0, 1.6, 0);
-scene.add(ballLight);
-
-// 球场底板与发光边框
-const board = new THREE.Mesh(
-  new THREE.BoxGeometry(ARENA_W + 0.6, 0.4, ARENA_H + 0.6),
-  new THREE.MeshStandardMaterial({ color: 0x161533, roughness: 0.45, metalness: 0.45 }),
-);
-board.position.y = -0.25;
-scene.add(board);
-
-const wallMat = new THREE.MeshStandardMaterial({
-  color: 0x6366f1,
-  emissive: 0x3730a3,
-  emissiveIntensity: 0.65,
-  metalness: 0.6,
-  roughness: 0.25,
-});
-const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.8, ARENA_H + 0.6), wallMat);
-leftWall.position.set(-HALF_W - 0.18, 0.35, 0);
-scene.add(leftWall);
-const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.8, ARENA_H + 0.6), wallMat);
-rightWall.position.set(HALF_W + 0.18, 0.35, 0);
-scene.add(rightWall);
-const topWall = new THREE.Mesh(new THREE.BoxGeometry(ARENA_W + 0.9, 0.8, 0.36), wallMat);
-topWall.position.set(0, 0.35, -HALF_H - 0.18);
-scene.add(topWall);
-
-// 能量挡板
-let paddleWidth = 3.1;
-const paddleMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(1, 0.48, 0.56),
-  new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.75,
-    metalness: 0.5,
-    roughness: 0.2,
-  }),
-);
-paddleMesh.scale.x = paddleWidth;
-paddleMesh.position.set(0, 0.3, PADDLE_Z);
-scene.add(paddleMesh);
-
-const BRICK_COLORS = [0xf472b6, 0xa78bfa, 0x38bdf8, 0x34d399, 0xfbbf24];
-const brickGeo = new THREE.BoxGeometry(1.52, 0.56, 0.74);
-const ballGeo = new THREE.SphereGeometry(0.34, 18, 18);
-const ballMat = new THREE.MeshStandardMaterial({
-  color: 0xe0f2fe,
-  emissive: 0x38bdf8,
-  emissiveIntensity: 0.95,
-  roughness: 0.1,
-  metalness: 0.2,
-});
-const shardGeo = new THREE.OctahedronGeometry(0.16, 0);
-
-const bricks = [];
-const balls = [];
-const powerups = [];
-const shards = [];
-
-let mode = 'ready'; // ready | playing | gameover
+const LOCAL_SAVE_KEY = 'gp_prism_breaker_save_v2';
+const world = createWorldState(Date.now() & 0xfffffff);
+let saveData = createDefaultSaveState();
+let persistedRunBricks = 0;
+let persistedRunBosses = 0;
 let paused = false;
-let paddleX = 0;
-let wideTimer = 0;
-let score = 0;
-let bestScore = 0;
-let wave = 1;
-let lives = 3;
-let combo = 0;
-const keys = { left: false, right: false };
+let disposed = false;
+let scoreSubmitted = false;
+let rafId = 0;
+let lastPerf = performance.now();
+let accum = 0;
+let fpsFrames = 0;
+let fpsAccumMs = 0;
 
-const elScore = document.getElementById('score');
-const elWave = document.getElementById('wave');
-const elLives = document.getElementById('lives');
-const elBest = document.getElementById('best');
-const elBuff = document.getElementById('buff-pill');
-const elOverlay = document.getElementById('overlay');
-const elTitle = document.getElementById('ov-title');
-const elDesc = document.getElementById('ov-desc');
-const elSummary = document.getElementById('ov-summary');
-const elStartBtn = document.getElementById('start-btn');
+const input = {
+  targetX: null,
+  moveDir: 0,
+  actionPressed: false,
+  leftHeld: false,
+  rightHeld: false,
+};
 
-function updateHud() {
-  elScore.textContent = score.toLocaleString('zh-CN');
-  elWave.textContent = `Wave ${wave}`;
-  elLives.textContent = '♥'.repeat(Math.max(0, lives));
-  elBest.textContent = bestScore.toLocaleString('zh-CN');
-  elBuff.style.display = wideTimer > 0 ? 'inline-flex' : 'none';
-}
+const aimOut = { p0x: 0, p0z: 0, p1x: 0, p1z: 0, p2x: 0, p2z: 0 };
+const eventBuf = [];
 
-function spawnShards(pos, colorHex, count = 10) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-  for (let i = 0; i < count; i += 1) {
-    const m = new THREE.Mesh(shardGeo, mat);
-    m.position.copy(pos);
-    scene.add(m);
-    shards.push({
-      mesh: m,
-      vel: new THREE.Vector3((Math.random() - 0.5) * 7, 2 + Math.random() * 5, (Math.random() - 0.5) * 7),
-      life: 0.5,
-    });
+function countActiveBalls() {
+  let n = 0;
+  for (let i = 0; i < world.balls.length; i += 1) {
+    if (world.balls[i].active) n += 1;
   }
+  return n;
 }
 
-function clearDynamic() {
-  for (const b of bricks) scene.remove(b.mesh);
-  bricks.length = 0;
-  for (const ball of balls) scene.remove(ball.mesh);
-  balls.length = 0;
-  for (const p of powerups) scene.remove(p.mesh);
-  powerups.length = 0;
+/** 增量累加跨局碎砖与 Boss 击破计数，并同步落盘到宿主 SDK 与本地兜底存储 */
+function persistProgress() {
+  const deltaBricks = Math.max(0, world.bricksBroken - persistedRunBricks);
+  const deltaBosses = Math.max(0, world.bossesDefeated - persistedRunBosses);
+  persistedRunBricks += deltaBricks;
+  persistedRunBosses += deltaBosses;
+
+  saveData.bestScore = Math.max(saveData.bestScore, world.score);
+  saveData.maxWave = Math.max(saveData.maxWave, world.wave);
+  saveData.maxCombo = Math.max(saveData.maxCombo, world.maxCombo);
+  saveData.totalBricks += deltaBricks;
+  saveData.bossesDefeated += deltaBosses;
+
+  try {
+    window.localStorage?.setItem(LOCAL_SAVE_KEY, JSON.stringify(saveData));
+  } catch {
+    // 忽略无存储权限环境
+  }
+  sdk?.saveState?.({ ...saveData })?.catch?.(() => {});
 }
 
-function spawnBall(x, z, vx, vz) {
-  const mesh = new THREE.Mesh(ballGeo, ballMat);
-  mesh.position.set(x, 0.36, z);
-  scene.add(mesh);
-  balls.push({ mesh, x, z, vx, vz });
+/** 局末提交最终得分与战报元数据至平台排行榜（单局防重提交） */
+function submitFinalScore() {
+  if (scoreSubmitted || world.score <= 0) return;
+  scoreSubmitted = true;
+  persistProgress();
+  const label = `Wave ${world.wave} · x${world.maxCombo}`;
+  sdk?.submitScore?.(world.score, label, {
+    wave: world.wave,
+    maxCombo: world.maxCombo,
+    bricksBroken: world.bricksBroken,
+    bossesDefeated: world.bossesDefeated,
+  })?.catch?.(() => {});
 }
 
-function buildWave(waveNum) {
-  for (const b of bricks) scene.remove(b.mesh);
-  bricks.length = 0;
-  const rows = Math.min(6, 4 + Math.floor((waveNum - 1) / 2));
-  const cols = 7;
-  const startX = -((cols - 1) * 1.72) / 2;
-  const startZ = -HALF_H + 2.2;
+function getBrickRippleColor(kind, colorIdx) {
+  if (kind === BRICK_KIND.TITANIUM) return LINEAR_COLORS.titanium;
+  if (kind === BRICK_KIND.SPLITTER) return LINEAR_COLORS.iceCyan;
+  if (kind === BRICK_KIND.SUPERNOVA) return LINEAR_COLORS.fireOrange;
+  return LINEAR_COLORS.spectral[colorIdx % LINEAR_COLORS.spectral.length];
+}
 
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
-      if (waveNum % 2 === 0 && (r + c) % 4 === 0) continue;
-      const tough = r === 0 || (waveNum >= 2 && (r + c) % 5 === 0);
-      const color = BRICK_COLORS[r % BRICK_COLORS.length];
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: tough ? 0.35 : 0.2,
-        metalness: tough ? 0.65 : 0.25,
-        roughness: 0.2,
-      });
-      const mesh = new THREE.Mesh(brickGeo, mat);
-      const x = startX + c * 1.72;
-      const z = startZ + r * 1.02;
-      mesh.position.set(x, 0.35, z);
-      scene.add(mesh);
-      bricks.push({ mesh, x, z, hp: tough ? 2 : 1, color });
+/** 将 L0 物理事件统一分发给曜石波纹、4 槽点光源闪光、粒子 VFX 与晶体声景 */
+function handleEvents(events, silent = false) {
+  for (let i = 0; i < events.length; i += 1) {
+    const e = events[i];
+    if (e.type === 'wallHit') {
+      const side = e.extra === 1 ? 'left' : (e.extra === 2 ? 'right' : 'top');
+      arena.flashRail(side, side === 'top' ? e.x : e.z);
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.cyan, 4.4);
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.cyan, 5, 0.8);
+      if (!silent) audio.playWallHit();
+    } else if (e.type === 'paddleHit') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.iceCyan, 4.2);
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.iceCyan, 6, 0.85);
+      if (!silent) audio.playPaddleHit();
+    } else if (e.type === 'launch') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.cyan, 4.0);
+      if (!silent) audio.playPaddleHit();
+    } else if (e.type === 'brickBreak') {
+      const rgb = getBrickRippleColor(e.extra, e.extra2);
+      const damp = countActiveBalls() >= 4 ? 0.5 : 1.0;
+      arena.pushRipple(e.x, e.z, rgb, 5.2);
+      stage.triggerPointFlash(e.x, e.z, rgb, 4.4, 9.2);
+      vfx.spawnShards(e.x, e.z, rgb, Math.max(3, Math.round(10 * damp)), 1.0);
+      vfx.spawnSparks(e.x, e.z, rgb, Math.max(2, Math.round(6 * damp)), 0.9);
+      if (!silent) audio.playBrickBreak(world.combo, e.extra);
+    } else if (e.type === 'brickCrack') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.titanium, 4.5);
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.titanium, 3.8, 10.0);
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.titanium, 7, 1.0);
+      if (!silent) audio.playBrickCrack();
+    } else if (e.type === 'prismSplit') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.iceCyan, 5.6);
+      vfx.spawnShockwave(e.x, e.z, LINEAR_COLORS.iceCyan, 0.25, 2.2, 0.30);
+      if (!silent) audio.playPrismSplit();
+    } else if (e.type === 'supernova') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.fireOrange, 6.8);
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.fireOrange, 5.8, 6.8);
+      vfx.spawnSupernova(e.x, e.z);
+      if (!silent) audio.playSupernova();
+    } else if (e.type === 'bumperHit') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.iceCyan, 5.4);
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.iceCyan, 4.5, 9.0);
+      vfx.spawnShockwave(e.x, e.z, LINEAR_COLORS.iceCyan, 0.45, 2.0, 0.28);
+      if (!silent) audio.playBumperHit();
+    } else if (e.type === 'pulseSwing') {
+      if (!silent) audio.playPulseSwing();
+    } else if (e.type === 'pulseIgnite') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.gold, 6.0);
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.gold, 5.8, 7.5);
+      vfx.spawnShockwave(e.x, e.z, LINEAR_COLORS.gold, 0.4, 2.9, 0.36);
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.gold, 14, 1.35);
+      if (!silent) audio.playPulseIgnite();
+    } else if (e.type === 'pierceCrush') {
+      const rgb = e.extra ? LINEAR_COLORS.gold : LINEAR_COLORS.violet;
+      vfx.spawnShockwave(e.x, e.z, rgb, 0.25, 1.85, 0.24);
+    } else if (e.type === 'laserFire') {
+      if (!silent) audio.playLaser();
+    } else if (e.type === 'capsulePick') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.emerald, 5.0);
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.gold, 10, 1.0);
+      if (!silent) audio.playCapsule();
+    } else if (e.type === 'deadlockNudge') {
+      vfx.spawnShockwave(e.x, e.z, LINEAR_COLORS.cyan, 0.2, 1.4, 0.24);
+    } else if (e.type === 'bossBladeHit' || e.type === 'bossBladeBreak') {
+      const isBreak = e.type === 'bossBladeBreak';
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.cyan, isBreak ? 6.2 : 4.8);
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.cyan, isBreak ? 5.6 : 4.2, 8.0);
+      vfx.spawnShards(e.x, e.z, LINEAR_COLORS.cyan, isBreak ? 16 : 6, isBreak ? 1.3 : 0.85);
+      if (isBreak) vfx.spawnShockwave(e.x, e.z, LINEAR_COLORS.cyan, 0.4, 3.0, 0.38);
+      if (!silent) audio.playBossHit(isBreak);
+    } else if (e.type === 'bossCoreHit') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.crimson, 5.5);
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.crimson, 5.0, 8.2);
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.gold, 10, 1.15);
+      if (!silent) audio.playBossHit(false);
+    } else if (e.type === 'bossDefeatStart') {
+      stage.triggerPointFlash(e.x, e.z, LINEAR_COLORS.gold, 6.0, 4.5);
+      vfx.spawnSupernova(e.x, e.z);
+      if (!silent) audio.playBossDefeat();
+    } else if (e.type === 'bossShatterBurst') {
+      const rgb = LINEAR_COLORS.spectral[(e.extra - 1) % LINEAR_COLORS.spectral.length];
+      arena.pushRipple(e.x, e.z, rgb, 6.8);
+      vfx.spawnShards(e.x, e.z, rgb, 18, 1.45);
+      vfx.spawnShockwave(e.x, e.z, rgb, 0.5, 3.8, 0.46);
+    } else if (e.type === 'hazardBreak') {
+      vfx.spawnSparks(e.x, e.z, LINEAR_COLORS.crimson, 8, 1.0);
+    } else if (e.type === 'lifeLost' || e.type === 'hazardHitPaddle') {
+      arena.pushRipple(e.x, e.z, LINEAR_COLORS.crimson, 6.0);
+      if (!silent) audio.playLifeLost();
+    } else if (e.type === 'gameOver') {
+      submitFinalScore();
     }
   }
 }
 
-function spawnPowerup(x, z) {
-  const kind = Math.random() < 0.5 ? 'wide' : 'multi';
-  const color = kind === 'wide' ? 0x38bdf8 : 0xfacc15;
-  const mesh = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.36, 0),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.8 }),
-  );
-  mesh.position.set(x, 0.42, z);
-  scene.add(mesh);
-  powerups.push({ mesh, x, z, kind });
-}
-
-function resetBallOnPaddle() {
-  for (const b of balls) scene.remove(b.mesh);
-  balls.length = 0;
-  const spd = Math.min(14.5, 10.2 + (wave - 1) * 0.85);
-  const angle = (Math.random() - 0.5) * 0.9;
-  spawnBall(paddleX, PADDLE_Z - 0.75, Math.sin(angle) * spd, -Math.cos(angle) * spd);
-}
-
-function startGame() {
-  clearDynamic();
-  mode = 'playing';
-  paused = false;
-  score = 0;
-  wave = 1;
-  lives = 3;
-  combo = 0;
-  paddleX = 0;
-  wideTimer = 0;
-  paddleWidth = 3.1;
-  paddleMesh.scale.x = paddleWidth;
-  buildWave(1);
-  resetBallOnPaddle();
-  elOverlay.classList.add('hidden');
-  updateHud();
-}
-
-function finishGame() {
-  mode = 'gameover';
-  audio.lose();
-  if (score > bestScore) bestScore = score;
-  updateHud();
-  elTitle.textContent = '挑战结束';
-  elDesc.textContent = '按 Space 或点击按钮开启新一轮星际棱镜突破！';
-  elSummary.style.display = 'block';
-  elSummary.textContent = `最终得分 ${score.toLocaleString('zh-CN')} · 推进至 Wave ${wave} · 最高纪录 ${bestScore.toLocaleString('zh-CN')}`;
-  elStartBtn.textContent = '↻ 再来一局 (Space)';
-  elOverlay.classList.remove('hidden');
-
-  if (sdk) {
-    sdk.submitScore(score, `Wave ${wave}`, { wave }).catch(() => {});
-    sdk.saveState({ bestScore, maxWave: wave }).catch(() => {});
+/** 切波与整局重开均强制清零常驻光源池、波纹与彗尾（C08 + C06） */
+function loadWave(waveNum, showToast = false, gainedLife = false) {
+  const spec = buildWaveSpec(waveNum);
+  applyWaveSpec(world, spec);
+  stage.resetLightPool();
+  arena.clearRipples();
+  paddleAndBalls.clearTrails();
+  if (showToast) {
+    hud.showWaveToast(spec.wave, spec.name, gainedLife);
   }
 }
 
-elStartBtn.addEventListener('click', () => startGame());
+/** 重置整局战斗与本局记账游标，返回 Wave 1 开屏待发态 */
+function restartGame() {
+  persistProgress();
+  scoreSubmitted = false;
+  persistedRunBricks = 0;
+  persistedRunBosses = 0;
+  world.score = 0;
+  world.lives = 3;
+  world.combo = 0;
+  world.comboMult = 1;
+  world.maxCombo = 1;
+  world.bricksBroken = 0;
+  world.bossesDefeated = 0;
+  world.phase = 'title';
+  vfx.clear();
+  hud.clearToast();
+  loadWave(1, false, false);
+  setPaused(false);
+}
 
-window.addEventListener('pointermove', (e) => {
-  if (paused || mode !== 'playing') return;
-  const ratio = e.clientX / Math.max(1, window.innerWidth);
-  const limit = HALF_W - paddleWidth / 2 - 0.15;
-  paddleX = Math.max(-limit, Math.min(limit, (ratio - 0.5) * (ARENA_W + 1.2)));
-});
-
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
-  if (e.code === 'Space' && mode !== 'playing' && !paused) {
-    e.preventDefault();
-    startGame();
-  } else if (e.code === 'KeyR' && !paused) {
-    startGame();
-  }
-});
-
-window.addEventListener('keyup', (e) => {
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
-});
-
-if (sdk) {
-  sdk.loadState().then((s) => {
-    if (s && typeof s.bestScore === 'number') {
-      bestScore = s.bestScore;
-      updateHud();
+/** 切换暂停状态：暂停时停 rAF、清按键并落盘进度，恢复时重置计时基准 */
+function setPaused(p, hideOverlay = false) {
+  const next = Boolean(p);
+  paused = next;
+  if (paused) {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
     }
-  }).catch(() => {});
-  sdk.onPause(() => { paused = true; });
-  sdk.onResume(() => { paused = false; lastTime = performance.now(); });
-  sdk.onRestart(() => startGame());
+    input.leftHeld = false;
+    input.rightHeld = false;
+    input.actionPressed = false;
+    persistProgress();
+  } else if (!disposed && !rafId) {
+    lastPerf = performance.now();
+    accum = 0;
+    rafId = window.requestAnimationFrame(tick);
+  }
+  audio.setPaused(paused);
+  hud.setPaused(paused, hideOverlay);
+  syncAndRender(0, 16, 0);
 }
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+/** 切换平台三主题视觉偏置并在暂停定格期间即时重绘 1 帧 */
+function setTheme(themeName) {
+  document.documentElement.dataset.gpTheme = themeName || 'dark';
+  stage.setTheme(themeName || 'dark');
+  syncAndRender(0, 16, 0);
+}
+
+const hud = createHudController({
+  onToggleMute: () => {
+    audio.unlock();
+    audio.setMuted(!audio.isMuted());
+    hud.setMuted(audio.isMuted());
+  },
+  onTogglePause: () => {
+    if (world.phase === 'gameover') return;
+    setPaused(!paused);
+  },
+  onRestart: () => {
+    audio.unlock();
+    restartGame();
+  },
+  onAction: () => {
+    audio.unlock();
+    if (world.phase === 'gameover') {
+      restartGame();
+      return;
+    }
+    if (!paused) input.actionPressed = true;
+  },
+  onTouchSlide: (worldX) => {
+    audio.unlock();
+    if (!paused) input.targetX = worldX;
+  },
 });
 
-buildWave(1);
-updateHud();
+/** 同步全部 3D 表现与 HUD 并执行一帧完整渲染（simDt 用于彗尾与慢动作/顿帧对齐） */
+function syncAndRender(dt, frameMs = 16, simDt = dt) {
+  const activeBalls = countActiveBalls();
+  const hasAim = computeAimPreview(world, aimOut);
+  arena.setAimPreview(hasAim && world.phase !== 'gameover', aimOut.p0x, aimOut.p0z, aimOut.p1x, aimOut.p1z, aimOut.p2x, aimOut.p2z);
+  arena.update(dt, world.timeSec, world.paddle.x, world.paddle.halfWidth, world.dangerFlash, activeBalls);
+  bricksAndBoss.sync(world, world.timeSec);
+  paddleAndBalls.sync(world, simDt, world.timeSec);
+  stage.syncLightPool(world.balls, dt);
+  stage.renderFrame({
+    timeSec: world.timeSec,
+    dangerFlash: world.dangerFlash,
+    pulseFlash: world.pulseFlash,
+    shakeAmt: world.shakeAmt,
+    frameMs,
+  });
+  hud.sync(world, saveData.bestScore, dt);
+}
 
-let lastTime = performance.now();
-let telemetryFrames = 0;
-let telemetryTimer = performance.now();
+// --- 键鼠输入（经基准相机逆投影 1:1 跟手控板，留出 F11 给平台沉浸全屏） ---
+function onPointerMove(e) {
+  if (paused || world.phase === 'gameover') return;
+  input.targetX = stage.clientXToArenaX(e.clientX, PADDLE_Y, PADDLE_Z);
+}
 
-function animate(now) {
-  window.requestAnimationFrame(animate);
+function onCanvasPointerDown(e) {
+  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  audio.unlock();
   if (paused) return;
-
-  const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
-  lastTime = now;
-
-  if (mode === 'ready') {
-    const t = now * 0.0015;
-    paddleMesh.position.x = Math.sin(t) * 3.2;
-    ballLight.position.set(Math.sin(t * 1.6) * 4, 2.0, Math.cos(t * 1.2) * 3);
-  } else if (mode === 'playing') {
-    if (wideTimer > 0) {
-      wideTimer -= dt;
-      if (wideTimer <= 0) {
-        paddleWidth = 3.1;
-        updateHud();
-      }
-    }
-    paddleMesh.scale.x += (paddleWidth - paddleMesh.scale.x) * Math.min(1, dt * 10);
-
-    const limit = HALF_W - paddleWidth / 2 - 0.15;
-    if (keys.left) paddleX -= 13.5 * dt;
-    if (keys.right) paddleX += 13.5 * dt;
-    paddleX = Math.max(-limit, Math.min(limit, paddleX));
-    paddleMesh.position.x = paddleX;
-
-    // 弹球步进与碰撞
-    for (let bi = balls.length - 1; bi >= 0; bi -= 1) {
-      const b = balls[bi];
-      b.x += b.vx * dt;
-      b.z += b.vz * dt;
-
-      if (b.x < -HALF_W + 0.36) { b.x = -HALF_W + 0.36; b.vx = Math.abs(b.vx); }
-      if (b.x > HALF_W - 0.36) { b.x = HALF_W - 0.36; b.vx = -Math.abs(b.vx); }
-      if (b.z < -HALF_H + 0.36) { b.z = -HALF_H + 0.36; b.vz = Math.abs(b.vz); }
-
-      // 挡板碰撞
-      if (
-        b.vz > 0 &&
-        b.z >= PADDLE_Z - 0.62 &&
-        b.z <= PADDLE_Z + 0.5 &&
-        Math.abs(b.x - paddleX) <= paddleWidth / 2 + 0.34
-      ) {
-        const hitRatio = Math.max(-1, Math.min(1, (b.x - paddleX) / (paddleWidth / 2)));
-        const spd = Math.hypot(b.vx, b.vz);
-        const angle = hitRatio * 1.05;
-        b.vx = Math.sin(angle) * spd;
-        b.vz = -Math.abs(Math.cos(angle) * spd);
-        b.z = PADDLE_Z - 0.64;
-        combo = 0;
-        audio.paddle();
-      }
-
-      // 晶砖碰撞
-      for (let i = bricks.length - 1; i >= 0; i -= 1) {
-        const br = bricks[i];
-        const dx = b.x - br.x;
-        const dz = b.z - br.z;
-        if (Math.abs(dx) < 1.08 && Math.abs(dz) < 0.72) {
-          if (Math.abs(dx) / 1.08 > Math.abs(dz) / 0.72) b.vx = -b.vx;
-          else b.vz = -b.vz;
-
-          br.hp -= 1;
-          combo += 1;
-          audio.brick(combo);
-          if (br.hp <= 0) {
-            score += 80 + Math.min(combo, 8) * 15;
-            spawnShards(br.mesh.position, br.color, 9);
-            if (Math.random() < 0.22) spawnPowerup(br.x, br.z);
-            scene.remove(br.mesh);
-            bricks.splice(i, 1);
-          } else {
-            score += 30;
-            br.mesh.material.emissiveIntensity = 0.75;
-            br.mesh.scale.set(0.94, 0.9, 0.94);
-          }
-          if (score > bestScore) bestScore = score;
-          updateHud();
-          break;
-        }
-      }
-
-      b.mesh.position.set(b.x, 0.36, b.z);
-
-      if (b.z > HALF_H + 1.2) {
-        scene.remove(b.mesh);
-        balls.splice(bi, 1);
-      }
-    }
-
-    if (balls.length > 0) {
-      ballLight.position.set(balls[0].x, 1.8, balls[0].z);
-    }
-
-    // 道具掉落
-    for (let pi = powerups.length - 1; pi >= 0; pi -= 1) {
-      const p = powerups[pi];
-      p.z += 5.2 * dt;
-      p.mesh.position.z = p.z;
-      p.mesh.rotation.y += dt * 3.5;
-      if (Math.abs(p.z - PADDLE_Z) < 0.75 && Math.abs(p.x - paddleX) < paddleWidth / 2 + 0.45) {
-        audio.powerup();
-        if (p.kind === 'wide') {
-          paddleWidth = 4.8;
-          wideTimer = 12;
-        } else if (balls.length > 0 && balls.length < 6) {
-          const ref = balls[0];
-          const spd = Math.hypot(ref.vx, ref.vz);
-          spawnBall(ref.x, ref.z, spd * 0.48, -Math.abs(spd * 0.86));
-          spawnBall(ref.x, ref.z, -spd * 0.48, -Math.abs(spd * 0.86));
-        }
-        updateHud();
-        scene.remove(p.mesh);
-        powerups.splice(pi, 1);
-      } else if (p.z > HALF_H + 1) {
-        scene.remove(p.mesh);
-        powerups.splice(pi, 1);
-      }
-    }
-
-    // 检查过关或失球
-    if (bricks.length === 0) {
-      wave += 1;
-      lives = Math.min(5, lives + 1);
-      score += 500;
-      buildWave(wave);
-      resetBallOnPaddle();
-      updateHud();
-    } else if (balls.length === 0) {
-      lives -= 1;
-      updateHud();
-      if (lives <= 0) {
-        finishGame();
-      } else {
-        audio.lose();
-        resetBallOnPaddle();
-      }
-    }
+  if (world.phase === 'gameover') {
+    restartGame();
+    return;
   }
+  input.targetX = stage.clientXToArenaX(e.clientX, PADDLE_Y, PADDLE_Z);
+  input.actionPressed = true;
+}
 
-  // 碎晶粒子
-  for (let i = shards.length - 1; i >= 0; i -= 1) {
-    const s = shards[i];
-    s.life -= dt;
-    s.mesh.position.addScaledVector(s.vel, dt);
-    s.vel.y -= 13 * dt;
-    s.mesh.rotation.x += dt * 5;
-    s.mesh.rotation.y += dt * 4;
-    s.mesh.scale.setScalar(Math.max(0.01, s.life * 2));
-    if (s.life <= 0) {
-      scene.remove(s.mesh);
-      shards.splice(i, 1);
+function onWindowBlur() {
+  input.leftHeld = false;
+  input.rightHeld = false;
+  input.actionPressed = false;
+}
+
+function onKeyDown(e) {
+  if (e.key === 'F11') return;
+  audio.unlock();
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+    input.leftHeld = true;
+    input.targetX = null;
+  } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+    input.rightHeld = true;
+    input.targetX = null;
+  } else if (e.code === 'Space') {
+    e.preventDefault();
+    if (world.phase === 'gameover') {
+      restartGame();
+    } else if (!paused) {
+      input.actionPressed = true;
     }
-  }
-
-  renderer.render(scene, camera);
-
-  telemetryFrames += 1;
-  const elapsed = now - telemetryTimer;
-  if (elapsed >= 700 && sdk) {
-    sdk.reportTelemetry({
-      fps: Math.round((telemetryFrames * 1000) / elapsed),
-      frameMs: Math.round((elapsed / Math.max(1, telemetryFrames)) * 10) / 10,
-      drawCalls: renderer.info.render.calls,
-    });
-    telemetryFrames = 0;
-    telemetryTimer = now;
+  } else if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (world.phase !== 'gameover') setPaused(!paused);
+  } else if (e.code === 'KeyR') {
+    restartGame();
+  } else if (e.code === 'KeyM') {
+    audio.setMuted(!audio.isMuted());
+    hud.setMuted(audio.isMuted());
   }
 }
 
-window.requestAnimationFrame(animate);
+function onKeyUp(e) {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.leftHeld = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') input.rightHeld = false;
+}
+
+function onResize() {
+  stage.resize(stageContainer.clientWidth || window.innerWidth, stageContainer.clientHeight || window.innerHeight);
+  syncAndRender(0, 16, 0);
+}
+
+stage.renderer.domElement.addEventListener('pointermove', onPointerMove);
+stage.renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+window.addEventListener('keydown', onKeyDown);
+window.addEventListener('keyup', onKeyUp);
+window.addEventListener('resize', onResize);
+window.addEventListener('blur', onWindowBlur);
+
+/** 安全合并异步加载的持久化档案，防止覆盖开局已产生的进度 */
+function mergeLoadedSave(raw) {
+  const loaded = migrateSaveState(raw);
+  saveData.bestScore = Math.max(saveData.bestScore, loaded.bestScore);
+  saveData.maxWave = Math.max(saveData.maxWave, loaded.maxWave);
+  saveData.maxCombo = Math.max(saveData.maxCombo, loaded.maxCombo);
+  saveData.totalBricks = Math.max(saveData.totalBricks, loaded.totalBricks + persistedRunBricks);
+  saveData.bossesDefeated = Math.max(saveData.bossesDefeated, loaded.bossesDefeated + persistedRunBosses);
+  hud.sync(world, saveData.bestScore, 0);
+}
+
+// 独立浏览器环境先读取本地兜底存档
+try {
+  const localRaw = window.localStorage?.getItem(LOCAL_SAVE_KEY);
+  if (localRaw) mergeLoadedSave(JSON.parse(localRaw));
+} catch {
+  // 忽略非法缓存
+}
+
+// --- GP_GAME_SDK v1 全钩子接入（使用 ?. 判空兼容独立浏览器） ---
+const unsubs = [];
+if (sdk) {
+  setTheme(sdk.getTheme?.() || 'dark');
+  audio.setMuted(Boolean(sdk.isMuted?.()));
+  audio.setVolume(typeof sdk.getRawVolume === 'function' ? sdk.getRawVolume() : 0.72);
+  hud.setMuted(audio.isMuted());
+
+  unsubs.push(
+    sdk.onPause?.(() => setPaused(true)),
+    sdk.onResume?.(() => setPaused(false)),
+    sdk.onRestart?.(() => restartGame()),
+    sdk.onAudioChange?.((info) => {
+      if (!info) return;
+      audio.setMuted(Boolean(info.muted));
+      if (typeof info.rawVolume === 'number') audio.setVolume(info.rawVolume);
+      else if (typeof info.volume === 'number') audio.setVolume(info.volume);
+      hud.setMuted(audio.isMuted());
+    }),
+    sdk.onThemeChange?.((t) => setTheme(t)),
+  );
+
+  sdk.loadState?.()?.then?.((raw) => {
+    if (raw) mergeLoadedSave(raw);
+  })?.catch?.(() => {});
+}
+
+// 装载首波并执行一次性全管线 PSO 预热（绑定 sceneRT 且全部实例池 count>=1）
+loadWave(1, false, false);
+stage.compileWarmup(() => {
+  const rArena = arena.getWarmupHook();
+  const rBricks = bricksAndBoss.getWarmupHook();
+  const rPad = paddleAndBalls.getWarmupHook();
+  const rVfx = vfx.getWarmupHook();
+  return () => {
+    rArena();
+    rBricks();
+    rPad();
+    rVfx();
+  };
+});
+
+installDebugHook({
+  world,
+  stage,
+  arena,
+  paddleAndBalls,
+  vfx,
+  hud,
+  syncVisuals: (dt) => syncAndRender(dt, 16),
+  setPaused,
+  setTheme,
+  handleEvents,
+});
+
+/** 主动画循环：执行 dt<=0.033 钳位、1/120s 物理子步推进、VFX 同步与每 600ms 遥测上报 */
+function tick(now) {
+  if (disposed || paused) {
+    rafId = 0;
+    return;
+  }
+  rafId = window.requestAnimationFrame(tick);
+
+  const rawMs = Math.max(0.5, now - lastPerf);
+  lastPerf = now;
+  const frameDt = Math.min(MAX_FRAME_DT, rawMs * 0.001);
+
+  input.moveDir = (input.rightHeld ? 1 : 0) - (input.leftHeld ? 1 : 0);
+  accum += frameDt;
+  let subSteps = 0;
+  const prevWorldTime = world.timeSec;
+
+  while (accum >= FIXED_DT && subSteps < 6) {
+    eventBuf.length = 0;
+    stepWorldSubstep(world, input, FIXED_DT, eventBuf, stepBossKinematics);
+    handleEvents(eventBuf, false);
+
+    if (world.phase === 'playing' && isWaveCleared(world)) {
+      eventBuf.length = 0;
+      const nextWave = completeWaveBonus(world, eventBuf);
+      const gainedLife = eventBuf.some((e) => e.type === 'waveClear' && e.extra2 === 1);
+      audio.playWaveClear();
+      persistProgress();
+      loadWave(nextWave, true, gainedLife);
+      accum = 0;
+      break;
+    }
+
+    accum -= FIXED_DT;
+    subSteps += 1;
+  }
+
+  // 统计本帧实际推进的物理模拟时长（顿帧为 0、Boss 解体含 0.28 慢放缩放，防止彗尾异常缩短）
+  const simFrameDt = Math.max(0, world.timeSec - prevWorldTime);
+  vfx.update(frameDt);
+  audio.updatePulseBeat(frameDt, world.phase === 'playing', world.boss.active);
+  syncAndRender(frameDt, rawMs, simFrameDt);
+
+  // 每 600ms 上报真实全帧 DC 与帧耗时（C04 + C06）
+  fpsFrames += 1;
+  fpsAccumMs += rawMs;
+  if (fpsAccumMs >= 600) {
+    const fps = Math.round((fpsFrames * 1000) / fpsAccumMs);
+    const frameMs = Math.round((fpsAccumMs / fpsFrames) * 10) / 10;
+    sdk?.reportTelemetry?.({ fps, frameMs, drawCalls: stage.getDrawCalls() });
+    fpsFrames = 0;
+    fpsAccumMs = 0;
+  }
+}
+
+syncAndRender(0, 16, 0);
+sdk?.ready?.({ engine: 'three', version: '2.0.0' });
+rafId = window.requestAnimationFrame(tick);
+
+/** 页面卸载时持久化进度并释放全部 WebGL 资源、监听与 AudioContext */
+function disposeAll() {
+  if (disposed) return;
+  persistProgress();
+  disposed = true;
+  if (rafId) window.cancelAnimationFrame(rafId);
+  rafId = 0;
+  stage.renderer.domElement.removeEventListener('pointermove', onPointerMove);
+  stage.renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
+  window.removeEventListener('keydown', onKeyDown);
+  window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('resize', onResize);
+  window.removeEventListener('blur', onWindowBlur);
+  for (let i = 0; i < unsubs.length; i += 1) {
+    if (typeof unsubs[i] === 'function') unsubs[i]();
+  }
+  hud.dispose();
+  vfx.dispose();
+  paddleAndBalls.dispose();
+  bricksAndBoss.dispose();
+  arena.dispose();
+  stage.dispose();
+  audio.dispose();
+}
+
+window.addEventListener('pagehide', disposeAll, { once: true });

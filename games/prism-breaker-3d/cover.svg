@@ -1,28 +1,160 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">
   <defs>
-    <linearGradient id="pbg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#111026"/>
-      <stop offset="100%" stop-color="#1e1b4b"/>
+    <!-- 1. 深空星云径向渐变 -->
+    <radialGradient id="nebulaBg" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#191642"/>
+      <stop offset="52%" stop-color="#0b0e24"/>
+      <stop offset="100%" stop-color="#050610"/>
+    </radialGradient>
+    <radialGradient id="supernovaGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd166" stop-opacity="0.92"/>
+      <stop offset="42%" stop-color="#ff5e3a" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#ff4d4f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="obsidianDeck" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#141a38"/>
+      <stop offset="65%" stop-color="#0d1228"/>
+      <stop offset="100%" stop-color="#090d1f"/>
     </linearGradient>
+    <linearGradient id="cometTail" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff4c4" stop-opacity="0.96"/>
+      <stop offset="42%" stop-color="#ff9b2e" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#ff4d4f" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="railMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#283148"/>
+      <stop offset="100%" stop-color="#192136"/>
+    </linearGradient>
+    <linearGradient id="wingCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#a5f3fc"/>
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
-  <rect width="480" height="280" fill="url(#pbg)"/>
-  <polygon points="88,48 392,48 446,258 34,258" fill="#171636" stroke="#6366f1" stroke-width="2.5" opacity="0.9"/>
-  <!-- Crystal bricks -->
-  <g>
-    <rect x="116" y="72" width="44" height="18" rx="4" fill="#a78bfa"/>
-    <rect x="168" y="72" width="44" height="18" rx="4" fill="#38bdf8"/>
-    <rect x="220" y="72" width="44" height="18" rx="4" fill="#34d399"/>
-    <rect x="272" y="72" width="44" height="18" rx="4" fill="#fbbf24"/>
-    <rect x="324" y="72" width="44" height="18" rx="4" fill="#f472b6"/>
-    <rect x="136" y="98" width="44" height="18" rx="4" fill="#38bdf8"/>
-    <rect x="188" y="98" width="44" height="18" rx="4" fill="#a78bfa"/>
-    <rect x="292" y="98" width="44" height="18" rx="4" fill="#34d399"/>
+
+  <!-- 层 1：深空星云背景 + 左右层次紫青云雾 -->
+  <rect width="800" height="500" fill="url(#nebulaBg)"/>
+  <ellipse cx="148" cy="145" rx="220" ry="135" fill="#3a1e7a" opacity="0.28" filter="url(#softGlow)"/>
+  <ellipse cx="676" cy="366" rx="210" ry="125" fill="#0d4b72" opacity="0.30" filter="url(#softGlow)"/>
+
+  <!-- 层 2：稀疏微光星尘 -->
+  <g fill="#cfe8ff" opacity="0.52">
+    <circle cx="72" cy="58" r="1.8"/><circle cx="148" cy="112" r="1.4"/><circle cx="210" cy="44" r="1.2"/>
+    <circle cx="640" cy="64" r="1.9"/><circle cx="724" cy="128" r="1.5"/><circle cx="748" cy="240" r="1.3"/>
+    <circle cx="62" cy="312" r="1.6"/><circle cx="110" cy="418" r="1.2"/><circle cx="696" cy="396" r="1.6"/>
+    <circle cx="315" cy="34" r="1.3"/><circle cx="520" cy="38" r="1.5"/><circle cx="44" cy="186" r="1.3"/>
   </g>
-  <!-- Energy ball + trail -->
-  <line x1="238" y1="214" x2="262" y2="132" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 5" opacity="0.7"/>
-  <circle cx="262" cy="132" r="10" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>
-  <!-- Paddle -->
-  <rect x="186" y="218" width="108" height="14" rx="7" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
-  <text x="24" y="34" fill="#ede9fe" font-family="sans-serif" font-size="18" font-weight="700">PRISM BREAKER 3D</text>
-  <text x="24" y="52" fill="#a5b4fc" font-family="sans-serif" font-size="11">THREE.JS CRYSTAL ARCADE</text>
+
+  <!-- 层 3：俯斜梯形曜石光学实验台 + 钨钢护轨 + 极坐标干涉环 -->
+  <g>
+    <!-- 底座厚重裙边 -->
+    <polygon points="154,104 646,104 714,450 86,450" fill="#13192e" stroke="#283566" stroke-width="3"/>
+    <!-- 曜石光学台面 -->
+    <polygon points="172,114 628,114 692,436 108,436" fill="url(#obsidianDeck)" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="2"/>
+    <!-- 极坐标干涉圆环与中轴线 -->
+    <g fill="none" stroke="#2f427e" stroke-width="1.4" opacity="0.58">
+      <ellipse cx="400" cy="256" rx="188" ry="86"/>
+      <ellipse cx="400" cy="256" rx="134" ry="60"/>
+      <ellipse cx="400" cy="256" rx="78" ry="34"/>
+      <line x1="400" y1="120" x2="400" y2="430"/>
+      <line x1="158" y1="256" x2="642" y2="256"/>
+    </g>
+    <!-- 左右与顶部倒角钨钢护轨及激光导槽 -->
+    <polygon points="154,104 176,104 114,438 88,438" fill="url(#railMetal)"/>
+    <polygon points="624,104 646,104 712,438 686,438" fill="url(#railMetal)"/>
+    <rect x="154" y="96" width="492" height="18" rx="4" fill="url(#railMetal)"/>
+    <line x1="173" y1="116" x2="113" y2="432" stroke="#22d3ee" stroke-width="3" opacity="0.72"/>
+    <line x1="627" y1="116" x2="687" y2="432" stroke="#22d3ee" stroke-width="3" opacity="0.72"/>
+    <line x1="176" y1="114" x2="624" y2="114" stroke="#8b5cf6" stroke-width="3" opacity="0.78"/>
+    <!-- 四角水晶能量导柱 -->
+    <polygon points="164,84 176,100 164,116 152,100" fill="#a78bfa" filter="url(#softGlow)"/>
+    <polygon points="636,84 648,100 636,116 624,100" fill="#a78bfa" filter="url(#softGlow)"/>
+    <polygon points="104,424 116,440 104,456 92,440" fill="#22d3ee" filter="url(#softGlow)"/>
+    <polygon points="696,424 708,440 696,456 684,440" fill="#22d3ee" filter="url(#softGlow)"/>
+  </g>
+
+  <!-- 层 4：台面撞击光学扩散波纹亮环 -->
+  <g fill="none" filter="url(#softGlow)">
+    <ellipse cx="468" cy="212" rx="116" ry="50" stroke="#ff9b2e" stroke-width="3" opacity="0.58"/>
+    <ellipse cx="468" cy="212" rx="74" ry="32" stroke="#ffd166" stroke-width="2" opacity="0.72"/>
+    <ellipse cx="272" cy="248" rx="72" ry="30" stroke="#22d3ee" stroke-width="2.2" opacity="0.48"/>
+  </g>
+
+  <!-- 层 5：紫、青、金三行多面倒角折射晶砖（含钛银裂纹砖与分光三角棱镜） -->
+  <g>
+    <!-- 第 1 行：极光紫 + 钛银锚砖（色板与游戏内完全统一） -->
+    <g transform="translate(0, 0)">
+      <polygon points="204,132 266,132 272,140 272,158 266,164 204,164 198,158 198,140" fill="#9fb2cc" stroke="#e2e8f0" stroke-width="1.6"/>
+      <polygon points="284,132 346,132 352,140 352,158 346,164 284,164 278,158 278,140" fill="#8b5cf6" fill-opacity="0.88" stroke="#ddd6fe" stroke-width="1.6"/>
+      <polygon points="364,132 426,132 432,140 432,158 426,164 364,164 358,158 358,140" fill="#8b5cf6" fill-opacity="0.88" stroke="#ddd6fe" stroke-width="1.6"/>
+      <polygon points="444,132 506,132 512,140 512,158 506,164 444,164 438,158 438,140" fill="#8b5cf6" fill-opacity="0.88" stroke="#ddd6fe" stroke-width="1.6"/>
+      <polygon points="524,132 586,132 592,140 592,158 586,164 524,164 518,158 518,140" fill="#9fb2cc" stroke="#e2e8f0" stroke-width="1.6"/>
+    </g>
+    <!-- 第 2 行：电光青 + 分光三角棱镜 -->
+    <g>
+      <polygon points="186,174 252,174 258,182 258,200 252,208 186,208 180,200 180,182" fill="#22d3ee" fill-opacity="0.84" stroke="#cffafe" stroke-width="1.6"/>
+      <polygon points="270,174 336,174 342,182 342,200 336,208 270,208 264,200 264,182" fill="#22d3ee" fill-opacity="0.84" stroke="#cffafe" stroke-width="1.6"/>
+      <!-- 透明分光三角棱镜 -->
+      <polygon points="392,170 428,210 356,210" fill="#a5f3fc" fill-opacity="0.62" stroke="#ecfeff" stroke-width="2"/>
+      <line x1="392" y1="184" x2="378" y2="205" stroke="#ff5c8a" stroke-width="2"/>
+      <line x1="392" y1="184" x2="392" y2="205" stroke="#34d399" stroke-width="2"/>
+      <line x1="392" y1="184" x2="406" y2="205" stroke="#38bdf8" stroke-width="2"/>
+      <polygon points="544,174 610,174 616,182 616,200 610,208 544,208 538,200 538,182" fill="#22d3ee" fill-opacity="0.84" stroke="#cffafe" stroke-width="1.6"/>
+    </g>
+    <!-- 第 3 行：翡翠青绿 + 纯正琥珀金 -->
+    <g>
+      <polygon points="212,220 278,220 284,228 284,246 278,254 212,254 206,246 206,228" fill="#14b8a6" fill-opacity="0.88" stroke="#99f6e4" stroke-width="1.6"/>
+      <polygon points="300,220 366,220 372,228 372,246 366,254 300,254 294,246 294,228" fill="#f5b018" fill-opacity="0.90" stroke="#fef08a" stroke-width="1.6"/>
+      <polygon points="528,220 594,220 600,228 600,246 594,254 528,254 522,246 522,228" fill="#f5b018" fill-opacity="0.90" stroke="#fef08a" stroke-width="1.6"/>
+    </g>
+  </g>
+
+  <!-- 层 6：超新星爆点十字光矛与旋转多面碎晶 -->
+  <g>
+    <circle cx="468" cy="212" r="88" fill="url(#supernovaGlow)"/>
+    <polygon points="354,212 468,204 582,212 468,220" fill="#ffd166" opacity="0.88" filter="url(#softGlow)"/>
+    <polygon points="468,144 476,212 468,280 460,212" fill="#ff9b2e" opacity="0.85" filter="url(#softGlow)"/>
+    <!-- 多面体碎晶 -->
+    <polygon points="416,178 430,170 436,184 422,190" fill="#ffd166"/>
+    <polygon points="512,174 528,178 522,192 508,186" fill="#ff6b2b"/>
+    <polygon points="518,236 534,242 524,256 510,248" fill="#22d3ee"/>
+    <polygon points="418,244 432,240 436,254 420,258" fill="#a78bfa"/>
+    <polygon points="484,158 496,152 502,164 488,168" fill="#fef08a"/>
+  </g>
+
+  <!-- 层 7：炽金贯穿火球与弯曲羽化彗尾 -->
+  <g>
+    <path d="M 382 378 Q 396 292 468 212" fill="none" stroke="url(#cometTail)" stroke-width="24" stroke-linecap="round"/>
+    <path d="M 388 370 Q 402 292 468 212" fill="none" stroke="#fff7d6" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
+    <circle cx="468" cy="212" r="19" fill="#ff7b29" filter="url(#softGlow)"/>
+    <circle cx="468" cy="212" r="11" fill="#fff7d6"/>
+  </g>
+
+  <!-- 层 8：机械展开双翼的磁浮能量挡板（中心固定骨架 + 左右独立发光光翼） -->
+  <g transform="translate(400, 392)">
+    <!-- 左侧独立机械光翼 -->
+    <polygon points="-148,-10 -86,-12 -86,12 -140,12" fill="url(#wingCyan)" stroke="#e0f7ff" stroke-width="1.6"/>
+    <!-- 右侧独立机械光翼 -->
+    <polygon points="86,-12 148,-10 140,12 86,12" fill="url(#wingCyan)" stroke="#e0f7ff" stroke-width="1.6"/>
+    <!-- 固定哑光钨钢中心骨架 -->
+    <polygon points="-86,-16 86,-16 94,0 82,16 -82,16 -94,0" fill="#2a3146" stroke="#64748b" stroke-width="2"/>
+    <!-- 居中悬浮流光核与前缘光条 -->
+    <rect x="-66" y="-14" width="132" height="6" rx="3" fill="#38bdf8" filter="url(#softGlow)"/>
+    <polygon points="0,-10 22,0 0,10 -22,0" fill="#e0f7ff" stroke="#22d3ee" stroke-width="2"/>
+  </g>
+
+  <!-- 层 9：高可读光学铭牌（缩至 400×250 副标题仍 >= 11px 清晰锐利） -->
+  <g>
+    <rect x="176" y="18" width="448" height="68" rx="12" fill="#080c1e" fill-opacity="0.82" stroke="#38bdf8" stroke-opacity="0.68" stroke-width="1.8"/>
+    <text x="400" y="51" text-anchor="middle" fill="#f4fbff" font-family="ui-monospace, Consolas, monospace" font-size="30" font-weight="800" letter-spacing="5">PRISM BREAKER</text>
+    <text x="400" y="76" text-anchor="middle" fill="#67e8f9" font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700" letter-spacing="2.5">星际棱镜弹球</text>
+  </g>
 </svg>
