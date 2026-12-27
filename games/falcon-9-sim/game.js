@@ -1,7 +1,7 @@
 /**
  * L4 猎鹰九号发射与回收（Falcon 9 Sim）顶层主编排入口
- * 职责边界：协调固定 1/120s 物理子步与 1×/2×/4× 倍速、5 导演机位与自由轨道交互互斥、
- * 暂停定格期间的按需重绘、启动全父链 PSO 预热、GP_GAME_SDK v1 全钩子闭环与 pagehide 全显存释放。
+ * 职责边界：协调固定 1/120s 物理子步与 1×/2×/4× 倍速、5 导演机位与自由轨道互斥、
+ * 防时间轴刷分与失焦清键、Pass 4 二级 120km 画中画海拔回调、全父链 PSO 预热、GP_GAME_SDK v1 闭环及 pagehide 全释放。
  */
 import { FIXED_DT, MAX_FRAME_DT, clamp } from './src/f9Constants.js';
 import { createStageRenderer } from './src/stageRenderer.js';
@@ -26,7 +26,6 @@ const dynamics = createFlightDynamics();
 const cameras = createDirectorCameras();
 const audio = createSpaceAudio();
 
-// 持久化状态与运行时交互态
 let timeScale = 1;
 let userPaused = false;
 let hostPaused = false;
@@ -34,7 +33,6 @@ let scoreSubmittedForRun = false;
 let recoveriesCount = 0;
 let bestPrecisionScore = 0;
 let preferredCamId = 1;
-let currentTheme = 'light';
 let simClockSec = 0;
 let subAccum = 0;
 let pausedRedrawFrames = 0;
@@ -67,25 +65,27 @@ function persistUserState() {
 
 function applyTheme(themeName) {
   const valid = themeName === 'dark' || themeName === 'warm_beige' ? themeName : 'light';
-  currentTheme = valid;
   rootEl.dataset.theme = valid;
   requestPausedRedraw(2);
 }
 
 function handleSeekTime(targetT) {
-  scoreSubmittedForRun = false;
+  subAccum = 0;
   const snap = dynamics.seekToTime(targetT);
-  const origin64 = cameras.update(snap, 0.016, simClockSec, isEffectivelyPaused());
+  // 若目标时刻本身已处于着陆态，则标记已结算，杜绝拖拽末端时间轴重复刷分
+  scoreSubmittedForRun = Boolean(snap.landed);
   cameras.snapImmediate();
-  const originSnapped = cameras.update(snap, 0.016, simClockSec, isEffectivelyPaused());
-  sites.update(snap, originSnapped, simClockSec);
-  vehicle.update(snap, originSnapped);
-  vfx.rebuildForSnapshot(snap, originSnapped, simClockSec);
+  const origin64 = cameras.update(snap, 0.016, simClockSec, isEffectivelyPaused());
+  sites.update(snap, origin64, simClockSec);
+  vehicle.update(snap, origin64, simClockSec);
+  vfx.rebuildForSnapshot(snap, origin64, simClockSec);
   audio.syncOnSeek(snap, cameras.getActiveCameraId());
-  if (origin64) requestPausedRedraw(3);
+  requestPausedRedraw(3);
 }
 
 function handleRelaunch() {
+  userPaused = false;
+  audio.setPaused(isEffectivelyPaused());
   scoreSubmittedForRun = false;
   subAccum = 0;
   dynamics.reset();
@@ -93,7 +93,7 @@ function handleRelaunch() {
   cameras.snapImmediate();
   const origin64 = cameras.update(snap, 0.016, simClockSec, isEffectivelyPaused());
   sites.update(snap, origin64, simClockSec);
-  vehicle.update(snap, origin64);
+  vehicle.update(snap, origin64, simClockSec);
   vfx.rebuildForSnapshot(snap, origin64, simClockSec);
   audio.syncOnSeek(snap, cameras.getActiveCameraId());
   requestPausedRedraw(3);
@@ -132,8 +132,6 @@ const hud = createTelemetryHud(hudEl, {
   },
   onRelaunch: () => {
     audio.ensureUnlocked();
-    userPaused = false;
-    audio.setPaused(isEffectivelyPaused());
     handleRelaunch();
   },
   onToggleMute: () => {
@@ -151,7 +149,6 @@ let lastPointerY = 0;
 canvasEl.addEventListener('pointerdown', (e) => {
   if (e.target && e.target.closest && e.target.closest('[data-hud-interactive="true"]')) return;
   audio.ensureUnlocked();
-  // 任意视角拖动画布自动切入 5 号自由轨道环绕，顺滑检视 360° 箭体与发射场
   if (cameras.getActiveCameraId() !== 5) {
     handleSelectCamera(5);
   }
@@ -196,7 +193,7 @@ canvasEl.addEventListener(
   { passive: false },
 );
 
-// ==================== 键盘快捷键与手动着陆微调（保留 F11 给平台沉浸全屏） ====================
+// ==================== 键盘快捷键与失焦安全清键（保留 F11 给平台全屏） ====================
 function syncManualKeysToDynamics() {
   const ix = (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') ? 1 : 0) - (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') ? 1 : 0);
   const iz = (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') ? 1 : 0) - (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') ? 1 : 0);
@@ -204,8 +201,14 @@ function syncManualKeysToDynamics() {
   dynamics.setManualInput(ix, iz, th);
 }
 
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'F11') return; // 严禁拦截平台全屏键
+function clearHeldKeys() {
+  if (keysHeld.size === 0) return;
+  keysHeld.clear();
+  syncManualKeysToDynamics();
+}
+
+function onKeyDown(e) {
+  if (e.key === 'F11') return;
   audio.ensureUnlocked();
   keysHeld.add(e.code);
   syncManualKeysToDynamics();
@@ -224,14 +227,18 @@ window.addEventListener('keydown', (e) => {
     dynamics.setManualMode(!dynamics.isManualMode());
     requestPausedRedraw(2);
   }
-});
+}
 
-window.addEventListener('keyup', (e) => {
+function onKeyUp(e) {
   keysHeld.delete(e.code);
   syncManualKeysToDynamics();
-});
+}
 
-// ==================== 窗口缩放、单步推进与主渲染管线 ====================
+window.addEventListener('keydown', onKeyDown);
+window.addEventListener('keyup', onKeyUp);
+window.addEventListener('blur', clearHeldKeys);
+
+// ==================== 窗口缩放、固定子步推进与主渲染管线 ====================
 function handleResize() {
   const w = rootEl.clientWidth || window.innerWidth || 1280;
   const h = rootEl.clientHeight || window.innerHeight || 720;
@@ -257,16 +264,21 @@ function renderImmediate(dtRender, frameMsSample = 16.6) {
   const origin64 = cameras.update(snap, dtRender, simClockSec, paused);
 
   sites.update(snap, origin64, simClockSec);
-  vehicle.update(snap, origin64);
+  vehicle.update(snap, origin64, simClockSec);
   vfx.syncVisuals(snap, origin64, simClockSec, paused ? 0 : dtRender);
   vehicle.getEngineWorldPos(snap, engineWorldPos);
   stage.updateLighting(snap, origin64, engineWorldPos, snap.s1Throttle, cameras.getActiveCameraId(), simClockSec);
 
   const { width, height } = stage.getSize();
-  const pipConfig = cameras.getPipConfig(snap, width, height);
+  const pipConfig = cameras.getPipConfig(
+    snap,
+    width,
+    height,
+    () => sites.setAltitudeForRender(snap.s2AltitudeKm),
+    () => sites.restorePrimaryAltitude(),
+  );
   stage.renderFrame(cameras.mainCamera, pipConfig, frameMsSample);
 
-  // 着陆成功首次上报 GP_GAME_SDK 三参 submitScore 与持久化回收计数
   if (snap.landed && !scoreSubmittedForRun) {
     scoreSubmittedForRun = true;
     recoveriesCount += 1;
@@ -298,7 +310,7 @@ function renderImmediate(dtRender, frameMsSample = 16.6) {
   audio.update(snap, cameras.getActiveCameraId());
 }
 
-// ==================== GP_GAME_SDK v1 全钩子接入与启动 PSO 预热 ====================
+// ==================== GP_GAME_SDK v1 全钩子接入与启动真实目标 PSO 预热 ====================
 const gp = window.GamePlatform;
 const unsubs = [];
 if (gp) {
@@ -307,6 +319,7 @@ if (gp) {
   unsubs.push(
     gp.onPause?.(() => {
       hostPaused = true;
+      clearHeldKeys();
       audio.setPaused(true);
     }),
     gp.onResume?.(() => {
@@ -316,8 +329,6 @@ if (gp) {
       requestPausedRedraw(2);
     }),
     gp.onRestart?.(() => {
-      userPaused = false;
-      audio.setPaused(isEffectivelyPaused());
       handleRelaunch();
     }),
     gp.onAudioChange?.((info) => {
@@ -344,7 +355,6 @@ if (gp) {
 handleResize();
 window.addEventListener('resize', handleResize);
 
-// 全父链 PSO 一次性预热，消除点火/云锥/分离/着陆首帧卡顿
 stage.warmupPipeline(cameras.mainCamera, cameras.pipCamera, [
   ...sites.warmupNodes,
   ...vehicle.warmupNodes,
@@ -353,7 +363,6 @@ stage.warmupPipeline(cameras.mainCamera, cameras.pipCamera, [
 handleRelaunch();
 renderImmediate(0.016, 16.6);
 
-// 仅在 ?autotest=1 时挂载只读 8 视角验收挂钩
 if (new URLSearchParams(window.location.search).get('autotest') === '1') {
   installAutotestHook({
     stepSimulationFixed,
@@ -374,7 +383,6 @@ if (new URLSearchParams(window.location.search).get('autotest') === '1') {
   });
 }
 
-// ==================== 主循环（固定子步 + 暂停态按需刷新 + 600ms 遥测上报） ====================
 function tick(now) {
   rafId = window.requestAnimationFrame(tick);
   const rawMs = Math.max(0.1, now - lastNow);
@@ -409,6 +417,9 @@ rafId = window.requestAnimationFrame(tick);
 window.addEventListener('pagehide', () => {
   window.cancelAnimationFrame(rafId);
   window.removeEventListener('resize', handleResize);
+  window.removeEventListener('keydown', onKeyDown);
+  window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('blur', clearHeldKeys);
   for (const fn of unsubs) {
     if (typeof fn === 'function') fn();
   }

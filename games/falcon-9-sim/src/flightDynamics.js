@@ -1,8 +1,7 @@
 /**
- * L2 纯 Float64 确定性火箭动力学、级间分离、海上回收 ZEM/ZEV 制导与检查点磁带跳段核心
- * 职责边界：零 Three/DOM 依赖；以固定 1/120s 子步完成 84s 全任务（T-10s→T+74s），涵盖变质量火箭方程、
- * Max-Q 凝结云锥、MECO 分离、MVac 入轨（~120km）与双瓣整流罩分离、一级 180° 氮气 RCS 翻转、4 格栅舵展开、
- * Entry Burn、600m Hover-Slam 闭环制导、40m 展腿落 X 靶心、0.25s 确定性跳段重构及可选手动着陆微调。
+ * L2 纯 Float64 确定性火箭动力学、级间分离、海上回收制导与检查点磁带跳段核心（100% 零 Three/DOM 依赖）
+ * 职责边界：固定 1/120s 子步推进变质量火箭方程、重力转向、Max-Q 动压云锥、MECO 分离、MVac 120km 入轨、
+ * 一级 180° 氮气 RCS 翻转、4 格栅舵展开、Entry Burn、600m Hover-Slam、48m 展腿落靶、51 维完整检查点磁带跳段与连续侧风手动微调。
  */
 import {
   FIXED_DT,
@@ -31,7 +30,7 @@ const MASS_DRY_S2_PAYLOAD = 19500.0;
 const MASS_PROP_S2 = 108000.0;
 const THRUST_S1_SL = 7607000.0;
 const THRUST_S1_VAC = 8227000.0;
-const THRUST_S1_SINGLE = 934000.0; // Block 5 海平面单台梅林 1D 额定推力 (934 kN)
+const THRUST_S1_SINGLE = 934000.0;
 const THRUST_S2_VAC = 981000.0;
 const ISP_S1_SL = 282.0;
 const ISP_S1_VAC = 311.0;
@@ -45,9 +44,8 @@ const HOVER_GATE_Y = SITE_COORDS.asdsDeckY + 600.0;
 const HOVER_GATE_VY = -108.0;
 const CHECKPOINT_STEP = 0.25;
 const CHECKPOINT_SLOTS = Math.floor(MISSION_DURATION / CHECKPOINT_STEP) + 1; // 337 槽
-const STATE_STRIDE = 44;
+const STATE_STRIDE = 51; // 覆盖全部位姿、推力、激活引擎数、过载、RCS 与舵面瞬态
 
-/** 由指向单位方向 (dx, dy, dz) 生成将局部 +Y 对齐该方向的四元数 */
 export function setQuatFromUpVector(dx, dy, dz, outQuat, rollRad = 0) {
   const len = Math.hypot(dx, dy, dz) || 1.0;
   const nx = dx / len;
@@ -91,7 +89,6 @@ export function setQuatFromUpVector(dx, dy, dz, outQuat, rollRad = 0) {
   outQuat[3] = qw;
 }
 
-/** 局部向量经四元数旋转到世界空间 */
 function rotateVecByQuat(lx, ly, lz, q, out) {
   const qx = q[0];
   const qy = q[1];
@@ -125,12 +122,10 @@ export function getTimeCompressionRate(missionTime, s1AltAgl) {
   if (missionTime < HOVER_GATE_T) {
     return lerp(5.05, 1.65, smoothstep(46.0, HOVER_GATE_T, missionTime));
   }
-  if (s1AltAgl <= 650.0) return 1.0;
-  return 1.0;
+  return s1AltAgl <= 650.0 ? 1.0 : 1.0;
 }
 
 export function createFlightDynamics() {
-  // 预分配跨模块共享只读快照（热循环零 GC）
   const snap = {
     missionTime: MISSION_START_T,
     stageIndex: 0,
@@ -186,7 +181,6 @@ export function createFlightDynamics() {
     },
   };
 
-  // 内部 Float64 动力学真值变量
   let missionTime = MISSION_START_T;
   let propS1 = MASS_PROP_S1;
   let propS2 = MASS_PROP_S2;
@@ -204,7 +198,7 @@ export function createFlightDynamics() {
   let landed = false;
   let landingFailed = false;
   let hoverSlamActive = false;
-  let manualOffsetInjected = false;
+  let manualSteered = false;
   let flVelX = 0, flVelY = 0, flVelZ = 0;
   let frVelX = 0, frVelY = 0, frVelZ = 0;
   let flSpin = 0;
@@ -216,7 +210,6 @@ export function createFlightDynamics() {
   let finDeflectP = 0;
   let finDeflectY = 0;
 
-  // 手动着陆微调开关与实时输入向量
   let manualMode = false;
   const manualInput = { x: 0, z: 0, throttleBias: 0 };
 
@@ -270,6 +263,14 @@ export function createFlightDynamics() {
     buf[o + 41] = snap.landingResult.touchdownSpeedMs;
     buf[o + 42] = snap.landingResult.fuelRemainingPct;
     buf[o + 43] = snap.landingResult.precisionScore;
+    // 补全 7 项瞬时推力与执行器状态，确保命中 0.25s 整数槽位零状态残留
+    buf[o + 44] = snap.s1Throttle;
+    buf[o + 45] = snap.s1ActiveEngines;
+    buf[o + 46] = snap.s2Throttle;
+    buf[o + 47] = lastG;
+    buf[o + 48] = lastRcsMask;
+    buf[o + 49] = finDeflectP;
+    buf[o + 50] = finDeflectY;
   }
 
   function unpackState(buf, slotIdx) {
@@ -291,7 +292,7 @@ export function createFlightDynamics() {
     landed = buf[o + 14] > 0.5;
     landingFailed = buf[o + 15] > 0.5;
     hoverSlamActive = buf[o + 16] > 0.5;
-    manualOffsetInjected = false;
+    manualSteered = false;
     snap.s1Pos.x = buf[o + 17];
     snap.s1Pos.y = buf[o + 18];
     snap.s1Pos.z = buf[o + 19];
@@ -330,6 +331,13 @@ export function createFlightDynamics() {
         : snap.landingResult.offsetMeters <= 5.0
           ? 'PRECISION'
           : 'SAFE';
+    snap.s1Throttle = buf[o + 44];
+    snap.s1ActiveEngines = Math.round(buf[o + 45]);
+    snap.s2Throttle = buf[o + 46];
+    lastG = buf[o + 47];
+    lastRcsMask = Math.round(buf[o + 48]);
+    finDeflectP = buf[o + 49];
+    finDeflectY = buf[o + 50];
 
     setQuatFromUpVector(s1DirX, s1DirY, s1DirZ, snap.s1Quat);
     setQuatFromUpVector(Math.cos(s2PitchRad), Math.sin(s2PitchRad), 0, snap.s2Quat);
@@ -402,8 +410,9 @@ export function createFlightDynamics() {
     snap.mach = lastMach;
     snap.atmoDensityRatio = Math.exp(-Math.max(0, snap.s1Pos.y) / ATMO_SCALE_H);
 
-    snap.delugeMix = smoothstep(-6.2, -5.0, missionTime) * (1 - smoothstep(4.2, 8.2, missionTime));
-    snap.strongbackAngleDeg = smoothstep(-3.2, -0.4, missionTime) * 8.5 + smoothstep(0.15, 3.0, missionTime) * 13.5;
+    // 真实 LC-39A 强背架节拍：T-3s 轻退 2.2°（绝不像倒塌），离架后 T+1.5s→T+4.5s 再后倾至 11°
+    snap.delugeMix = smoothstep(-6.2, -5.0, missionTime) * (1 - smoothstep(4.5, 8.2, missionTime));
+    snap.strongbackAngleDeg = smoothstep(-3.2, -0.4, missionTime) * 2.2 + smoothstep(1.6, 4.8, missionTime) * 8.8;
     const machGauss = Math.exp(-Math.pow((lastMach - 1.05) / 0.24, 2));
     snap.vaporConeMix = separated ? 0 : smoothstep(14.0, 22.0, lastQ) * machGauss;
     snap.gridFinDeploy = gridFinDeploy;
@@ -437,7 +446,7 @@ export function createFlightDynamics() {
     landed = false;
     landingFailed = false;
     hoverSlamActive = false;
-    manualOffsetInjected = false;
+    manualSteered = false;
     flVelX = flVelY = flVelZ = 0;
     frVelX = frVelY = frVelZ = 0;
     flSpin = frSpin = 0;
@@ -478,7 +487,6 @@ export function createFlightDynamics() {
     refreshDerivedFields();
   }
 
-  /** 单次固定 1/120s 物理子步（forceAuto=true 用于初始化检查点磁带烘焙） */
   function stepSubstep(forceAuto = false) {
     if (missionTime >= MISSION_END_T) return;
     missionTime = Math.min(MISSION_END_T, missionTime + FIXED_DT);
@@ -509,7 +517,7 @@ export function createFlightDynamics() {
       return;
     }
 
-    // 2. 升空至级间分离前（T+0s -> T+34.0s）：合体变质量火箭方程 + 重力转向 + Max-Q
+    // 2. 升空至级间分离前（T+0s -> T+34.0s）：变质量火箭方程 + 重力转向 + Max-Q
     if (missionTime < 34.0) {
       const h = Math.max(0, snap.s1Pos.y);
       const rhoRatio = Math.exp(-h / ATMO_SCALE_H);
@@ -530,7 +538,7 @@ export function createFlightDynamics() {
       snap.s2Throttle = 0;
 
       const turnProgress = smoothstep(3.2, 32.5, missionTime);
-      s1PitchRad = lerp(Math.PI * 0.5, (63.0 * Math.PI) / 180.0, Math.pow(turnProgress, 1.05));
+      s1PitchRad = lerp(Math.PI * 0.5, (58.0 * Math.PI) / 180.0, Math.pow(turnProgress, 1.02));
       s2PitchRad = s1PitchRad;
       s1DirX = Math.cos(s1PitchRad);
       s1DirY = Math.sin(s1PitchRad);
@@ -585,32 +593,32 @@ export function createFlightDynamics() {
       snap.s1Vel.y -= s1DirY * 1.8;
     }
 
-    // 4. 二级 MVac 点火、红热喷管升温、双瓣整流罩弹开与入轨至 ~120 km
-    const s2Ignited = missionTime >= 35.4 && missionTime < 71.5 && propS2 > 0;
+    // 4. 二级 MVac 点火（T+34.18s 紧随推杆分离迅速烧红喷管并展开大张角真空羽流）、双瓣整流罩弹开与入轨至 ~120 km
+    // 分离后前 2.5s 二级与一级共用同一 2.15x 时间基准，随后平滑过渡至轨道压缩速率，保证分离间距真实渐进拉开
+    const s2Tau = FIXED_DT * lerp(2.15, kappa, smoothstep(35.0, 38.0, missionTime));
+    const s2Ignited = missionTime >= 34.12 && missionTime < 71.5 && propS2 > 0;
     snap.s2Throttle = s2Ignited ? 1.0 : 0.0;
     s2NozzleHeat = s2Ignited
-      ? Math.min(1.0, s2NozzleHeat + FIXED_DT * 0.25)
+      ? Math.min(1.0, s2NozzleHeat + FIXED_DT * 4.5)
       : Math.max(0.0, s2NozzleHeat - FIXED_DT * 0.12);
 
-    // 控制二级沿平稳轨道爬升至 ~120.2 km（平滑压低垂直分量至近水平圆轨）
     const s2AltTarget = 120200.0;
     const altErr2 = s2AltTarget - snap.s2Pos.y;
     const desiredVy2 = clamp(altErr2 * 0.032, -80.0, 900.0);
-    s2PitchRad = lerp((42.0 * Math.PI) / 180.0, (4.5 * Math.PI) / 180.0, smoothstep(35.4, 68.0, missionTime));
+    s2PitchRad = lerp((54.0 * Math.PI) / 180.0, (4.5 * Math.PI) / 180.0, smoothstep(35.2, 68.0, missionTime));
     const s2Tx = Math.cos(s2PitchRad);
     const s2Ty = Math.sin(s2PitchRad);
     const s2Mass = MASS_DRY_S2_PAYLOAD + propS2;
     const f2 = snap.s2Throttle * THRUST_S2_VAC;
     if (f2 > 0) {
-      propS2 = Math.max(0, propS2 - (f2 / (ISP_S2_VAC * G0)) * dTau);
+      propS2 = Math.max(0, propS2 - (f2 / (ISP_S2_VAC * G0)) * s2Tau);
     }
-    snap.s2Vel.x += ((f2 * s2Tx) / s2Mass) * dTau;
-    snap.s2Vel.y += clamp((desiredVy2 - snap.s2Vel.y) * 0.14, -38.0, 22.0) * dTau;
-    snap.s2Pos.x += snap.s2Vel.x * dTau;
-    snap.s2Pos.y += snap.s2Vel.y * dTau;
+    snap.s2Vel.x += ((f2 * s2Tx) / s2Mass) * s2Tau;
+    snap.s2Vel.y += clamp((desiredVy2 - snap.s2Vel.y) * 0.14, -38.0, 22.0) * s2Tau;
+    snap.s2Pos.x += snap.s2Vel.x * s2Tau;
+    snap.s2Pos.y += snap.s2Vel.y * s2Tau;
     setQuatFromUpVector(s2Tx, s2Ty, 0, snap.s2Quat);
 
-    // T+40.0s 双瓣整流罩对称弹开飘离，暴露 60 片层叠 Starlink
     if (missionTime >= 40.0 && !fairingSeparated) {
       fairingSeparated = true;
       flVelX = snap.s2Vel.x - 4.5;
@@ -636,7 +644,7 @@ export function createFlightDynamics() {
       syncDetachedFairingQuats();
     }
 
-    // 5. 一级助推器全流程自主海上回收（180° RCS 翻转 -> 格栅舵展开 -> Entry Burn -> 600m Hover-Slam -> 40m 展腿落 X 靶心）
+    // 5. 一级自主海上回收
     if (landed || landingFailed) {
       snap.s1Throttle = 0;
       snap.s1ActiveEngines = 0;
@@ -652,13 +660,12 @@ export function createFlightDynamics() {
 
     const prevFootY = snap.s1Pos.y - ROCKET_DIMS.footpadDrop * legDeploy;
 
-    // 5A. 分离滑行、180° RCS 翻转、Entry Burn 与高空格栅舵滑翔（T+34.0s -> HOVER_GATE_T=64.5s）
+    // 5A. 分离滑行、RCS 翻转、格栅舵展开与 Entry Burn（T+34.0s -> HOVER_GATE_T=60.8s）
     if (missionTime < HOVER_GATE_T) {
       hoverSlamActive = false;
       const tRem = Math.max(0.05, HOVER_GATE_T - missionTime);
       const tRemScaled = tRem * 2.15;
 
-      // 连续 ZEM/ZEV 最优能量管理（u = 6*(pf-p-v*T)/T^2 - 2*(vf-v)/T），平滑经过 ~76km 顶点精准抵达 600m 进近门
       const dx = SITE_COORDS.asdsX - snap.s1Pos.x;
       const dy = HOVER_GATE_Y - snap.s1Pos.y;
       const dz = SITE_COORDS.asdsZ - snap.s1Pos.z;
@@ -674,50 +681,43 @@ export function createFlightDynamics() {
       snap.s1Pos.y += snap.s1Vel.y * stepDt;
       snap.s1Pos.z += snap.s1Vel.z * stepDt;
 
-      // 180° 冷气氮气 RCS 脉冲翻转调姿（T+34.8s -> T+41.5s）
-      const flipProgress = smoothstep(34.8, 41.5, missionTime);
-      if (missionTime >= 34.8 && missionTime <= 41.8) {
-        // 交替 80-150ms 脉冲位掩码（呈现真实冷氮气双侧短喷节奏）
-        const pulseBeat = Math.floor((missionTime - 34.8) * 6.5);
-        const phaseInBeat = ((missionTime - 34.8) * 6.5) % 1;
-        if (phaseInBeat < 0.58) {
-          lastRcsMask = pulseBeat % 2 === 0 ? 0b0101 : 0b1010;
-        } else {
-          lastRcsMask = 0;
-        }
+      // 保持 T+34.0s→36.4s 的真实 58° 分离俯仰姿态，T+36.4s→43.0s 执行冷氮气 RCS 翻转调姿
+      const flipProgress = smoothstep(36.4, 42.6, missionTime);
+      if (missionTime >= 36.6 && missionTime <= 43.2) {
+        const pulseBeat = Math.floor((missionTime - 36.6) * 5.2);
+        const phaseInBeat = ((missionTime - 36.6) * 5.2) % 1;
+        lastRcsMask = phaseInBeat < 0.72 ? (pulseBeat % 2 === 0 ? 0b0101 : 0b1010) : 0;
       } else {
         lastRcsMask = 0;
       }
 
-      // 4 片钛合金格栅舵在翻转完成后展开（T+41.5s -> T+44.2s）
-      gridFinDeploy = smoothstep(41.5, 44.2, missionTime);
+      // 4 片钛合金格栅舵在 T+39.4s→42.0s 展开，与末段 RCS 调姿脉冲同框呈现
+      gridFinDeploy = smoothstep(39.4, 42.0, missionTime);
 
-      // Entry Burn：T+46.8s -> T+54.2s 点燃 3 台梅林减速，同时消耗再入燃料并将箭体烧蚀焦黑加深至 0.72
+      // Entry Burn：T+46.8s→54.2s 点燃 3 台梅林减速并持续熏黑箭体烧蚀层至 0.90
       const entryBurn = missionTime >= 46.8 && missionTime <= 54.2;
       if (entryBurn) {
         const ramp = smoothstep(46.8, 47.4, missionTime) * (1 - smoothstep(53.4, 54.2, missionTime));
         snap.s1Throttle = 0.86 * ramp;
         snap.s1ActiveEngines = snap.s1Throttle > 0.02 ? 3 : 0;
         propS1 = Math.max(MASS_PROP_S1 * 0.036, propS1 - 2850.0 * FIXED_DT * snap.s1Throttle);
-        reentrySoot = Math.min(0.74, reentrySoot + FIXED_DT * 0.11);
+        reentrySoot = Math.min(0.9, reentrySoot + FIXED_DT * 0.14);
       } else {
         snap.s1Throttle = 0;
         snap.s1ActiveEngines = 0;
       }
 
-      // 姿态：分离时 63° -> 180° 翻转至逆向迎风角（尾端喷管朝向来流/下方）-> 滑翔逐步扶正准备垂直着陆
-      if (missionTime < 42.0) {
-        // 从 +63° 顺时针翻过 180° 至 -117°（发动机指向运动方向/下方偏东）
-        const startAng = (63.0 * Math.PI) / 180.0;
-        const endAng = (128.0 * Math.PI) / 180.0;
+      // 姿态：由分离仰角 58° 经 RCS 翻转调至 132° 逆向迎风姿态，再入滑翔逐步扶正至 90°
+      if (missionTime < 43.0) {
+        const startAng = (58.0 * Math.PI) / 180.0;
+        const endAng = (132.0 * Math.PI) / 180.0;
         const ang = lerp(startAng, endAng, flipProgress);
         s1DirX = Math.cos(ang);
         s1DirY = Math.sin(ang);
-        s1DirZ = Math.sin(flipProgress * Math.PI) * 0.18;
+        s1DirZ = Math.sin(flipProgress * Math.PI) * 0.16;
       } else {
-        // 再入及滑翔段箭体由微倾斜逐步拉直为 90° 竖直对准 ASDS
         const upright = smoothstep(46.0, HOVER_GATE_T, missionTime);
-        const tiltX = lerp(-0.56, 0.0, upright);
+        const tiltX = lerp(-0.62, 0.0, upright);
         s1DirX = tiltX;
         s1DirY = Math.sqrt(Math.max(0.2, 1.0 - tiltX * tiltX));
         s1DirZ = 0;
@@ -735,23 +735,15 @@ export function createFlightDynamics() {
       return;
     }
 
-    // 5B. 距甲板 600m Hover-Slam 真实 1:1 末端着陆制导（支持自动必中 X 靶心与手动微调挑战）
+    // 5B. 600m Hover-Slam 真实 1:1 末端着陆制导（连续大西洋侧风干扰，绝无单帧位置瞬移）
     hoverSlamActive = true;
     gridFinDeploy = 1.0;
 
-    // 手动微调模式进入 Hover-Slam 时注入确定性大西洋高空侧风初偏置（ΔX=+12m, ΔZ=-8.5m）
-    if (useManual && !manualOffsetInjected) {
-      manualOffsetInjected = true;
-      snap.s1Pos.x += 12.0;
-      snap.s1Pos.z -= 8.5;
-    }
-
     const hAgl = Math.max(0.0, snap.s1Pos.y - TOUCHDOWN_S1_Y);
     const mS1 = MASS_DRY_S1 + propS1;
-    const maxSingleAccel = THRUST_S1_SINGLE / mS1; // ~23.5–28.5 m/s²
-    const brakeDecel = 9.9; // 恒净减速包线：600m -> 0m 约 11.4s，于 T+72.5s 轻柔吻触 X 靶心
+    const maxSingleAccel = THRUST_S1_SINGLE / mS1;
+    const brakeDecel = 9.9; // 600m->0m 约 10.6s，于 T+71.4s 轻柔吻触 X 靶心
 
-    // 解析 Hover-Slam 速度参考包线（零奇点、全局稳定，末端 6m 轻柔压低触舰速度至 ~1.0 m/s）
     const targetVy = -(0.65 + Math.sqrt(2.0 * brakeDecel * hAgl) * smoothstep(-1.0, 5.5, hAgl));
     const errX = SITE_COORDS.asdsX - snap.s1Pos.x;
     const errZ = SITE_COORDS.asdsZ - snap.s1Pos.z;
@@ -765,13 +757,18 @@ export function createFlightDynamics() {
     let cmdAz = azAuto;
 
     if (useManual) {
-      cmdAx = 0.22 * axAuto + manualInput.x * 14.5;
-      cmdAz = 0.22 * azAuto + manualInput.z * 14.5;
+      if (Math.abs(manualInput.x) > 0.02 || Math.abs(manualInput.z) > 0.02 || Math.abs(manualInput.throttleBias) > 0.02) {
+        manualSteered = true;
+      }
+      // 施加平滑连续大西洋海风侧推（无输入时稳定吹偏约 6-8m，须玩家迎风微调压回 1.2m 靶心）
+      const windAx = 2.65;
+      const windAz = -1.85;
+      cmdAx = 0.24 * axAuto + windAx + manualInput.x * 13.5;
+      cmdAz = 0.24 * azAuto + windAz + manualInput.z * 13.5;
       cmdAy = ayAuto * (1.0 + manualInput.throttleBias * 0.24);
     }
 
-    // 矢量摆角限制在 <= 11°，油门限制在单台梅林推力包线内
-    const maxLat = Math.max(2.5, cmdAy * 0.195);
+    const maxLat = Math.max(2.5, cmdAy * 0.22);
     cmdAx = clamp(cmdAx, -maxLat, maxLat);
     cmdAz = clamp(cmdAz, -maxLat, maxLat);
     cmdAy = clamp(cmdAy, G0 * 0.45, maxSingleAccel);
@@ -799,12 +796,10 @@ export function createFlightDynamics() {
     snap.s1Pos.y += snap.s1Vel.y * FIXED_DT;
     snap.s1Pos.z += snap.s1Vel.z * FIXED_DT;
 
-    // 距甲板 48m 时同步流畅展开 4 条碳纤维着陆腿，触舰前 2.2s 完成锁死
     if (hAgl <= 48.0 || legDeploy > 0.001) {
       legDeploy = Math.min(1.0, legDeploy + FIXED_DT * 0.54);
     }
 
-    // 姿态平滑对齐推力矢量，贴近甲板 6m 内自动微调至竖直 90° 保证 4 腿同落
     const vertBlend = smoothstep(8.0, 1.5, hAgl);
     const dirLen = Math.max(1e-4, Math.hypot(cmdAx, cmdAy, cmdAz));
     s1DirX = lerp(cmdAx / dirLen, 0, vertBlend);
@@ -816,7 +811,7 @@ export function createFlightDynamics() {
     finDeflectY = clamp(cmdAz * 0.03, -0.32, 0.32);
     lastRcsMask = Math.abs(cmdAx) + Math.abs(cmdAz) > 4.5 && ((missionTime * 10) % 1) < 0.35 ? 0b0101 : 0;
 
-    // 防穿船接触平面解析截断（检测脚垫跨越 ASDS 甲板 y = 3.20m，零 4x 穿模）
+    // 防穿船接触平面解析截断（检测脚垫跨越 ASDS 甲板 y=3.20m，4x 倍速零穿透）
     const nextFootY = snap.s1Pos.y - ROCKET_DIMS.footpadDrop * legDeploy;
     if (nextFootY <= SITE_COORDS.asdsDeckY) {
       const denom = Math.max(1e-6, prevFootY - nextFootY);
@@ -839,19 +834,21 @@ export function createFlightDynamics() {
       setQuatFromUpVector(0, 1, 0, snap.s1Quat);
 
       const offsetM = Math.hypot(hitX - SITE_COORDS.asdsX, hitZ - SITE_COORDS.asdsZ);
-      const onDeck = Math.abs(hitX - SITE_COORDS.asdsX) <= SITE_COORDS.asdsLength * 0.45 &&
+      const onDeck =
+        Math.abs(hitX - SITE_COORDS.asdsX) <= SITE_COORDS.asdsLength * 0.45 &&
         Math.abs(hitZ - SITE_COORDS.asdsZ) <= SITE_COORDS.asdsWidth * 0.45;
       const safeTouch = onDeck && Math.abs(hitVy) <= 6.8 && legDeploy >= 0.85;
 
       landed = safeTouch;
       landingFailed = !safeTouch;
       const fuelPct = clamp(propS1 / MASS_PROP_S1, 0, 1);
+      const earnManualBonus = useManual && manualSteered;
       const score = safeTouch
         ? Math.round(
             Math.max(0, 7000 - 320 * offsetM) +
               1800 * clamp(fuelPct / 0.12, 0, 1) +
               1200 * clamp(1 - Math.abs(hitVy) / 6.8, 0, 1) +
-              (useManual ? 1500 : 0),
+              (earnManualBonus ? 1500 : 0),
           )
         : 0;
 
@@ -859,7 +856,7 @@ export function createFlightDynamics() {
       snap.landingResult.touchdownSpeedMs = Math.round(Math.abs(hitVy) * 100) / 100;
       snap.landingResult.fuelRemainingPct = Math.round(fuelPct * 1000) / 10;
       snap.landingResult.precisionScore = score;
-      snap.landingResult.manualUsed = useManual;
+      snap.landingResult.manualUsed = earnManualBonus;
       snap.landingResult.grade = !safeTouch
         ? 'HARD'
         : offsetM <= 1.2
@@ -879,11 +876,10 @@ export function createFlightDynamics() {
     refreshDerivedFields();
   }
 
-  /** 启动一次性预烘焙 0.25s 间隔 337 槽检查点磁带（纯标量 Float64 < 1ms） */
   function bakeCheckpointTape() {
     resetInitialState();
     packState(checkpointTape, 0);
-    const stepsPerSlot = Math.round(CHECKPOINT_STEP / FIXED_DT); // 30 步 = 0.25s
+    const stepsPerSlot = Math.round(CHECKPOINT_STEP / FIXED_DT);
     for (let slot = 1; slot < CHECKPOINT_SLOTS; slot++) {
       for (let s = 0; s < stepsPerSlot; s++) {
         stepSubstep(true);
@@ -893,7 +889,6 @@ export function createFlightDynamics() {
     resetInitialState();
   }
 
-  /** O(1) 确定性任意时间轴跳段：回读最近 0.25s 检查点并补跑 0..29 精确子步，零残影 */
   function seekToTime(targetTime) {
     const tClamped = clamp(targetTime, MISSION_START_T, MISSION_END_T);
     const offset = tClamped - MISSION_START_T;
