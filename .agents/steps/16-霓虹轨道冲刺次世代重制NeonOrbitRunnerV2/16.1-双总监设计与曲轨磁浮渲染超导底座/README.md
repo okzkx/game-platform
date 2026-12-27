@@ -4,14 +4,14 @@ kind: segment
 id: "16.1"
 step: 16
 title: 双总监设计与曲轨磁浮渲染超导底座
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 落盘霓虹轨道冲刺 V2 提示词正本至 design.json 并完成双总监前置联合设计，落地微弧磁浮三车道、显示空间 1:1 正圆落日星穹、离线 PMREM + 3～4 级 Alpha 安全 Bloom 与 24+ 部件精雕梭艇
 ---
 
 # 16.1 双总监设计与曲轨磁浮渲染超导底座
 
-> 状态：**⬜ 待开工**（2026-12-27 已立案）｜ 上级：[步骤 16：霓虹轨道冲刺次世代重制（Neon Orbit Runner V2）](../README.md)
+> 状态：**✅ 收官**（2026-12-27）｜ 上级：[步骤 16：霓虹轨道冲刺次世代重制（Neon Orbit Runner V2）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,18 @@ summary: 落盘霓虹轨道冲刺 V2 提示词正本至 design.json 并完成双
 
 ## 结果
 
-尚未开工（2026-12-27 已立案）。
+本段已全部完成验收并收官（`7459dd0`、`f20511c`）：
+
+- **双总监前置联合设计**：V2 提示词正本原样落盘 `games/neon-orbit-runner/design.json`；技术总监 `Gemini Carbon (High)` 输出四层 DAG 架构、CPU/GLSL 预取模同源曲线与 300 波保解蓝图；美术总监 `Claude Opus 5.5 High` 输出三空域精确色板、PMREM 灯盒、常驻 5 光源及 3K 碳纤轨面配方。
+- **渲染与 3D 资产底座**：落地 `src/constants.js`、`src/trackMath.js`、`src/renderer.js`、`src/trackAndSky.js`、`src/craftMesh.js`、`src/vfxPool.js`——涵盖离线 PMREM、4 级可分离高斯金字塔 Bloom、显示空间防灰星海与 C05 屏幕 1:1 硬切三环正圆扫描线落日、C07 解预乘与真线性 FrontSide 双离子尾焰、28 部件 3 涂装精雕梭艇（C02 纯菲涅耳护盾）及 C06 首点铺平防尖刺翼尖流光条带。
+- **验收通过**：全部 6 个模块 `node --check`、0~100km 曲率内倾同号回归、初代存档升迁与 `npm run check:arch` 全部通过。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 16.1.1 | 复核规范并落盘 V2 `design.json`，并行产出双总监设计蓝图与美术指导；搭建 `src/` 模块骨架、显示空间 1:1 正圆落日星穹、离线 PMREM、3～4 级 Alpha 安全金字塔 Bloom 与常驻三空域光源 | 尚未开工 |
-| 16.1.2 | 实现微弧碳纤磁浮三车道与 `InstancedMesh` 霓虹光拱/巨构剪影，精雕 24+ 部件 3 涂装反重力梭艇、真线性 `FrontSide` 尾焰、防尖刺翼尖条带与正面纯菲涅耳护盾 | 尚未开工 |
+| 16.1.1 | 复核规范并落盘 V2 `design.json`，并行产出双总监设计蓝图与美术指导；搭建 `src/` 模块骨架、显示空间 1:1 正圆落日星穹、离线 PMREM、3～4 级 Alpha 安全金字塔 Bloom 与常驻三空域光源 | 已落盘 V2 `design.json` 并完成双总监设计，落地 `constants.js`/`trackMath.js`/`renderer.js` 及同源数学验证通过（`7459dd0`） |
+| 16.1.2 | 实现微弧碳纤磁浮三车道与 `InstancedMesh` 霓虹光拱/巨构剪影，精雕 24+ 部件 3 涂装反重力梭艇、真线性 `FrontSide` 尾焰、防尖刺翼尖条带与正面纯菲涅耳护盾 | 已落地 `trackAndSky.js`/`craftMesh.js`/`vfxPool.js`（28 部件 3 涂装梭艇 + 碳纤曲轨 + 零尖刺 VFX 池），语法与架构红线全绿（`f20511c`） |
 
 ## 详细材料
 
