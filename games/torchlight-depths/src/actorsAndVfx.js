@@ -44,7 +44,46 @@ function createDarkDecalTexture() {
   return tex;
 }
 
-export function createActorsAndVfx(scene) {
+/** 为角色与怪物材质注入背光侧冷蓝菲涅耳边光（#3a4a6e），仅在背对主火把一侧生效，形成冷暖油画立体轮廓 */
+function injectBacklitColdRim(material, heroTorchUniforms, strength = 1.55) {
+  if (!heroTorchUniforms) return;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTorchPos = heroTorchUniforms.uTorchPos;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTdWorldPos;
+        varying vec3 vTdWorldNormal;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vTdWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vTdWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uTorchPos;
+        varying vec3 vTdWorldPos;
+        varying vec3 vTdWorldNormal;`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        vec3 tdToTorch = normalize(uTorchPos - vTdWorldPos);
+        float tdBacklit = 1.0 - smoothstep(-0.35, 0.35, dot(normalize(vTdWorldNormal), tdToTorch));
+        float tdFres = pow(clamp(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.6);
+        gl_FragColor.rgb += vec3(0.085, 0.138, 0.31) * tdFres * (0.35 + 0.65 * tdBacklit) * ${strength.toFixed(2)};
+        #include <dithering_fragment>
+        `,
+      );
+  };
+}
+
+export function createActorsAndVfx(scene, heroTorchUniforms = null) {
   const disposables = [];
   const track = (x) => {
     disposables.push(x);
@@ -68,6 +107,7 @@ export function createActorsAndVfx(scene) {
       metalness: 0.62,
     }),
   );
+  injectBacklitColdRim(heroArmorMat, heroTorchUniforms, 1.7);
   const heroDarkLeatherMat = track(
     new THREE.MeshStandardMaterial({
       color: 0x262124,
@@ -84,6 +124,7 @@ export function createActorsAndVfx(scene) {
       metalness: 0.88,
     }),
   );
+  injectBacklitColdRim(heroSteelMat, heroTorchUniforms, 1.4);
   const woodMat = track(
     new THREE.MeshStandardMaterial({
       color: 0x4a2c16,
@@ -92,18 +133,27 @@ export function createActorsAndVfx(scene) {
     }),
   );
 
-  // 躯干盔甲 + 护肩
+  // 勇者自身关闭 castShadow（脚下用柔暗贴花锚定接触阴影），避免紧贴左手的火把被自身躯干/头盔遮出巨大死黑扇区
   const torsoMesh = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.18, 0.36, 8, 14)), heroArmorMat);
   torsoMesh.position.y = 0.84;
-  torsoMesh.castShadow = true;
   heroBodyPivot.add(torsoMesh);
+
+  const heroFootShadowMat = track(
+    configureAlphaSafeBlending(
+      new THREE.MeshBasicMaterial({ map: darkDecalTex, opacity: 0.68 }),
+      'normal',
+    ),
+  );
+  const heroFootShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(1.05, 1.05)), heroFootShadowMat);
+  heroFootShadow.rotation.x = -Math.PI / 2;
+  heroFootShadow.position.y = 0.025;
+  heroGroup.add(heroFootShadow);
 
   const pauldronGeo = track(new THREE.SphereGeometry(0.12, 10, 8));
   for (const sx of [-0.23, 0.23]) {
     const p = new THREE.Mesh(pauldronGeo, heroArmorMat);
     p.scale.set(1.1, 0.8, 1.0);
     p.position.set(sx, 1.06, 0);
-    p.castShadow = true;
     heroBodyPivot.add(p);
   }
 
@@ -111,7 +161,6 @@ export function createActorsAndVfx(scene) {
   const headGroup = new THREE.Group();
   headGroup.position.y = 1.27;
   const helmDome = new THREE.Mesh(track(new THREE.SphereGeometry(0.155, 14, 12)), heroArmorMat);
-  helmDome.castShadow = true;
   headGroup.add(helmDome);
   const nasal = new THREE.Mesh(track(new THREE.BoxGeometry(0.036, 0.16, 0.05)), heroSteelMat);
   nasal.position.set(0, -0.02, 0.145);
@@ -125,10 +174,8 @@ export function createActorsAndVfx(scene) {
   const legGeo = track(new THREE.CapsuleGeometry(0.072, 0.34, 6, 10));
   const leftLeg = new THREE.Mesh(legGeo, heroDarkLeatherMat);
   leftLeg.position.set(-0.10, 0.28, 0);
-  leftLeg.castShadow = true;
   const rightLeg = new THREE.Mesh(legGeo, heroDarkLeatherMat);
   rightLeg.position.set(0.10, 0.28, 0);
-  rightLeg.castShadow = true;
   heroBodyPivot.add(leftLeg, rightLeg);
 
   // 暗红披风（顶点着色器随移动速度向后飘摆）
@@ -225,10 +272,10 @@ export function createActorsAndVfx(scene) {
             float w = (1.0 - smoothstep(0.08, 1.0, y)) * smoothstep(0.0, 0.24, y) * (1.12 + 0.35 * uBurst);
             float mask = 1.0 - smoothstep(w * 0.28, max(0.05, w), dx);
             if (mask < 0.01) discard;
-            vec3 gold = vec3(1.0, 0.631, 0.162) * (2.3 + 0.5 * uBurst);
-            vec3 orange = vec3(1.0, 0.258, 0.033) * 1.5;
+            vec3 gold = vec3(1.0, 0.631, 0.162) * (1.75 + 0.35 * uBurst);
+            vec3 orange = vec3(1.0, 0.258, 0.033) * 1.45;
             vec3 col = mix(gold, orange, smoothstep(0.12, 0.72, y));
-            gl_FragColor = vec4(min(col, vec3(2.6)), mask * 0.96);
+            gl_FragColor = vec4(min(col, vec3(1.85, 1.30, 0.48)), mask * 0.96);
           }
         `,
       }),
@@ -276,11 +323,10 @@ export function createActorsAndVfx(scene) {
   swordGroup.add(guard);
   const blade = new THREE.Mesh(track(new THREE.BoxGeometry(0.072, 0.018, 0.86)), heroSteelMat);
   blade.position.z = 0.54;
-  blade.castShadow = true;
   swordGroup.add(blade);
   rightArmPivot.add(swordGroup);
 
-  // ==================== 2. 三类多部件暗黑怪物池（零热分配，支持最多 24 同屏怪） ====================
+  // ==================== 2. 三类多部件暗黑怪物池（零热分配，覆盖单层生成上限：骷髅24 / 史莱姆24 / 法师18） ====================
   const boneMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xc9c0ae,
@@ -288,6 +334,7 @@ export function createActorsAndVfx(scene) {
       metalness: 0.06,
     }),
   );
+  injectBacklitColdRim(boneMat, heroTorchUniforms, 1.5);
   const boneFlashMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -321,80 +368,105 @@ export function createActorsAndVfx(scene) {
     }),
   );
 
-  // 荧光史莱姆外壳（严禁 transmission！用 clearcoat + opacity + onBeforeCompile 菲涅耳绿边）
+  // 荧光史莱姆外壳（严禁 transmission！采用 Alpha 保护 normal 混合 + clearcoat 高光 + 柔和菲涅耳体积感，不截断内部柔光）
   const slimeShellMat = track(
-    new THREE.MeshPhysicalMaterial({
-      color: PALETTE.slimeShell,
-      emissive: new THREE.Color(0x0b3a1c),
-      emissiveIntensity: 0.55,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.14,
-      roughness: 0.3,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.76,
-      depthWrite: true,
-    }),
+    configureAlphaSafeBlending(
+      new THREE.MeshPhysicalMaterial({
+        color: PALETTE.slimeShell,
+        emissive: new THREE.Color(0x0a2e16),
+        emissiveIntensity: 0.48,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.14,
+        roughness: 0.26,
+        metalness: 0.0,
+        opacity: 0.76,
+      }),
+      'normal',
+    ),
   );
   slimeShellMat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <dithering_fragment>',
       `
-      float slimeRim = pow(clamp(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.8);
-      gl_FragColor.rgb += vec3(0.08, 0.92, 0.34) * slimeRim * 1.1;
+      float slimeNdotV = clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0);
+      float slimeRim = pow(1.0 - slimeNdotV, 3.2) * 0.85;
+      gl_FragColor.rgb += vec3(0.20, 0.95, 0.42) * slimeRim;
       #include <dithering_fragment>
       `,
     );
   };
   const slimeCoreMat = track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.045 * 2.4, 0.807 * 2.4, 0.147 * 2.4),
-    }),
+    configureAlphaSafeBlending(
+      new THREE.SpriteMaterial({
+        map: softGlowTex,
+        color: new THREE.Color(0x3ce86b),
+        opacity: 0.92,
+      }),
+      'additive',
+    ),
   );
   const slimeHaloMat = track(
     configureAlphaSafeBlending(
       new THREE.SpriteMaterial({
         map: softGlowTex,
         color: new THREE.Color(PALETTE.slimeCore),
-        opacity: 0.42,
+        opacity: 0.46,
       }),
       'additive',
     ),
   );
 
-  // 暗影法师材质
+  // 暗影法师材质（实体深紫丝绒兜帽长袍 + 强冷蓝背光轮廓边光 + 轻暖受光，读出清晰低多边形立体角色剪影）
   const mageRobeMat = track(
     new THREE.MeshStandardMaterial({
-      color: PALETTE.mageRobe,
-      emissive: new THREE.Color(0x160926),
-      emissiveIntensity: 0.42,
-      roughness: 0.82,
-      metalness: 0.12,
+      color: 0x342848,
+      emissive: new THREE.Color(0x19142c),
+      emissiveIntensity: 0.72,
+      roughness: 0.72,
+      metalness: 0.14,
       side: THREE.DoubleSide,
     }),
   );
-  const mageEyeMat = track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.479 * 2.2, 0.074 * 2.2, 1.0 * 2.2),
+  injectBacklitColdRim(mageRobeMat, heroTorchUniforms, 2.35);
+  const mageMantleMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x45355e,
+      emissive: new THREE.Color(0x1f1834),
+      emissiveIntensity: 0.65,
+      roughness: 0.68,
+      metalness: 0.18,
     }),
   );
+  injectBacklitColdRim(mageMantleMat, heroTorchUniforms, 2.2);
+  const mageEyeMat = track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.479 * 1.9, 0.074 * 1.9, 1.0 * 1.9),
+    }),
+  );
+  // 压低符文环亮度与透明度并降至脚下地面环，不再抢夺角色主体轮廓
   const mageRuneMat = track(
     configureAlphaSafeBlending(
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0.479 * 1.7, 0.074 * 1.7, 1.0 * 1.7),
+        color: new THREE.Color(0.479 * 0.92, 0.074 * 0.92, 1.0 * 0.92),
+        opacity: 0.42,
         side: THREE.DoubleSide,
       }),
       'additive',
     ),
   );
   const groundAnchorMat = track(
-    new THREE.MeshBasicMaterial({
-      map: darkDecalTex,
-      transparent: true,
-      opacity: 0.68,
-      depthWrite: false,
-    }),
+    configureAlphaSafeBlending(
+      new THREE.MeshBasicMaterial({
+        map: darkDecalTex,
+        opacity: 0.64,
+      }),
+      'normal',
+    ),
   );
+  const mageFaceGeo = track(new THREE.SphereGeometry(0.13, 10, 8));
+  const mageFaceMat = track(new THREE.MeshBasicMaterial({ color: PALETTE.voidBlack }));
+  const mageMantleGeo = track(new THREE.SphereGeometry(0.28, 12, 10));
+  const mageHandGeo = track(new THREE.SphereGeometry(0.068, 8, 6));
 
   // 共享怪物子几何体
   const skelSkullGeo = track(new THREE.SphereGeometry(0.145, 12, 10));
@@ -405,10 +477,9 @@ export function createActorsAndVfx(scene) {
   const skelLimbGeo = track(new THREE.CylinderGeometry(0.032, 0.03, 0.42, 6));
   const skelSwordGeo = track(new THREE.BoxGeometry(0.06, 0.02, 0.78));
   const slimeShellGeo = track(new THREE.SphereGeometry(0.46, 24, 18));
-  const slimeCoreGeo = track(new THREE.SphereGeometry(0.17, 14, 10));
-  const mageRobeGeo = track(new THREE.ConeGeometry(0.42, 1.18, 16, 1, true));
-  const mageHoodGeo = track(new THREE.ConeGeometry(0.22, 0.36, 12));
-  const mageRuneGeo = track(new THREE.TorusGeometry(0.54, 0.018, 6, 24));
+  const mageRobeGeo = track(new THREE.ConeGeometry(0.45, 1.22, 16, 1, false));
+  const mageHoodGeo = track(new THREE.ConeGeometry(0.25, 0.42, 12));
+  const mageRuneGeo = track(new THREE.TorusGeometry(0.56, 0.015, 6, 28));
   const decalPlaneGeo = track(new THREE.PlaneGeometry(1.15, 1.15));
   decalPlaneGeo.rotateX(-Math.PI / 2);
 
@@ -483,19 +554,23 @@ export function createActorsAndVfx(scene) {
     root.add(visual);
 
     const shell = new THREE.Mesh(slimeShellGeo, slimeShellMat);
-    shell.position.y = 0.36;
-    shell.scale.set(1.0, 0.78, 1.0);
+    shell.position.y = 0.30;
+    shell.scale.set(1.12, 0.66, 1.12);
     shell.castShadow = true;
+    shell.renderOrder = 46;
     visual.add(shell);
 
-    const core = new THREE.Mesh(slimeCoreGeo, slimeCoreMat);
-    core.position.y = 0.38;
+    // 柔边呼吸内核（取代硬边实心球，营造饱满透明果冻体积感）
+    const core = new THREE.Sprite(slimeCoreMat);
+    core.position.y = 0.34;
+    core.scale.set(0.36, 0.36, 1);
+    core.renderOrder = 48;
     visual.add(core);
 
     const halo = new THREE.Sprite(slimeHaloMat);
-    halo.position.y = 0.40;
-    halo.scale.set(0.95, 0.95, 1);
-    halo.renderOrder = 52;
+    halo.position.y = 0.36;
+    halo.scale.set(0.88, 0.88, 1);
+    halo.renderOrder = 50;
     visual.add(halo);
 
     root.visible = false;
@@ -514,32 +589,45 @@ export function createActorsAndVfx(scene) {
     robe.castShadow = true;
     floatPivot.add(robe);
 
-    const hood = new THREE.Mesh(mageHoodGeo, mageRobeMat);
-    hood.position.set(0, 1.32, -0.02);
-    hood.rotation.x = -0.15;
+    // 宽肩披风斗篷强化法师实体上半身剪影
+    const mantle = new THREE.Mesh(mageMantleGeo, mageMantleMat);
+    mantle.scale.set(1.25, 0.72, 1.1);
+    mantle.position.y = 1.04;
+    mantle.castShadow = true;
+    floatPivot.add(mantle);
+
+    const hood = new THREE.Mesh(mageHoodGeo, mageMantleMat);
+    hood.position.set(0, 1.38, -0.02);
+    hood.rotation.x = -0.18;
     floatPivot.add(hood);
 
-    const voidFace = new THREE.Mesh(track(new THREE.SphereGeometry(0.13, 10, 8)), track(new THREE.MeshBasicMaterial({ color: PALETTE.voidBlack })));
-    voidFace.position.set(0, 1.24, 0.04);
+    const voidFace = new THREE.Mesh(mageFaceGeo, mageFaceMat);
+    voidFace.position.set(0, 1.26, 0.05);
     floatPivot.add(voidFace);
 
-    for (const ex of [-0.048, 0.048]) {
+    for (const ex of [-0.052, 0.052]) {
       const eye = new THREE.Mesh(skelEyeGeo, mageEyeMat);
-      eye.position.set(ex, 1.24, 0.16);
+      eye.position.set(ex, 1.26, 0.17);
       floatPivot.add(eye);
     }
 
-    const rings = [];
-    for (let r = 0; r < 3; r++) {
-      const ring = new THREE.Mesh(mageRuneGeo, mageRuneMat);
-      ring.position.y = 0.72 + r * 0.14;
-      ring.rotation.set(Math.PI * 0.5 + (r - 1) * 0.35, r * 0.7, 0);
-      ring.scale.setScalar(0.85 + r * 0.14);
-      ring.renderOrder = 48;
-      floatPivot.add(ring);
-      rings.push(ring);
+    // 悬空双手微光法球高光点
+    for (const hx of [-0.34, 0.34]) {
+      const hand = new THREE.Mesh(mageHandGeo, mageEyeMat);
+      hand.position.set(hx, 0.92, 0.24);
+      floatPivot.add(hand);
     }
 
+    // 仅在脚下贴地处保留一圈低透明度符文地面环，不遮挡角色实体长袍
+    const rings = [];
+    const floorRing = new THREE.Mesh(mageRuneGeo, mageRuneMat);
+    floorRing.position.y = 0.08;
+    floorRing.rotation.x = Math.PI * 0.5;
+    floorRing.renderOrder = 30;
+    root.add(floorRing);
+    rings.push(floorRing);
+
+    // 脚下纯暗斑贴花锚定悬浮高度，紫色仅留于双眼与手心法球
     const groundShadow = new THREE.Mesh(decalPlaneGeo, groundAnchorMat);
     groundShadow.position.y = 0.025;
     root.add(groundShadow);
@@ -550,9 +638,9 @@ export function createActorsAndVfx(scene) {
   }
 
   const monsterPools = {
-    skeleton: Array.from({ length: 14 }, () => buildSkeletonRig()),
-    slime: Array.from({ length: 14 }, () => buildSlimeRig()),
-    mage: Array.from({ length: 8 }, () => buildMageRig()),
+    skeleton: Array.from({ length: 24 }, () => buildSkeletonRig()),
+    slime: Array.from({ length: 24 }, () => buildSlimeRig()),
+    mage: Array.from({ length: 18 }, () => buildMageRig()),
   };
 
   // ==================== 3. 三段宽弧新月剑气（真线性 HDR 炽金芯 + 暖橙边 + Alpha 保护） ====================
@@ -591,21 +679,26 @@ export function createActorsAndVfx(scene) {
             float arcU = (ang + halfArc) / max(0.05, 2.0 * halfArc);
             if (arcU < 0.0 || arcU > 1.0) discard;
 
-            float headPos = clamp(uProgress * 1.15, 0.0, 1.15);
+            float headPos = clamp(uProgress * 1.12, 0.0, 1.12);
             float behindHead = headPos - arcU;
-            if (behindHead < -0.04 || behindHead > 0.72) discard;
-            float headGlow = 1.0 - smoothstep(0.0, 0.16, abs(behindHead));
-            float trailFade = (1.0 - smoothstep(0.0, 0.68, max(0.0, behindHead))) * smoothstep(-0.04, 0.03, behindHead);
-            float crescentWidth = sin(arcU * 3.14159);
-            float band = smoothstep(0.0, 0.30, radNorm) * (1.0 - smoothstep(0.62, 1.0, radNorm)) * (0.45 + 0.55 * crescentWidth);
+            if (behindHead < -0.02 || behindHead > 0.78) discard;
+            // 清晰的方向性刃头 -> 拖尾衰减（刃头最亮、尾端压低至 24% 并收暗红边）
+            float tailFrac = 1.0 - smoothstep(0.04, 0.78, behindHead);
+            float headPeak = (1.0 - smoothstep(0.0, 0.12, abs(behindHead - 0.03))) * smoothstep(-0.02, 0.02, behindHead);
+            float tipTaper = smoothstep(-0.02, 0.08, behindHead) * pow(tailFrac, 0.85);
+            float innerEdge = mix(0.74, 0.16, tipTaper);
+            float band = smoothstep(innerEdge, innerEdge + 0.22, radNorm) * (1.0 - smoothstep(0.76, 1.0, radNorm));
 
-            // 真线性 HDR：炽金芯 #ffd070 + 暖橙外缘 #ff8b33（严禁泛乳白）
-            vec3 edgeCol = vec3(1.0, 0.258, 0.033) * 1.45;
-            vec3 coreCol = vec3(1.0, 0.631, 0.162) * 2.35;
-            vec3 col = mix(edgeCol, coreCol, pow(clamp(band + headGlow * 0.45, 0.0, 1.0), 1.6));
-            float a = clamp(band * (trailFade * 0.85 + headGlow * 0.5) * uAlpha, 0.0, 0.94);
+            // 真线性 HDR：收窄炽金芯 pow(band, 3.0) + 暖橙边 + 尾端暗红收口，分通道钳制严防发白
+            vec3 tailCrimson = vec3(0.32, 0.028, 0.005);
+            vec3 edgeCol = vec3(1.0, 0.258, 0.033) * 1.35;
+            vec3 coreCol = vec3(1.0, 0.631, 0.162) * 1.80;
+            vec3 col = mix(tailCrimson, edgeCol, smoothstep(0.0, 0.35, tailFrac));
+            col = mix(col, coreCol, pow(clamp(band * tailFrac + headPeak * 0.55, 0.0, 1.0), 2.6));
+            col *= (mix(0.24, 1.0, tailFrac) + headPeak * 0.95);
+            float a = clamp(band * (tailFrac * 0.86 + headPeak * 0.55) * uAlpha, 0.0, 0.94);
             if (a < 0.01) discard;
-            gl_FragColor = vec4(min(col, vec3(2.4)), a);
+            gl_FragColor = vec4(min(col, vec3(1.90, 1.32, 0.48)), a);
           }
         `,
       }),
@@ -617,8 +710,8 @@ export function createActorsAndVfx(scene) {
   slashMesh.visible = false;
   scene.add(slashMesh);
 
-  // ==================== 4. 火把爆燃炽金冲击波环（0→6.5m 扩散）+ 2s 焦痕贴花 ====================
-  const burstRingGeo = track(new THREE.RingGeometry(0.74, 1.0, 56));
+  // ==================== 4. 火把爆燃炽金冲击波环（0→6.5m 扩散，克制带宽防奶白）+ 2s 焦痕贴花 ====================
+  const burstRingGeo = track(new THREE.RingGeometry(0.80, 1.0, 56));
   burstRingGeo.rotateX(-Math.PI / 2);
   const burstRingMat = track(
     configureAlphaSafeBlending(
@@ -640,16 +733,16 @@ export function createActorsAndVfx(scene) {
           void main() {
             if (uLife >= 0.99) discard;
             float r = length(vLocal.xz);
-            float band = clamp((r - 0.74) / 0.26, 0.0, 1.0);
-            float outerPeak = smoothstep(0.18, 0.85, band) * (1.0 - smoothstep(0.85, 1.0, band));
-            float innerTrail = smoothstep(0.0, 0.42, band) * (1.0 - smoothstep(0.42, 0.85, band));
-            float env = pow(max(0.0, 1.0 - uLife), 1.6);
-            vec3 gold = vec3(1.0, 0.631, 0.162) * 2.4;
-            vec3 orange = vec3(1.0, 0.258, 0.033) * 1.5;
-            vec3 col = gold * outerPeak + orange * innerTrail * 0.8;
-            float a = clamp((outerPeak * 0.92 + innerTrail * 0.45) * env, 0.0, 0.95);
+            float band = clamp((r - 0.80) / 0.20, 0.0, 1.0);
+            float outerPeak = smoothstep(0.26, 0.84, band) * (1.0 - smoothstep(0.84, 1.0, band));
+            float innerTrail = smoothstep(0.0, 0.38, band) * (1.0 - smoothstep(0.38, 0.84, band));
+            float env = pow(max(0.0, 1.0 - uLife), 1.65);
+            vec3 amber = vec3(1.0, 0.44, 0.08) * 1.95;
+            vec3 orange = vec3(1.0, 0.258, 0.033) * 1.2;
+            vec3 col = amber * outerPeak + orange * innerTrail * 0.35;
+            float a = clamp((outerPeak * 0.88 + innerTrail * 0.28) * env, 0.0, 0.92);
             if (a < 0.008) discard;
-            gl_FragColor = vec4(min(col, vec3(2.5)), a);
+            gl_FragColor = vec4(min(col, vec3(1.92, 1.30, 0.48)), a);
           }
         `,
       }),
@@ -663,12 +756,13 @@ export function createActorsAndVfx(scene) {
   scene.add(burstRingMesh);
 
   const scorchMat = track(
-    new THREE.MeshBasicMaterial({
-      map: darkDecalTex,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    }),
+    configureAlphaSafeBlending(
+      new THREE.MeshBasicMaterial({
+        map: darkDecalTex,
+        opacity: 0.0,
+      }),
+      'normal',
+    ),
   );
   const scorchMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(5.6, 5.6)), scorchMat);
   scorchMesh.rotation.x = -Math.PI / 2;
@@ -676,15 +770,16 @@ export function createActorsAndVfx(scene) {
   scorchMesh.visible = false;
   scene.add(scorchMesh);
 
-  let burstAnimT = 10.0;
-  let scorchAge = 10.0;
+  let burstOriginX = 0;
+  let burstOriginZ = 0;
 
-  // ==================== 5. 暗影法师紫球弹幕定长池（柔边光晕 + 地面伪光斑，严禁新增点光源与纯白芯） ====================
+  // ==================== 5. 暗影法师紫球弹幕定长池（#e0a8ff 去白紫芯 + 0.6m 光晕 + 分离地面暗斑/紫晕） ====================
   const ORB_MAX = 18;
-  const orbCoreGeo = track(new THREE.SphereGeometry(0.13, 12, 10));
+  const orbCoreGeo = track(new THREE.SphereGeometry(0.115, 12, 10));
+  // 芯色锁定真线性 #e0a8ff×1.15（严禁 ACES 后泛纯白）
   const orbCoreMat = track(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.74 * 1.5, 0.39 * 1.5, 1.0 * 1.5),
+      color: new THREE.Color(0.74 * 1.15, 0.39 * 1.15, 1.0 * 1.15),
     }),
   );
   const orbHaloMat = track(
@@ -692,7 +787,7 @@ export function createActorsAndVfx(scene) {
       new THREE.SpriteMaterial({
         map: softGlowTex,
         color: new THREE.Color(PALETTE.mageOrb),
-        opacity: 0.85,
+        opacity: 0.72,
       }),
       'additive',
     ),
@@ -702,27 +797,33 @@ export function createActorsAndVfx(scene) {
       new THREE.MeshBasicMaterial({
         map: softGlowTex,
         color: new THREE.Color(PALETTE.mageOrb),
-        opacity: 0.42,
+        opacity: 0.28,
       }),
       'additive',
     ),
   );
-  const orbGroundGeo = track(new THREE.PlaneGeometry(1.4, 1.4));
+  const orbGroundGeo = track(new THREE.PlaneGeometry(0.78, 0.78));
   orbGroundGeo.rotateX(-Math.PI / 2);
+  const orbShadowGeo = track(new THREE.PlaneGeometry(0.56, 0.56));
+  orbShadowGeo.rotateX(-Math.PI / 2);
 
   const orbPool = [];
   for (let i = 0; i < ORB_MAX; i++) {
     const g = new THREE.Group();
     const core = new THREE.Mesh(orbCoreGeo, orbCoreMat);
-    core.position.y = 0.85;
+    core.position.y = 1.12;
     g.add(core);
     const halo = new THREE.Sprite(orbHaloMat);
-    halo.position.y = 0.85;
-    halo.scale.set(0.95, 0.95, 1);
+    halo.position.y = 1.12;
+    halo.scale.set(0.62, 0.62, 1);
     halo.renderOrder = 66;
     g.add(halo);
+    const gShadow = new THREE.Mesh(orbShadowGeo, groundAnchorMat);
+    gShadow.position.set(0.18, 0.025, 0.18);
+    gShadow.renderOrder = 22;
+    g.add(gShadow);
     const ground = new THREE.Mesh(orbGroundGeo, orbGroundMat);
-    ground.position.y = 0.04;
+    ground.position.set(0.18, 0.04, 0.18);
     ground.renderOrder = 25;
     g.add(ground);
     g.visible = false;
@@ -730,8 +831,8 @@ export function createActorsAndVfx(scene) {
     orbPool.push(g);
   }
 
-  // ==================== 6. 战利品掉落池（旋转暖金硬币 + 发光血瓶） ====================
-  const DROP_MAX = 24;
+  // ==================== 6. 战利品掉落池（48 槽覆盖全清怪+碎桶峰值，旋转暖金硬币 + 发光血瓶） ====================
+  const DROP_MAX = 48;
   const coinGeo = track(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 12));
   coinGeo.rotateX(Math.PI / 2);
   const coinMat = track(
@@ -875,8 +976,6 @@ export function createActorsAndVfx(scene) {
 
   function resetTransientVfx() {
     pLife.fill(0);
-    burstAnimT = 10.0;
-    scorchAge = 10.0;
     burstRingMesh.visible = false;
     scorchMesh.visible = false;
     slashMesh.visible = false;
@@ -903,11 +1002,9 @@ export function createActorsAndVfx(scene) {
       } else if (ev.type === 'dash') {
         emitBurstParticles(ev.x, 0.14, ev.z, 8, 2.4, 0.28, 0.28, 0.26, 0.32, 1.2);
       } else if (ev.type === 'burst') {
-        burstAnimT = 0.0;
-        scorchAge = 0.0;
-        burstRingMesh.position.set(ev.x, 0.12, ev.z);
-        scorchMesh.position.set(ev.x, 0.025, ev.z);
-        emitBurstParticles(ev.x, 0.6, ev.z, 26, 7.2, 0.32, 1.9, 0.95, 0.18, 2.0);
+        burstOriginX = ev.x;
+        burstOriginZ = ev.z;
+        emitBurstParticles(ev.x, 0.6, ev.z, 28, 7.6, 0.34, 1.9, 0.95, 0.18, 2.0);
       } else if (ev.type === 'brazierLit') {
         emitBurstParticles(ev.x, 1.5, ev.z, 16, 3.2, 0.26, 1.9, 0.55, 0.08, -1.6);
       } else if (ev.type === 'propBreak') {
@@ -987,21 +1084,22 @@ export function createActorsAndVfx(scene) {
       }
     }
 
-    // 3. 爆燃冲击环与地面焦痕
-    if (burstAnimT < 0.46) {
-      if (dt > 0) burstAnimT += dt;
-      const t = clamp(burstAnimT / 0.46, 0, 1);
+    // 3. 爆燃冲击环与地面焦痕（完全由 simState.hero.burstElapsed 确定性驱动，严防切场景残留）
+    const bElapsed = hero.burstElapsed;
+    if (bElapsed >= 0 && bElapsed < 0.48) {
+      const t = clamp(bElapsed / 0.48, 0, 1);
       const easeOut = 1.0 - Math.pow(1.0 - t, 3);
       burstRingMesh.visible = t < 0.99;
-      burstRingMesh.scale.setScalar(Math.max(0.25, easeOut * 6.5));
+      burstRingMesh.position.set(burstOriginX || hero.x, 0.14, burstOriginZ || hero.z);
+      burstRingMesh.scale.setScalar(Math.max(0.35, easeOut * 6.5));
       burstRingMat.uniforms.uLife.value = t;
     } else {
       burstRingMesh.visible = false;
     }
-    if (scorchAge < 2.2) {
-      if (dt > 0) scorchAge += dt;
+    if (bElapsed >= 0 && bElapsed < 2.2) {
       scorchMesh.visible = true;
-      scorchMat.opacity = clamp((1.0 - scorchAge / 2.2) * 0.52, 0, 0.52);
+      scorchMesh.position.set(burstOriginX || hero.x, 0.025, burstOriginZ || hero.z);
+      scorchMat.opacity = clamp((1.0 - bElapsed / 2.2) * 0.48, 0, 0.48);
     } else {
       scorchMesh.visible = false;
     }
@@ -1034,13 +1132,14 @@ export function createActorsAndVfx(scene) {
         const m = flash ? boneFlashMat : boneMat;
         for (let b = 0; b < rig.boneParts.length; b++) rig.boneParts[b].material = m;
       } else if (e.kind === 'slime') {
-        const breath = 1.0 + 0.16 * Math.sin(timeSec * 5.2 + e.id * 1.3);
-        const sy = windup ? 0.52 : e.state === 'leap' ? 1.28 : 0.78 * breath;
+        const breath = 1.0 + 0.14 * Math.sin(timeSec * 5.2 + e.id * 1.3);
+        const sy = windup ? 0.46 : e.state === 'leap' ? 1.12 : 0.66 * breath;
         const sxz = 1.0 / Math.sqrt(Math.max(0.35, sy));
-        rig.shell.scale.set(sxz, sy, sxz);
-        rig.shell.position.y = 0.45 * sy + (e.jumpY || 0);
-        rig.core.position.y = rig.shell.position.y + 0.02;
-        rig.core.scale.setScalar(0.88 + 0.24 * (0.5 + 0.5 * Math.sin(timeSec * 7.5 + e.id)));
+        rig.shell.scale.set(sxz * 1.08, sy, sxz * 1.08);
+        rig.shell.position.y = 0.44 * sy + (e.jumpY || 0);
+        rig.core.position.y = rig.shell.position.y + 0.01;
+        const coreSc = 0.34 * (0.86 + 0.24 * (0.5 + 0.5 * Math.sin(timeSec * 7.5 + e.id)));
+        rig.core.scale.set(coreSc, coreSc, 1);
         rig.halo.position.y = rig.core.position.y;
       } else if (e.kind === 'mage') {
         rig.floatPivot.position.y = 0.36 + 0.09 * Math.sin(timeSec * 3.9 + e.id);
@@ -1063,8 +1162,8 @@ export function createActorsAndVfx(scene) {
       if (proj && proj.alive) {
         g.visible = true;
         g.position.set(proj.x, 0, proj.z);
-        const s = 0.88 + 0.18 * Math.sin(timeSec * 14 + i);
-        g.children[1].scale.set(0.92 * s, 0.92 * s, 1);
+        const s = 0.88 + 0.14 * Math.sin(timeSec * 14 + i);
+        g.children[1].scale.set(0.62 * s, 0.62 * s, 1);
       } else {
         g.visible = false;
       }

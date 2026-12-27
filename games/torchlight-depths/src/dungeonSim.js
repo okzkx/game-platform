@@ -37,6 +37,15 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
   const fog = new Uint8Array(W * H);
   let pillarSet = new Set();
   let nextEntityId = 1;
+  // 打击顿帧期间锁存玩家离散按键脉冲，避免 120–240Hz 吞闪避/爆燃/喝药/选卡输入
+  const hitstopLatch = { attack: false, dash: false, burst: false, potion: false, pickUpgradeIdx: -1 };
+  function clearHitstopLatch() {
+    hitstopLatch.attack = false;
+    hitstopLatch.dash = false;
+    hitstopLatch.burst = false;
+    hitstopLatch.potion = false;
+    hitstopLatch.pickUpgradeIdx = -1;
+  }
 
   const state = {
     depth: initialDepth,
@@ -286,6 +295,7 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
     state.hero.dashTimer = 0;
     state.hero.hurtInvulnTimer = 0.5;
     state.pendingUpgradeChoices = null;
+    clearHitstopLatch();
 
     aiBrain.resetForFloor(floor, state.hero.x, state.hero.z);
     updateFogOfWar();
@@ -318,6 +328,7 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
     state.pendingUpgradeChoices = null;
     state.events = [];
     state.damageNumbers = [];
+    clearHitstopLatch();
 
     const h = state.hero;
     h.maxHp = COMBAT_CFG.heroMaxHp;
@@ -983,8 +994,17 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
       }
     }
 
-    // 35ms/55ms 精准打击顿帧（严格基于 dt 递减，兼容 240Hz）
+    // 35ms/55ms 精准打击顿帧（期间锁存玩家离散输入脉冲，顿帧结束首帧合并执行防吞键）
     if (state.hitstopTimer > 0) {
+      if (manualInput) {
+        if (manualInput.attack) hitstopLatch.attack = true;
+        if (manualInput.dash) hitstopLatch.dash = true;
+        if (manualInput.burst) hitstopLatch.burst = true;
+        if (manualInput.potion) hitstopLatch.potion = true;
+        if (typeof manualInput.pickUpgradeIdx === 'number' && manualInput.pickUpgradeIdx >= 0) {
+          hitstopLatch.pickUpgradeIdx = manualInput.pickUpgradeIdx;
+        }
+      }
       state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
       return state;
     }
@@ -1007,20 +1027,25 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
     const upgradeTorch = (state.upgrades.torch_burn || 0) * 2.2;
     h.torchRadius = lerp(DUNGEON_DIMS.torchRadiusBase + upgradeTorch, DUNGEON_DIMS.torchRadiusBurst + upgradeTorch, state.burstBoost);
 
-    // 决策来源：手动模式直通输入，Auto-Play 模式由 A* 大脑驱动
+    // 决策来源：手动模式直通并合并顿帧锁存输入，Auto-Play 模式由 A* 大脑驱动
+    const latchedPick = hitstopLatch.pickUpgradeIdx;
     const cmd =
       state.mode === 'manual'
         ? {
             moveX: manualInput?.moveX || 0,
             moveZ: manualInput?.moveZ || 0,
             aimAngle: typeof manualInput?.aimAngle === 'number' ? manualInput.aimAngle : h.facing,
-            attack: Boolean(manualInput?.attack),
-            dash: Boolean(manualInput?.dash),
-            burst: Boolean(manualInput?.burst),
-            potion: Boolean(manualInput?.potion),
-            pickUpgradeIdx: typeof manualInput?.pickUpgradeIdx === 'number' ? manualInput.pickUpgradeIdx : -1,
+            attack: Boolean(manualInput?.attack || hitstopLatch.attack),
+            dash: Boolean(manualInput?.dash || hitstopLatch.dash),
+            burst: Boolean(manualInput?.burst || hitstopLatch.burst),
+            potion: Boolean(manualInput?.potion || hitstopLatch.potion),
+            pickUpgradeIdx:
+              typeof manualInput?.pickUpgradeIdx === 'number' && manualInput.pickUpgradeIdx >= 0
+                ? manualInput.pickUpgradeIdx
+                : latchedPick,
           }
         : aiBrain.decide(state, dt);
+    clearHitstopLatch();
 
     if (state.pendingUpgradeChoices) {
       if (cmd.pickUpgradeIdx >= 0) {
@@ -1164,15 +1189,15 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
           alive: true,
         },
       ];
-      // 在光圈内缘摆一只闭合暖金宝箱与一块红光预警地刺，展示 4 类暗处微光
+      // 将暖金宝箱摆于贴墙缘避开中央战斗椭圆，并放一块红光预警地刺展示 4 类暗处微光
       if (state.floor.chests[0]) {
-        state.floor.chests[0].x = h.x + 2.8;
-        state.floor.chests[0].z = h.z + 2.1;
+        state.floor.chests[0].x = gridToWorld(r0.gx + r0.gw - 1) - 0.15;
+        state.floor.chests[0].z = gridToWorld(r0.gz + 1);
         state.floor.chests[0].opened = false;
       }
       if (state.floor.spikes[0]) {
-        state.floor.spikes[0].x = h.x - 2.6;
-        state.floor.spikes[0].z = h.z + 1.8;
+        state.floor.spikes[0].x = h.x - 2.9;
+        state.floor.spikes[0].z = h.z + 1.9;
         state.floor.spikes[0].phaseOffset = SPIKE_CYCLE.warnStart + 0.45 - (state.simTime % SPIKE_CYCLE.period);
       }
       updateFogOfWar();
@@ -1331,8 +1356,8 @@ export function createDungeonSim({ seed = 0x54443236, initialDepth = 1 } = {}) {
     }
 
     if (preset === 'v8_burst_recovery_dark_baseline') {
-      forceSetupScenario('v5_torch_burst_climax');
-      // 模拟爆燃 6.2s 后平滑彻底回落至暗黑基调
+      forceSetupScenario('v2_torch_shadow_skeleton_slime');
+      // 模拟爆燃 6.2s 后平滑彻底回落至暗黑基调（不发出新爆燃粒子事件）
       h.burstElapsed = 6.2;
       state.burstBoost = evaluateBurstCurve(h.burstElapsed);
       h.torchRadius = lerp(DUNGEON_DIMS.torchRadiusBase, DUNGEON_DIMS.torchRadiusBurst, state.burstBoost);

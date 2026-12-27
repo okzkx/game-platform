@@ -78,11 +78,12 @@ function createStoneTextureSet(withMoss, seed, maxAniso) {
       const bw = colW - mortar;
       const bh = rowH - mortar;
 
-      const lumShift = (rng() - 0.5) * 18;
-      const warmShift = (rng() - 0.5) * 8;
-      const r = clamp(Math.round(62 + lumShift + warmShift), 34, 96);
-      const g = clamp(Math.round(58 + lumShift), 32, 90);
-      const b = clamp(Math.round(56 + lumShift - warmShift * 0.5), 32, 88);
+      const lumShift = (rng() - 0.5) * 16;
+      // 严控单砖色相扰动在 ±2 内（中性风化灰褐石砖），避免进入冷带后偏品红或糖果拼花
+      const warmShift = (rng() - 0.5) * 3;
+      const r = clamp(Math.round(59 + lumShift + warmShift), 36, 88);
+      const g = clamp(Math.round(57 + lumShift), 34, 86);
+      const b = clamp(Math.round(55 + lumShift - warmShift * 0.5), 34, 84);
 
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(bx, by, bw, bh);
@@ -135,13 +136,13 @@ function createStoneTextureSet(withMoss, seed, maxAniso) {
     ctx.fillRect(px, py, rad, rad);
   }
 
-  // 苔藓墙下部 35% 区域叠加阴湿青苔与渗水痕
+  // 苔藓墙下部 35% 区域叠加低饱和阴湿橄榄青苔与渗水痕（去翠绿塑料感）
   if (withMoss) {
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 72; i++) {
       const mx = rng() * S;
-      const my = S * (0.62 + rng() * 0.38);
-      const mr = 4 + rng() * 11;
-      const gCol = rng() > 0.5 ? 'rgba(47,74,42,0.58)' : 'rgba(79,107,52,0.44)';
+      const my = S * (0.64 + rng() * 0.36);
+      const mr = 4 + rng() * 10;
+      const gCol = rng() > 0.5 ? 'rgba(46,59,44,0.48)' : 'rgba(60,72,52,0.36)';
       ctx.fillStyle = gCol;
       ctx.beginPath();
       ctx.arc(mx, my, mr, 0, Math.PI * 2);
@@ -244,6 +245,192 @@ function createBarrelTexture(seed, maxAniso) {
   return tex;
 }
 
+/** 离屏绘制 256×256 地刺铸铁栅格底板与预警发光遮罩（仅孔洞与内缘细符文发红光，绝非平涂红方块） */
+function createSpikePlateTextures() {
+  const S = 256;
+  const colC = document.createElement('canvas');
+  colC.width = S;
+  colC.height = S;
+  const cCtx = colC.getContext('2d');
+  cCtx.fillStyle = '#25232a';
+  cCtx.fillRect(0, 0, S, S);
+  cCtx.strokeStyle = '#121016';
+  cCtx.lineWidth = 10;
+  cCtx.strokeRect(5, 5, S - 10, S - 10);
+  cCtx.strokeStyle = '#474350';
+  cCtx.lineWidth = 3;
+  cCtx.strokeRect(14, 14, S - 28, S - 28);
+
+  const emiC = document.createElement('canvas');
+  emiC.width = S;
+  emiC.height = S;
+  const eCtx = emiC.getContext('2d');
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, S, S);
+  // 柔和 2px 刻槽警示细边（去硬贴纸感）
+  eCtx.shadowColor = '#ff384c';
+  eCtx.shadowBlur = 6;
+  eCtx.strokeStyle = 'rgba(255,56,76,0.78)';
+  eCtx.lineWidth = 2.2;
+  eCtx.strokeRect(20, 20, S - 40, S - 40);
+  eCtx.shadowBlur = 0;
+
+  // 3×3 钢刺孔洞与克制柔和的孔缘红晕（亮点半径缩减 30%）
+  const coords = [64, 128, 192];
+  for (const cy of coords) {
+    for (const cx of coords) {
+      cCtx.fillStyle = '#07060a';
+      cCtx.beginPath();
+      cCtx.arc(cx, cy, 14, 0, Math.PI * 2);
+      cCtx.fill();
+      cCtx.strokeStyle = '#4a4652';
+      cCtx.lineWidth = 2.5;
+      cCtx.stroke();
+
+      const g = eCtx.createRadialGradient(cx, cy, 2, cx, cy, 17);
+      g.addColorStop(0, 'rgba(255,56,76,0.92)');
+      g.addColorStop(0.55, 'rgba(255,56,76,0.38)');
+      g.addColorStop(1, 'rgba(255,56,76,0.0)');
+      eCtx.fillStyle = g;
+      eCtx.beginPath();
+      eCtx.arc(cx, cy, 17, 0, Math.PI * 2);
+      eCtx.fill();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(colC);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(emiC);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+/** 创建宝箱柔边暖金光晕贴图（常态暗处一眼辨认宝箱位置） */
+function createChestHaloTexture() {
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, 0, S * 0.5, S * 0.5, S * 0.5);
+  g.addColorStop(0.0, 'rgba(255,212,112,0.95)');
+  g.addColorStop(0.32, 'rgba(242,189,73,0.48)');
+  g.addColorStop(0.68, 'rgba(201,132,38,0.14)');
+  g.addColorStop(1.0, 'rgba(201,132,38,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 构造连续剖切矮墙顶面与仅临可走地面一侧的 #c9a24a 细金边收口几何（消除格间 CAD 网格线） */
+function buildCutawayCapAndRimGeometry(lowWallCells, isWalk, T, capY) {
+  const capPos = [];
+  const capNor = [];
+  const capUv = [];
+  const rimPos = [];
+  const rimNor = [];
+  const half = T * 0.5;
+  const rimW = 0.085;
+  const rimY = capY + 0.008;
+
+  const pushQuadXZ = (arrP, arrN, arrU, x0, z0, x1, z1, y, uvScale) => {
+    arrP.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
+    for (let k = 0; k < 6; k++) arrN.push(0, 1, 0);
+    if (arrU) {
+      arrU.push(
+        x0 * uvScale, z0 * uvScale,
+        x0 * uvScale, z1 * uvScale,
+        x1 * uvScale, z1 * uvScale,
+        x0 * uvScale, z0 * uvScale,
+        x1 * uvScale, z1 * uvScale,
+        x1 * uvScale, z0 * uvScale,
+      );
+    }
+  };
+
+  for (let i = 0; i < lowWallCells.length; i++) {
+    const [gx, gz] = lowWallCells[i];
+    const cx = gridToWorld(gx);
+    const cz = gridToWorld(gz);
+    const x0 = cx - half;
+    const x1 = cx + half;
+    const z0 = cz - half;
+    const z1 = cz + half;
+    // 连续石面顶盖（按世界坐标无缝拼接贴图，无任何内部格线）
+    pushQuadXZ(capPos, capNor, capUv, x0, z0, x1, z1, capY, 0.5);
+
+    // 仅在紧贴可通行地面的外缘铺一条 8.5cm 细金边收口线
+    if (isWalk(gx, gz - 1)) pushQuadXZ(rimPos, rimNor, null, x0, z0, x1, z0 + rimW, rimY, 0);
+    if (isWalk(gx, gz + 1)) pushQuadXZ(rimPos, rimNor, null, x0, z1 - rimW, x1, z1, rimY, 0);
+    if (isWalk(gx - 1, gz)) pushQuadXZ(rimPos, rimNor, null, x0, z0, x0 + rimW, z1, rimY, 0);
+    if (isWalk(gx + 1, gz)) pushQuadXZ(rimPos, rimNor, null, x1 - rimW, z0, x1, z1, rimY, 0);
+  }
+
+  const capGeo = new THREE.BufferGeometry();
+  capGeo.setAttribute('position', new THREE.Float32BufferAttribute(capPos, 3));
+  capGeo.setAttribute('normal', new THREE.Float32BufferAttribute(capNor, 3));
+  capGeo.setAttribute('uv', new THREE.Float32BufferAttribute(capUv, 2));
+
+  const rimGeo = new THREE.BufferGeometry();
+  rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(rimPos, 3));
+  rimGeo.setAttribute('normal', new THREE.Float32BufferAttribute(rimNor, 3));
+  return { capGeo, rimGeo };
+}
+
+/** 为地面与石墙注入低饱和冷灰蓝过渡带（5.0–9.8m 留出焦褐带）与冷阴影最低照度（影心 ~#0c0e15 不死黑） */
+function injectChiaroscuroColdBand(material, heroTorchUniforms, strength = 1.0) {
+  if (!heroTorchUniforms) return;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHeroPos = heroTorchUniforms.uHeroPos;
+    shader.uniforms.uBurst = heroTorchUniforms.uBurst;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTdWorldPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec4 tdWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          tdWp = instanceMatrix * tdWp;
+        #endif
+        tdWp = modelMatrix * tdWp;
+        vTdWorldPos = tdWp.xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uHeroPos;
+        uniform float uBurst;
+        varying vec3 vTdWorldPos;`,
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `
+        float tdDist = length(vTdWorldPos.xz - uHeroPos.xz);
+        // 3.5–5.0m 留给火光自然衰减的焦褐带；5.0–9.6m 去饱和并轻染低饱和冷灰蓝 #1c2432（绝不偏品红或靛紫）
+        float coldRing = smoothstep(4.6, 6.8, tdDist) * (1.0 - smoothstep(8.2, 11.8, tdDist));
+        float nearShadowZone = 1.0 - smoothstep(0.0, 10.2, tdDist);
+        float tdLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        // 进入冷带先把残余暖色与苔绿去饱和 62%，彻底杜绝暖砖乘蓝泛品红
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(tdLum), coldRing * 0.62 * (1.0 - uBurst * 0.75));
+        vec3 texGrain = clamp(diffuseColor.rgb * 13.0 + vec3(0.28), 0.28, 1.25);
+        vec3 coolSlate = vec3(0.018, 0.026, 0.044) * texGrain;
+        // 近火把阴影区维持 #0b0d14 冷影底色，告别纯黑硬块
+        vec3 shadowFloor = vec3(0.0052, 0.0064, 0.0105) * nearShadowZone;
+        gl_FragColor.rgb = max(gl_FragColor.rgb, max(shadowFloor, coolSlate * 0.62 * coldRing * ${strength.toFixed(2)}));
+        gl_FragColor.rgb += coolSlate * coldRing * 0.45 * (1.0 - uBurst * 0.65) * ${strength.toFixed(2)};
+        #include <fog_fragment>
+        `,
+      );
+  };
+}
+
 /** 鼓腹木桶 Lathe 轮廓几何 */
 function createBarrelGeometry() {
   const pts = [];
@@ -287,7 +474,7 @@ function createBrazierBowlGeometry() {
   return geo;
 }
 
-export function createDungeonWorldMesh(scene, renderer) {
+export function createDungeonWorldMesh(scene, renderer, heroTorchUniforms = null) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const sharedDisposables = [];
   const trackShared = (x) => {
@@ -297,9 +484,14 @@ export function createDungeonWorldMesh(scene, renderer) {
 
   // ==================== 跨层共享程序化纹理与基础材质（仅 pagehide 释放） ====================
   const floorTex = createStoneTextureSet(false, 1401, maxAniso);
+  // 地面石砖 repeat 加倍（每 2m 格对应 2×2 贴图，单块石砖约 0.5m，比例真实沉稳）
+  floorTex.map.repeat.set(2, 2);
+  floorTex.normalMap.repeat.set(2, 2);
   const wallTex = createStoneTextureSet(true, 1407, maxAniso);
   const pillarTex = createPillarTextureSet(1419, maxAniso);
   const barrelTex = createBarrelTexture(1429, maxAniso);
+  const spikePlateTex = createSpikePlateTextures();
+  const chestHaloTex = createChestHaloTexture();
   trackShared(floorTex.map);
   trackShared(floorTex.normalMap);
   trackShared(wallTex.map);
@@ -307,22 +499,43 @@ export function createDungeonWorldMesh(scene, renderer) {
   trackShared(pillarTex.map);
   trackShared(pillarTex.normalMap);
   trackShared(barrelTex);
+  trackShared(spikePlateTex.map);
+  trackShared(spikePlateTex.emissiveMap);
+  trackShared(chestHaloTex);
 
   const T = DUNGEON_DIMS.tileSize;
   const WH = DUNGEON_DIMS.wallHeight;
 
   const floorGeo = trackShared(new THREE.BoxGeometry(T, 0.32, T));
   const wallGeo = trackShared(new THREE.BoxGeometry(T, WH, T));
-  const lowWallGeo = trackShared(new THREE.BoxGeometry(T, 0.56, T));
-  const lowWallTrimGeo = trackShared(new THREE.BoxGeometry(T * 0.98, 0.055, T * 0.98));
-  const lowWallTrimMat = trackShared(
+  const lowWallGeo = trackShared(new THREE.BoxGeometry(T, 0.52, T));
+  // 连续剖切矮墙顶面（带石砖法线与 0xc8bcb0 压暗灰褐反照率，近处清晰接火光显露石质、远处自然融入 FogExp2）
+  const cutawayCapMat = trackShared(
     new THREE.MeshStandardMaterial({
-      color: 0xc9a24a,
-      emissive: new THREE.Color(0x523b12),
-      emissiveIntensity: 0.35,
-      roughness: 0.44,
-      metalness: 0.72,
+      map: floorTex.map,
+      normalMap: floorTex.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      color: 0xc8bcb0,
+      roughness: 0.88,
+      metalness: 0.05,
     }),
+  );
+  const cutawayRimMat = trackShared(
+    new THREE.MeshStandardMaterial({
+      color: 0xb89342,
+      roughness: 0.62,
+      metalness: 0.45,
+    }),
+  );
+  const chestHaloMat = trackShared(
+    configureAlphaSafeBlending(
+      new THREE.SpriteMaterial({
+        map: chestHaloTex,
+        color: new THREE.Color(PALETTE.chestGold),
+        opacity: 0.86,
+      }),
+      'additive',
+    ),
   );
   const pillarShaftGeo = trackShared(new THREE.CylinderGeometry(0.32, 0.38, WH, 8));
   const pillarCapGeo = trackShared(new THREE.BoxGeometry(0.92, 0.24, 0.92));
@@ -357,20 +570,23 @@ export function createDungeonWorldMesh(scene, renderer) {
     new THREE.MeshStandardMaterial({
       map: floorTex.map,
       normalMap: floorTex.normalMap,
-      normalScale: new THREE.Vector2(1.0, 1.0),
-      roughness: 0.86,
-      metalness: 0.08,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.88,
+      metalness: 0.06,
     }),
   );
+  injectChiaroscuroColdBand(floorMat, heroTorchUniforms, 1.0);
   const wallMat = trackShared(
     new THREE.MeshStandardMaterial({
       map: wallTex.map,
       normalMap: wallTex.normalMap,
-      normalScale: new THREE.Vector2(1.1, 1.1),
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughness: 0.9,
       metalness: 0.06,
     }),
   );
+  injectChiaroscuroColdBand(wallMat, heroTorchUniforms, 0.85);
+  injectChiaroscuroColdBand(cutawayCapMat, heroTorchUniforms, 0.85);
   const pillarMat = trackShared(
     new THREE.MeshStandardMaterial({
       map: pillarTex.map,
@@ -410,23 +626,25 @@ export function createDungeonWorldMesh(scene, renderer) {
   const chestWoodMat = trackShared(
     new THREE.MeshStandardMaterial({
       map: barrelTex,
-      color: 0x6b4226,
-      roughness: 0.72,
+      color: 0x8a5632,
+      emissive: new THREE.Color(0x201208),
+      emissiveIntensity: 0.45,
+      roughness: 0.68,
       metalness: 0.12,
     }),
   );
   const chestGoldMat = trackShared(
     new THREE.MeshStandardMaterial({
-      color: 0xd9a83c,
+      color: 0xe6b448,
       emissive: new THREE.Color(PALETTE.chestGold),
-      emissiveIntensity: 0.38,
-      roughness: 0.32,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
       metalness: 0.84,
     }),
   );
   const chestSeamMat = trackShared(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xf2bd49).multiplyScalar(2.4),
+      color: new THREE.Color(0.888 * 2.4, 0.509 * 2.4, 0.067 * 2.4),
     }),
   );
 
@@ -487,13 +705,13 @@ export function createDungeonWorldMesh(scene, renderer) {
             float n = noise2(vec2(vUv.x * 5.0, y * 6.0 - uTime * 7.2));
             float a = clamp(shape * (0.65 + 0.35 * n) * litAmt, 0.0, 0.96);
             if (a < 0.01) discard;
-            // 真线性 HDR：底部炽金 #ffd070 -> 中段暖橙 #ff8b33 -> 尖端暗赤橙
-            vec3 coreCol = vec3(1.0, 0.631, 0.162) * 2.3;
-            vec3 midCol = vec3(1.0, 0.258, 0.033) * 1.5;
+            // 真线性 HDR：底部暖金 #ffd070×1.75 -> 中段暖橙 #ff8b33 -> 尖端暗赤，分通道钳制杜绝火芯泛白
+            vec3 coreCol = vec3(1.0, 0.631, 0.162) * 1.75;
+            vec3 midCol = vec3(1.0, 0.258, 0.033) * 1.45;
             vec3 tipCol = vec3(0.45, 0.04, 0.005);
             vec3 col = mix(coreCol, midCol, smoothstep(0.08, 0.55, y));
             col = mix(col, tipCol, smoothstep(0.55, 0.96, y));
-            gl_FragColor = vec4(min(col, vec3(2.4)), a);
+            gl_FragColor = vec4(min(col, vec3(1.85, 1.30, 0.48)), a);
           }
         `,
       }),
@@ -631,8 +849,8 @@ export function createDungeonWorldMesh(scene, renderer) {
         if (t === TILE.FLOOR || t === TILE.SPIKE || t === TILE.STAIRS) {
           floorCells.push([x, z]);
         } else if (t === TILE.WALL) {
-          // 45° 斜对角相机位于东南（+X,+Z）朝西北看：北/西墙保留 2.6m 完整砖面，南/东前侧墙剖切为 0.56m 矮墙 + 金边防遮挡
-          const hasBackRoomFloor = isWalk(x, z + 1) || isWalk(x + 1, z) || isWalk(x + 1, z + 1);
+          // 45° 斜对角相机位于东南（+X,+Z）朝西北看：仅北/西正交临地墙保留 2.6m 完整砖面，南/东前侧墙剖切为 0.52m 连续矮墙
+          const hasBackRoomFloor = isWalk(x, z + 1) || isWalk(x + 1, z);
           if (hasBackRoomFloor) {
             tallWallCells.push([x, z]);
           } else {
@@ -667,26 +885,30 @@ export function createDungeonWorldMesh(scene, renderer) {
       floorGroup.add(wallInst);
     }
 
-    // 2b. 南/东靠相机侧剖切矮墙（0.56m + #c9a24a 细金边，零遮挡战斗视野）
+    // 2b. 南/东靠相机侧连续剖切矮墙（0.52m 不自投影防顶盖被自身压黑；顶盖正常接收火光与雾效）
     if (lowWallCells.length > 0) {
       const lowInst = trackFloor(new THREE.InstancedMesh(lowWallGeo, wallMat, lowWallCells.length));
-      const trimInst = trackFloor(new THREE.InstancedMesh(lowWallTrimGeo, lowWallTrimMat, lowWallCells.length));
-      lowInst.castShadow = true;
+      lowInst.castShadow = false;
       lowInst.receiveShadow = true;
       lowInst.frustumCulled = false;
-      trimInst.receiveShadow = true;
-      trimInst.frustumCulled = false;
       lowWallCells.forEach(([gx, gz], i) => {
-        const wx = gridToWorld(gx);
-        const wz = gridToWorld(gz);
-        _mat.makeTranslation(wx, 0.28, wz);
+        _mat.makeTranslation(gridToWorld(gx), 0.26, gridToWorld(gz));
         lowInst.setMatrixAt(i, _mat);
-        _mat.makeTranslation(wx, 0.585, wz);
-        trimInst.setMatrixAt(i, _mat);
       });
       lowInst.instanceMatrix.needsUpdate = true;
-      trimInst.instanceMatrix.needsUpdate = true;
-      floorGroup.add(lowInst, trimInst);
+      floorGroup.add(lowInst);
+
+      const { capGeo, rimGeo } = buildCutawayCapAndRimGeometry(lowWallCells, isWalk, T, 0.526);
+      trackFloor(capGeo);
+      trackFloor(rimGeo);
+      const capMesh = new THREE.Mesh(capGeo, cutawayCapMat);
+      capMesh.receiveShadow = true;
+      floorGroup.add(capMesh);
+      if (rimGeo.attributes.position.count > 0) {
+        const rimMesh = new THREE.Mesh(rimGeo, cutawayRimMat);
+        rimMesh.receiveShadow = true;
+        floorGroup.add(rimMesh);
+      }
     }
 
     // 3. 裂纹石柱（带基座与柱帽）
@@ -781,7 +1003,7 @@ export function createDungeonWorldMesh(scene, renderer) {
       floorGroup.add(bStand, bBowl, brazierFlameInst);
     }
 
-    // 6. 周期金属地刺陷阱（红光预警底板 + 9 枚伸缩钢刺）
+    // 6. 周期金属地刺陷阱（铸铁孔洞栅格 + 局部孔缘红光预警 + 9 枚伸缩钢刺）
     if (floorData.spikes.length > 0) {
       const sCount = floorData.spikes.length;
       spikePlateInst = [];
@@ -790,11 +1012,12 @@ export function createDungeonWorldMesh(scene, renderer) {
         const sp = floorData.spikes[i];
         const pMat = trackFloor(
           new THREE.MeshStandardMaterial({
-            color: 0x26242a,
+            map: spikePlateTex.map,
             emissive: new THREE.Color(PALETTE.spikeWarn),
-            emissiveIntensity: 0.02,
-            roughness: 0.65,
-            metalness: 0.55,
+            emissiveMap: spikePlateTex.emissiveMap,
+            emissiveIntensity: 0.08,
+            roughness: 0.62,
+            metalness: 0.68,
           }),
         );
         const plate = new THREE.Mesh(spikePlateGeo, pMat);
@@ -840,15 +1063,22 @@ export function createDungeonWorldMesh(scene, renderer) {
       lidPivot.position.set(0, 0.44, -0.32);
       const lid = new THREE.Mesh(chestLidGeo, chestWoodMat);
       lid.position.set(0, 0.12, 0.32);
-      lid.castShadow = true;
+      // 仅箱体下半部投射低矮接触影，避免盖顶在中心战斗区拉出过高黑碑长影
       lidPivot.add(lid);
       const clasp = new THREE.Mesh(trackFloor(new THREE.BoxGeometry(0.18, 0.14, 0.08)), chestGoldMat);
       clasp.position.set(0, 0.06, 0.65);
       lidPivot.add(clasp);
       g.add(lidPivot);
 
+      // 宝箱暖金柔光公告板置于盖缝前上方（避免被箱体深度遮挡），常态暗区清晰透出暖金辉光
+      const halo = new THREE.Sprite(chestHaloMat);
+      halo.position.set(0.12, 0.82, 0.22);
+      halo.scale.set(1.55, 1.15, 1);
+      halo.renderOrder = 55;
+      g.add(halo);
+
       floorGroup.add(g);
-      chestEntries.push({ id: ch.id, group: g, lidPivot, seam, openAngle: 0 });
+      chestEntries.push({ id: ch.id, group: g, lidPivot, seam, halo, openAngle: 0 });
     }
 
     // 8. 下层螺旋石阶 + 蓝金神秘传送光柱
@@ -877,12 +1107,14 @@ export function createDungeonWorldMesh(scene, renderer) {
     }
 
     const runeRingMat = trackFloor(
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(PALETTE.chestGold).multiplyScalar(1.8),
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide,
-      }),
+      configureAlphaSafeBlending(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(PALETTE.chestGold).multiplyScalar(1.65),
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+        }),
+        'additive',
+      ),
     );
     stairsPortalRing = new THREE.Mesh(trackFloor(new THREE.RingGeometry(0.76, 0.88, 32)), runeRingMat);
     stairsPortalRing.rotation.x = -Math.PI / 2;
@@ -973,19 +1205,23 @@ export function createDungeonWorldMesh(scene, renderer) {
         if (phase >= SPIKE_CYCLE.warnStart && phase < SPIKE_CYCLE.upStart) {
           const u = (phase - SPIKE_CYCLE.warnStart) / (SPIKE_CYCLE.upStart - SPIKE_CYCLE.warnStart);
           const freq = 2.0 + 6.0 * u;
-          warnGlow = (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(u * freq * Math.PI * 2))) * (1.2 + 0.8 * u);
-          bladeY = -0.68 + 0.14 * u;
+          warnGlow = (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(u * freq * Math.PI * 2))) * (1.5 + 0.9 * u);
+          // 预警期让钢刺尖微微露头增加危险压迫感
+          bladeY = -0.52 + 0.24 * u;
         } else if (phase >= SPIKE_CYCLE.upStart && phase < SPIKE_CYCLE.downStart) {
-          warnGlow = 2.0;
+          warnGlow = 2.4;
           const upU = clamp((phase - SPIKE_CYCLE.upStart) / 0.08, 0, 1);
-          bladeY = -0.54 + 0.58 * upU;
+          bladeY = -0.28 + 0.34 * upU;
         } else if (phase >= SPIKE_CYCLE.downStart) {
           const dnU = clamp((phase - SPIKE_CYCLE.downStart) / (SPIKE_CYCLE.period - SPIKE_CYCLE.downStart), 0, 1);
-          warnGlow = 1.2 * (1 - dnU);
-          bladeY = 0.04 - 0.72 * dnU;
+          warnGlow = 1.4 * (1 - dnU);
+          bladeY = 0.06 - 0.72 * dnU;
         }
         if (spikePlateMats[i]) {
           spikePlateMats[i].emissiveIntensity = warnGlow;
+        }
+        if (spikePlateInst[i]) {
+          spikePlateInst[i].position.set(sp.x, 0.04, sp.z);
         }
         let k = 0;
         for (let gz = -1; gz <= 1; gz++) {
@@ -999,15 +1235,17 @@ export function createDungeonWorldMesh(scene, renderer) {
       spikeBladeInst.instanceMatrix.needsUpdate = true;
     }
 
-    // 4. 金边宝箱开启掀盖动画
+    // 4. 金边宝箱位置与开启掀盖动画
     for (let i = 0; i < chestEntries.length; i++) {
       const entry = chestEntries[i];
       const ch = floor.chests[entry.id];
       if (!ch) continue;
+      entry.group.position.set(ch.x, 0, ch.z);
       const targetAngle = ch.opened ? -1.45 : 0;
       entry.openAngle += (targetAngle - entry.openAngle) * 0.18;
       entry.lidPivot.rotation.x = entry.openAngle;
       entry.seam.visible = !ch.opened;
+      if (entry.halo) entry.halo.visible = !ch.opened;
     }
 
     if (stairsPortalRing) {

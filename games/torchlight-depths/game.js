@@ -20,8 +20,8 @@ const sdk = window.GamePlatform;
 
 // ==================== 1. 初始化 L1–L3 核心模块 ====================
 const rendererCtx = createDungeonRenderer(canvasEl);
-const worldMesh = createDungeonWorldMesh(rendererCtx.scene, rendererCtx.renderer);
-const actors = createActorsAndVfx(rendererCtx.scene);
+const worldMesh = createDungeonWorldMesh(rendererCtx.scene, rendererCtx.renderer, rendererCtx.heroTorchUniforms);
+const actors = createActorsAndVfx(rendererCtx.scene, rendererCtx.heroTorchUniforms);
 const sim = createDungeonSim({ seed: 0x54443236, initialDepth: 1 });
 const audio = createDungeonAudio();
 
@@ -30,10 +30,14 @@ let animTime = 0;
 let bestDepthSaved = 1;
 let totalKillsCareer = 0;
 let bestScoreSaved = 0;
+let stateLoaded = false;
+let pendingSaveAfterLoad = false;
+let userChangedModeLock = false;
 
 function syncFloorAndResetVfx() {
   worldMesh.rebuildFloor(sim.state.floor);
   actors.resetTransientVfx();
+  hud.clearDamageNumbers();
   rendererCtx.snapCamera();
 }
 
@@ -47,6 +51,7 @@ function handleRestart() {
 const hud = createGothicHud(rootEl, hudEl, {
   onToggleModeLock: () => {
     audio.unlock();
+    userChangedModeLock = true;
     sim.cycleModeLock();
     persistProgress();
   },
@@ -58,8 +63,9 @@ const hud = createGothicHud(rootEl, hudEl, {
   },
   onRestart: handleRestart,
   onPickUpgrade: (idx) => {
+    // 统一经由帧输入队列消费，保证鼠标/触控点卡同样触发强化音效、+30 HP 飘字与 0ms 手动夺权
     audio.unlock();
-    sim.selectUpgrade(idx);
+    pendingActions.pickUpgradeIdx = idx;
   },
 });
 
@@ -114,8 +120,14 @@ const onKeyDown = (e) => {
   if (e.code === 'F11') return;
   audio.unlock();
 
+  if (e.code === 'F1') {
+    e.preventDefault();
+    hud.toggleHintVisible();
+    return;
+  }
   if (e.code === 'Tab') {
     e.preventDefault();
+    userChangedModeLock = true;
     sim.cycleModeLock();
     persistProgress();
     return;
@@ -252,13 +264,19 @@ function persistProgress() {
   const st = sim.state;
   bestDepthSaved = Math.max(bestDepthSaved, st.maxDepthReached, st.depth);
   bestScoreSaved = Math.max(bestScoreSaved, st.score);
+  if (sdk && !stateLoaded) {
+    // 异步 loadState 尚未返回前暂缓落盘，杜绝初始默认值覆写清空玩家历史存档
+    pendingSaveAfterLoad = true;
+    return;
+  }
   try {
-    sdk?.saveState?.({
+    const req = sdk?.saveState?.({
       bestDepth: bestDepthSaved,
       bestScore: bestScoreSaved,
       totalKillsCareer,
       modeLock: st.modeLock,
     });
+    if (req && typeof req.catch === 'function') req.catch(() => {});
   } catch {
     /* 独立浏览器离线无 SDK 时静默跳过 */
   }
@@ -268,41 +286,61 @@ function submitRunScore(label) {
   const st = sim.state;
   if (st.score <= 0) return;
   try {
-    sdk?.submitScore?.(st.score, label || `第 ${st.depth} 层 · ${st.totalKills} 杀`, {
+    const req = sdk?.submitScore?.(st.score, label || `第 ${st.depth} 层 · ${st.totalKills} 杀`, {
       depth: st.depth,
       kills: st.totalKills,
       gold: st.gold,
       braziers: st.braziersLitTotal,
     });
+    if (req && typeof req.catch === 'function') req.catch(() => {});
   } catch {
     /* 忽略离线无宿主 */
   }
 }
 
 if (sdk) {
-  try {
-    const saved = sdk.loadState?.();
-    if (saved && typeof saved === 'object') {
-      if (typeof saved.bestDepth === 'number') bestDepthSaved = Math.max(1, saved.bestDepth);
-      if (typeof saved.bestScore === 'number') bestScoreSaved = Math.max(0, saved.bestScore);
-      if (typeof saved.totalKillsCareer === 'number') totalKillsCareer = Math.max(0, saved.totalKillsCareer);
-      if (saved.modeLock === 'auto' || saved.modeLock === 'manual' || saved.modeLock === 'dynamic') {
-        sim.state.modeLock = saved.modeLock;
-        sim.state.mode = saved.modeLock === 'manual' ? 'manual' : 'auto';
+  // 异步恢复历史存档并与本局已推进进度做无损合并
+  Promise.resolve()
+    .then(() => sdk.loadState?.())
+    .then((saved) => {
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.bestDepth === 'number') bestDepthSaved = Math.max(bestDepthSaved, saved.bestDepth);
+        if (typeof saved.bestScore === 'number') bestScoreSaved = Math.max(bestScoreSaved, saved.bestScore);
+        if (typeof saved.totalKillsCareer === 'number') {
+          totalKillsCareer += Math.max(0, saved.totalKillsCareer);
+        }
+        if (
+          !userChangedModeLock &&
+          (saved.modeLock === 'auto' || saved.modeLock === 'manual' || saved.modeLock === 'dynamic')
+        ) {
+          sim.state.modeLock = saved.modeLock;
+          sim.state.mode = saved.modeLock === 'manual' ? 'manual' : 'auto';
+        }
       }
-    }
-  } catch {
-    /* 跳过损坏旧存档 */
-  }
+    })
+    .catch(() => {})
+    .finally(() => {
+      stateLoaded = true;
+      if (pendingSaveAfterLoad) {
+        pendingSaveAfterLoad = false;
+        persistProgress();
+      }
+    });
 
   sdk.onPause?.(() => {
     isPaused = true;
     audio.setPaused(true);
+    telemetryAccum = 0;
+    telemetryFrames = 0;
+    telemetryMsSum = 0;
     persistProgress();
   });
   sdk.onResume?.(() => {
     isPaused = false;
     audio.setPaused(false);
+    telemetryAccum = 0;
+    telemetryFrames = 0;
+    telemetryMsSum = 0;
     lastFrameTs = performance.now();
   });
   sdk.onRestart?.(() => {
@@ -310,12 +348,14 @@ if (sdk) {
   });
   sdk.onAudioChange?.((payload) => {
     if (!payload) return;
+    // 静音时优先读 rawVolume，防止 payload.volume=0 覆盖主音量导致局内解除静音后无声
+    const rawVol = typeof payload.rawVolume === 'number' ? payload.rawVolume : payload.volume;
+    if (typeof rawVol === 'number' && (!payload.muted || typeof payload.rawVolume === 'number')) {
+      audio.setMasterVolume(rawVol);
+    }
     if (typeof payload.muted === 'boolean') {
       audio.setMuted(payload.muted);
       hud.setAudioState(payload.muted);
-    }
-    if (typeof payload.volume === 'number') {
-      audio.setMasterVolume(payload.volume);
     }
   });
   sdk.onThemeChange?.((theme) => {
@@ -323,6 +363,26 @@ if (sdk) {
     const t = typeof theme === 'string' ? theme : theme?.theme;
     hud.setTheme(t);
   });
+
+  // 同步宿主在注册监听前可能已下发的初始主题、音量与暂停状态快照
+  const hostTheme = document.documentElement.dataset.gpTheme;
+  if (hostTheme) hud.setTheme(hostTheme);
+  if (typeof sdk.getRawVolume === 'function') {
+    const v = sdk.getRawVolume();
+    if (typeof v === 'number') audio.setMasterVolume(v);
+  }
+  if (typeof sdk.isMuted === 'function') {
+    const m = Boolean(sdk.isMuted());
+    audio.setMuted(m);
+    hud.setAudioState(m);
+  }
+  if (typeof sdk.isPaused === 'function' && sdk.isPaused()) {
+    isPaused = true;
+    audio.setPaused(true);
+  }
+  sdk.ready?.();
+} else {
+  stateLoaded = true;
 }
 
 // ==================== 4. 视觉同步、自动化钩子与主循环 ====================
@@ -394,26 +454,27 @@ function loop(now) {
     audio.handleEvents(sim.state.events);
     syncVisuals(dt);
     rendererCtx.renderFrame(rawFrameMs);
-  }
 
-  telemetryAccum += rawFrameMs;
-  telemetryFrames += 1;
-  telemetryMsSum += rawFrameMs;
-  if (telemetryAccum >= 650) {
-    const avgMs = telemetryMsSum / Math.max(1, telemetryFrames);
-    const fps = Math.round(1000 / Math.max(1, avgMs));
-    try {
-      sdk?.reportTelemetry?.({
-        fps,
-        frameMs: Number(avgMs.toFixed(1)),
-        drawCalls: rendererCtx.getDrawCalls(),
-      });
-    } catch {
-      /* 忽略离线无宿主 */
+    // 仅在活跃运行态上报真实帧率遥测，暂停态立即停止上报
+    telemetryAccum += rawFrameMs;
+    telemetryFrames += 1;
+    telemetryMsSum += rawFrameMs;
+    if (telemetryAccum >= 650) {
+      const avgMs = telemetryMsSum / Math.max(1, telemetryFrames);
+      const fps = Math.round(1000 / Math.max(1, avgMs));
+      try {
+        sdk?.reportTelemetry?.({
+          fps,
+          frameMs: Number(avgMs.toFixed(1)),
+          drawCalls: rendererCtx.getDrawCalls(),
+        });
+      } catch {
+        /* 忽略离线无宿主 */
+      }
+      telemetryAccum = 0;
+      telemetryFrames = 0;
+      telemetryMsSum = 0;
     }
-    telemetryAccum = 0;
-    telemetryFrames = 0;
-    telemetryMsSum = 0;
   }
 }
 

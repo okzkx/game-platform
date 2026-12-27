@@ -1,7 +1,7 @@
 /**
- * L2 Chiaroscuro 单火把软阴影渲染舞台、常驻 6 光源池（零 Shader 重编译）与克制金字塔 Bloom 管线
- * 职责边界：锁定 FOV 42° / 55° 俯角等距阻尼相机；死守 #050508 虚空黑 + <=0.18 冷灰蓝环境光 + 冷蓝轮廓托底；
- * 常驻 1 盏隔帧软阴影主火把 + 4 槽稳定复用火盆池 + 1 盏爆燃炽金脉冲光源；提供 Alpha 通道保护混合与首帧真实目标 PSO 预热。
+ * L2 Chiaroscuro 单火把软阴影渲染舞台、常驻 5 点光源池（零 Shader 重编译）与克制金字塔 Bloom 管线
+ * 职责边界：锁定 FOV 42° / 55° 俯角等距阻尼相机；死守 #050508 虚空黑 + <=0.18 冷灰蓝环境光 + 冷蓝轮廓方向光；
+ * 常驻 1 盏隔帧软阴影主火把 + 4 槽稳定复用火盆池（爆燃直接平滑调制主火把与火盆池）；提供 Alpha 通道保护混合与首帧 PSO 预热。
  */
 import * as THREE from 'three';
 import { PALETTE, clamp, expDampFactor, lerp } from './tdConstants.js';
@@ -66,26 +66,34 @@ export function createDungeonRenderer(canvas) {
   const ambientLight = new THREE.AmbientLight(PALETTE.ambientCold, PALETTE.ambientIntensity);
   scene.add(ambientLight);
 
-  // 2. 相机对侧（西北斜上方）极克制冷蓝轮廓光（分离勇者与石墙剪影，不抬高暗部均值）
-  const rimLight = new THREE.DirectionalLight(PALETTE.rimCold, PALETTE.rimIntensity);
+  // 2. 相机对侧（西北斜上方）低饱和冷灰蓝轮廓方向光（分离剪影而绝不把砖墙染成靛紫）
+  const rimLight = new THREE.DirectionalLight(0x4a5b78, 0.56);
   rimLight.position.set(-16, 18, -16);
   scene.add(rimLight);
 
-  // 3. 唯一投影光源：勇者左手多频摇曳主火把 PointLight（PCFSoftShadowMap 隔帧软阴影，爆燃时平滑扩亮）
-  const heroTorchLight = new THREE.PointLight(PALETTE.torchCore, 28.0, 13.5, 2.0);
+  // 共享着色器 Uniform（供地面/石墙冷灰蓝过渡带与角色背光冷蓝菲涅耳边光实时同步）
+  const heroTorchUniforms = {
+    uHeroPos: { value: new THREE.Vector3() },
+    uTorchPos: { value: new THREE.Vector3() },
+    uBurst: { value: 0.0 },
+  };
+
+  // 3. 唯一投影光源：勇者左手多频摇曳主火把 PointLight（PCFSoftShadowMap 加大半影柔化近场硬影）
+  const heroTorchLight = new THREE.PointLight(PALETTE.torchCore, 44.0, 16.5, 1.72);
   heroTorchLight.castShadow = true;
   heroTorchLight.shadow.mapSize.set(1024, 1024);
-  heroTorchLight.shadow.camera.near = 0.2;
-  heroTorchLight.shadow.camera.far = 21.0;
-  heroTorchLight.shadow.bias = -0.0015;
-  heroTorchLight.shadow.normalBias = 0.022;
+  heroTorchLight.shadow.radius = 3.2;
+  heroTorchLight.shadow.camera.near = 0.25;
+  heroTorchLight.shadow.camera.far = 22.0;
+  heroTorchLight.shadow.bias = -0.0014;
+  heroTorchLight.shadow.normalBias = 0.024;
   scene.add(heroTorchLight);
 
   // 4. 4 槽常驻无阴影暖橙墙面火盆点光源池（总点光源严格恒为 5 盏，按最近已点火盆带滞回平滑复用）
   const BRAZIER_SLOTS = 4;
   const brazierPool = [];
   for (let i = 0; i < BRAZIER_SLOTS; i++) {
-    const light = new THREE.PointLight(PALETTE.brazierWarm, 0.0001, 8.2, 2.0);
+    const light = new THREE.PointLight(PALETTE.brazierWarm, 0.0001, 10.5, 1.65);
     light.position.set(0, -100, 0);
     scene.add(light);
     brazierPool.push({
@@ -93,7 +101,7 @@ export function createDungeonRenderer(canvas) {
       assignedId: -1,
       currentIntensity: 0.0001,
       targetX: 0,
-      targetY: 1.55,
+      targetY: 1.75,
       targetZ: 0,
     });
   }
@@ -252,7 +260,8 @@ export function createDungeonRenderer(canvas) {
   postScene.add(postQuad);
 
   const _colBase = new THREE.Color(PALETTE.torchCore);
-  const _colBurst = new THREE.Color(PALETTE.torchBurst);
+  // 爆燃目标色定在 #ffa64d 暖炽琥珀金，避免 ACES 高亮去饱和偏乳白或橄榄卡其
+  const _colBurst = new THREE.Color(0xffa64d);
   const _tmpCol = new THREE.Color();
 
   let width = 1280;
@@ -294,12 +303,18 @@ export function createDungeonRenderer(canvas) {
 
   function snapCamera() {
     camSnapped = false;
+    // 切层或重开时清空火盆槽位归属，杜绝同编号火盆滞留在旧层坐标
+    for (let s = 0; s < BRAZIER_SLOTS; s++) {
+      brazierPool[s].assignedId = -1;
+      brazierPool[s].currentIntensity = 0.0001;
+      brazierPool[s].light.intensity = 0.0001;
+    }
   }
 
   /** 按距离稳定复用 4 槽常驻火盆光源池，全程零动态增删光源、零 Shader 重编译 */
-  function updateBrazierPool(braziers, heroX, heroZ, burstBoost, dt, timeSec) {
+  function updateBrazierPool(braziers, heroX, heroZ, burstBoost, dt, timeSec, forceSnap) {
     reassignAccum += dt;
-    const shouldReassign = reassignAccum >= 0.22 || !camSnapped;
+    const shouldReassign = forceSnap || reassignAccum >= 0.22;
     if (shouldReassign) {
       reassignAccum = 0;
       const litList = [];
@@ -312,14 +327,17 @@ export function createDungeonRenderer(canvas) {
       }
       litList.sort((a, b) => a.d2 - b.d2);
       const top = litList.slice(0, BRAZIER_SLOTS);
-      const topIds = new Set(top.map((item) => item.b.id));
+      const topById = new Map();
+      for (let i = 0; i < top.length; i++) topById.set(top[i].b.id, top[i].b);
 
-      // 保留仍在 Top-4 内的原槽位归属，防止跨步闪烁
+      // 保留仍在 Top-4 内的原槽位归属，同时实时同步其最新世界坐标
       const assignedNow = new Set();
       for (let s = 0; s < BRAZIER_SLOTS; s++) {
         const slot = brazierPool[s];
-        if (slot.assignedId !== -1 && topIds.has(slot.assignedId)) {
+        const b = slot.assignedId !== -1 ? topById.get(slot.assignedId) : null;
+        if (b && !forceSnap) {
           assignedNow.add(slot.assignedId);
+          slot.light.position.set(b.x + (b.nx || 0) * 0.28, 1.78, b.z + (b.nz || 0) * 0.28);
         } else {
           slot.assignedId = -1;
         }
@@ -331,21 +349,22 @@ export function createDungeonRenderer(canvas) {
           if (brazierPool[s].assignedId === -1) {
             brazierPool[s].assignedId = b.id;
             brazierPool[s].targetX = b.x;
-            brazierPool[s].targetY = 1.6;
+            brazierPool[s].targetY = 1.78;
             brazierPool[s].targetZ = b.z;
-            brazierPool[s].light.position.set(b.x, 1.6, b.z);
+            brazierPool[s].light.position.set(b.x + (b.nx || 0) * 0.28, 1.78, b.z + (b.nz || 0) * 0.28);
             break;
           }
         }
       }
     }
 
-    const alpha = expDampFactor(9.5, Math.max(dt, 0.016));
+    const alpha = forceSnap ? 1.0 : expDampFactor(10.0, Math.max(dt, 0.016));
     let active = 0;
     for (let s = 0; s < BRAZIER_SLOTS; s++) {
       const slot = brazierPool[s];
       const flick = 1.0 + 0.07 * Math.sin(timeSec * 9.3 + s * 2.1) + 0.04 * Math.cos(timeSec * 15.7 + s * 1.4);
-      const targetI = slot.assignedId !== -1 ? (12.5 + 10.0 * burstBoost) * flick : 0.0001;
+      // 爆燃时将更多亮度预算倾斜给火盆池（×2.4），全室提亮而勇者近场不过曝
+      const targetI = slot.assignedId !== -1 ? (20.0 + 28.0 * burstBoost) * flick : 0.0001;
       slot.currentIntensity = lerp(slot.currentIntensity, targetI, alpha);
       slot.light.intensity = Math.max(0.0001, slot.currentIntensity);
       if (slot.assignedId !== -1) active += 1;
@@ -356,6 +375,7 @@ export function createDungeonRenderer(canvas) {
   function updateCameraAndLights(simState, dt, timeSec) {
     const hero = simState.hero;
     const burst = clamp(simState.burstBoost || 0, 0, 1);
+    const wasSnapped = camSnapped;
 
     // 1. 俯角 55° 等距阻尼跟拍相机（叠合柔和受击/爆燃屏幕震颤）
     const shakeAmt = simState.cameraShake || 0;
@@ -370,14 +390,13 @@ export function createDungeonRenderer(canvas) {
         camera.updateProjectionMatrix();
       }
     } else {
-      // 45° 斜对角等距相机：俯角 55°（竖屏 58°）、距离 D=20.2（竖屏 ×1.12），火把光圈稳居画幅高度 40%–47%
+      // 45° 斜对角等距相机：俯角 55°（竖屏 58°）、距离 D=19.6（竖屏 ×1.14），火把光圈稳居画幅高度 40%–48%
       const portrait = width < height * 0.82;
-      const dist = (portrait ? 22.6 : 20.2) + burst * 1.4;
+      const dist = (portrait ? 22.4 : 19.6) + burst * 1.3;
       const pitchRad = ((portrait ? 58 : 55) * Math.PI) / 180;
       const dy = dist * Math.sin(pitchRad);
       const horiz = dist * Math.cos(pitchRad);
       const diag = horiz * Math.SQRT1_2;
-      // 0.55m 柔和前瞻偏移（沿移动方向）
       const lookAheadX = clamp((hero.vx || 0) * 0.09, -0.55, 0.55);
       const lookAheadZ = clamp((hero.vz || 0) * 0.09, -0.55, 0.55);
 
@@ -397,32 +416,37 @@ export function createDungeonRenderer(canvas) {
       camera.lookAt(camTarget);
     }
 
-    // 2. 勇者左手主火把摇曳软阴影（含多频摇曳与 ±0.03m 软晃，爆燃期间平滑扩亮至全室炽金再可逆回落）
+    // 2. 勇者左手主火把摇曳软阴影（抬高至 1.66m 避免自身遮挡，投射石墙/石柱/宝箱/怪物柔和长影）
     const cosF = Math.cos(hero.facing);
     const sinF = Math.sin(hero.facing);
-    const handX = hero.x + cosF * 0.36 + sinF * 0.26;
-    const handZ = hero.z - sinF * 0.36 + cosF * 0.26;
+    const handX = hero.x + cosF * 0.36 + sinF * 0.28;
+    const handZ = hero.z - sinF * 0.36 + cosF * 0.28;
     const swayX = Math.sin(timeSec * 7.8) * 0.03;
     const swayZ = Math.cos(timeSec * 9.4) * 0.03;
     const torchFlicker = 1.0 + 0.08 * Math.sin(timeSec * 11.3) + 0.05 * Math.sin(timeSec * 19.7 + 1.2);
 
-    heroTorchLight.position.set(handX + swayX, 1.38 + Math.sin(timeSec * 13.5) * 0.02 + burst * 0.55, handZ + swayZ);
+    heroTorchLight.position.set(handX + swayX, 1.68 + Math.sin(timeSec * 13.5) * 0.02 + burst * 0.65, handZ + swayZ);
     const upgradeBonus = (simState.upgrades?.torch_burn || 0) * 2.2;
-    const baseDist = 13.5 + upgradeBonus;
-    heroTorchLight.distance = lerp(baseDist, 21.0 + upgradeBonus, burst);
-    heroTorchLight.decay = lerp(2.0, 1.45, burst);
-    heroTorchLight.intensity = lerp(28.0 + upgradeBonus * 1.8, 76.0, burst) * torchFlicker;
+    const baseDist = 16.5 + upgradeBonus;
+    heroTorchLight.distance = lerp(baseDist, 23.5 + upgradeBonus, burst);
+    heroTorchLight.decay = lerp(1.68, 1.34, burst);
+    // 爆燃主火把控制为 ×1.85 并配合 #ffa64d 琥珀金，避免勇者与骷髅近场过曝发白
+    heroTorchLight.intensity = lerp(44.0 + upgradeBonus * 2.2, 82.0, burst) * torchFlicker;
     _tmpCol.copy(_colBase).lerp(_colBurst, burst);
     heroTorchLight.color.copy(_tmpCol);
 
-    // 3. 4 槽常驻火盆光源池稳定复用（总点光源始终恒为 5 盏）
-    updateBrazierPool(simState.floor.braziers, hero.x, hero.z, burst, dt, timeSec);
+    heroTorchUniforms.uHeroPos.value.set(hero.x, 0.85, hero.z);
+    heroTorchUniforms.uTorchPos.value.copy(heroTorchLight.position);
+    heroTorchUniforms.uBurst.value = burst;
 
-    // 4. 爆燃期间略抬曝光与收微雾气，环境光始终锁死 0.14 不动，结束平滑可逆回落至虚空暗黑基调
-    compositeMat.uniforms.uExposure.value = lerp(1.0, 1.22, burst);
-    compositeMat.uniforms.uBloomStrength.value = lerp(0.32, 0.44, burst);
-    compositeMat.uniforms.uVignette.value = lerp(0.42, 0.18, burst);
-    scene.fog.density = lerp(0.042, 0.020, burst);
+    // 3. 4 槽常驻火盆光源池稳定复用（总点光源始终恒为 5 盏）
+    updateBrazierPool(simState.floor.braziers, hero.x, hero.z, burst, dt, timeSec, !wasSnapped);
+
+    // 4. 爆燃期间曝光克制抬至 1.12，环境光始终锁死 0.14 不动，结束平滑可逆回落至暗黑基调
+    compositeMat.uniforms.uExposure.value = lerp(1.04, 1.12, burst);
+    compositeMat.uniforms.uBloomStrength.value = lerp(0.32, 0.38, burst);
+    compositeMat.uniforms.uVignette.value = lerp(0.36, 0.16, burst);
+    scene.fog.density = lerp(0.036, 0.019, burst);
   }
 
   /** 启动首帧真实目标 PSO 预热：遍历全父链与子网格，预编译主 3D 场景与 Bloom 变体 */
@@ -538,6 +562,7 @@ export function createDungeonRenderer(canvas) {
     scene,
     camera,
     heroTorchLight,
+    heroTorchUniforms,
     brazierPool,
     getActiveBrazierLights: () => activePoolCount,
     getDrawCalls: () => lastDrawCalls,
