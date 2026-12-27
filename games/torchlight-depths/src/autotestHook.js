@@ -21,13 +21,16 @@ export function attachAutotestHook({ sim, rendererCtx, worldMesh, actors, hud, s
         worldMesh.rebuildFloor(sim.state.floor);
       }
       actors.resetTransientVfx();
+      hud.clearDamageNumbers();
       rendererCtx.setCameraOverride(null);
       rendererCtx.snapCamera();
       hud.setOpeningBannerVisible(preset === 'v1_autoplay_explore');
 
-      // 先推进 1 次视觉同步与 2 次完整渲染，让软阴影贴图、火盆池和 Bloom 稳定收敛
+      // 先推进 1 次完整渲染消费瞬时事件，再补渲 1 次令软阴影贴图稳定
       syncVisuals(0.016);
       rendererCtx.renderFrame(16.6);
+      sim.state.events = [];
+      sim.state.damageNumbers = [];
       syncVisuals(0.016);
       rendererCtx.renderFrame(16.6);
       return api.getMetrics();

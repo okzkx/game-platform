@@ -325,19 +325,35 @@ function buildSingleAttempt(depth, attemptSeed) {
     const r = rooms[i];
     let occupiedInRoom = 0;
 
-    // 宝箱（宝箱房中心 1 格，周围 8 邻保持留空）
+    // 宝箱（宝箱房优先靠墙缘放置，避免挡住房间中央 >=65% 战斗区）
     if (chestRoomIds.has(r.id)) {
-      const ci = idx(r.cx, r.cz);
+      let cgx = r.cx;
+      let cgz = r.cz;
+      for (let wz = r.gz; wz < r.gz + r.gh; wz++) {
+        let placed = false;
+        for (let wx = r.gx; wx < r.gx + r.gw; wx++) {
+          const ci = idx(wx, wz);
+          if (reserved.has(ci) || doorwayMask.has(ci)) continue;
+          const touchNorthOrWest = tiles[idx(wx, wz - 1)] === TILE.WALL || tiles[idx(wx - 1, wz)] === TILE.WALL;
+          if (touchNorthOrWest) {
+            cgx = wx;
+            cgz = wz;
+            placed = true;
+            break;
+          }
+        }
+        if (placed) break;
+      }
+      const ci = idx(cgx, cgz);
       chests.push({
         id: chestId++,
-        gx: r.cx,
-        gz: r.cz,
-        x: gridToWorld(r.cx),
-        z: gridToWorld(r.cz),
+        gx: cgx,
+        gz: cgz,
+        x: gridToWorld(cgx),
+        z: gridToWorld(cgz),
         opened: false,
       });
       reserved.add(ci);
-      markNeighborhood(r.cx, r.cz, 1);
       occupiedInRoom += 1;
     }
 

@@ -88,6 +88,7 @@ export function createAutoPlayBrain() {
 
   let pillarSet = new Set();
   let spikeByTile = new Map();
+  const propTileSet = new Set();
   let cachedPath = [];
   let pathCursor = 0;
   let pathGoalKey = -1;
@@ -391,8 +392,8 @@ export function createAutoPlayBrain() {
       }
     }
 
-    // 4. 顺手劈碎紧贴身前的木桶/陶罐（赚金币/血瓶并防挡道）
-    const propTileSet = new Set();
+    // 4. 顺手劈碎紧贴身前的木桶/陶罐（复建单 Set 避免每帧堆分配）
+    propTileSet.clear();
     let blockingProp = null;
     let blockingPropDist = Infinity;
     for (let i = 0; i < floor.props.length; i++) {
@@ -475,7 +476,10 @@ export function createAutoPlayBrain() {
         }
       }
 
-      const unopenedChests = floor.chests.filter((c) => !c.opened).length;
+      let unopenedChests = 0;
+      for (let i = 0; i < floor.chests.length; i++) {
+        if (!floor.chests[i].opened) unopenedChests++;
+      }
       const readyForStairs =
         (aliveCount <= 2 && unopenedChests === 0) ||
         (aliveCount === 0) ||

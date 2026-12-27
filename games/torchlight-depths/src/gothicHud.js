@@ -7,10 +7,10 @@ import * as THREE from 'three';
 import { COMBAT_CFG, DUNGEON_DIMS, FOG, TILE, clamp } from './tdConstants.js';
 
 const CORNER_SVG = `
-  <svg class="td-corner-svg tl" viewBox="0 0 12 12" fill="none"><path d="M1 11V3C1 1.8 1.8 1 3 1H11" stroke="currentColor" stroke-width="1.6"/></svg>
-  <svg class="td-corner-svg tr" viewBox="0 0 12 12" fill="none"><path d="M1 11V3C1 1.8 1.8 1 3 1H11" stroke="currentColor" stroke-width="1.6"/></svg>
-  <svg class="td-corner-svg bl" viewBox="0 0 12 12" fill="none"><path d="M1 11V3C1 1.8 1.8 1 3 1H11" stroke="currentColor" stroke-width="1.6"/></svg>
-  <svg class="td-corner-svg br" viewBox="0 0 12 12" fill="none"><path d="M1 11V3C1 1.8 1.8 1 3 1H11" stroke="currentColor" stroke-width="1.6"/></svg>
+  <svg class="td-corner-svg tl" viewBox="0 0 18 18" fill="none"><path d="M2 16V6C2 3.2 3.2 2 6 2H16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M5 13V7C5 5.6 5.6 5 7 5H13" stroke="currentColor" stroke-width="1.3" opacity="0.72"/></svg>
+  <svg class="td-corner-svg tr" viewBox="0 0 18 18" fill="none"><path d="M2 16V6C2 3.2 3.2 2 6 2H16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M5 13V7C5 5.6 5.6 5 7 5H13" stroke="currentColor" stroke-width="1.3" opacity="0.72"/></svg>
+  <svg class="td-corner-svg bl" viewBox="0 0 18 18" fill="none"><path d="M2 16V6C2 3.2 3.2 2 6 2H16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M5 13V7C5 5.6 5.6 5 7 5H13" stroke="currentColor" stroke-width="1.3" opacity="0.72"/></svg>
+  <svg class="td-corner-svg br" viewBox="0 0 18 18" fill="none"><path d="M2 16V6C2 3.2 3.2 2 6 2H16" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M5 13V7C5 5.6 5.6 5 7 5H13" stroke="currentColor" stroke-width="1.3" opacity="0.72"/></svg>
 `;
 
 const UPGRADE_LABELS = {
@@ -18,6 +18,27 @@ const UPGRADE_LABELS = {
   wide_blade: '宽刃',
   gale_dash: '疾风',
   vamp_charm: '血符',
+};
+
+const ICON_SOUND_ON =
+  '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3.5L11 4.5v11L6.5 12H3z"/><path d="M14 7.2a4 4 0 0 1 0 5.6"/><path d="M16.4 5a7 7 0 0 1 0 10"/></svg>';
+const ICON_SOUND_OFF =
+  '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3.5L11 4.5v11L6.5 12H3z"/><path d="M14 7.5l4 5M18 7.5l-4 5"/></svg>';
+const ICON_MODE_LOCK =
+  '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11l-2.5-2.5M16 13H5l2.5 2.5"/></svg>';
+const ICON_RESTART =
+  '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 6.5A6.5 6.5 0 1 0 16.5 11"/><path d="M15.5 3.5v3.5H12"/></svg>';
+
+/** 哥特单色线描肉鸽纹章图标（填充强化卡片下半部仪式感视觉锚点） */
+const UPGRADE_CRESTS = {
+  torch_burn:
+    '<svg viewBox="0 0 64 64" width="60" height="60" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M32 9c7 9 11 16 11 23a11 11 0 1 1-22 0c0-7 4-14 11-23z"/><path d="M32 20c3.5 5 5.5 8.5 5.5 12a5.5 5.5 0 1 1-11 0c0-3.5 2-7 5.5-12z"/><path d="M22 45h20l-4 8H26z"/><path d="M27 53v5h10v-5"/></svg>',
+  wide_blade:
+    '<svg viewBox="0 0 64 64" width="60" height="60" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 48L46 14l4 4-30 34z"/><path d="M13 38l13 13"/><path d="M11 53l7-7"/><path d="M20 14c15-3 29 5 33 20" stroke-dasharray="3 3"/><path d="M26 22c10-1 18 5 20 15"/></svg>',
+  gale_dash:
+    '<svg viewBox="0 0 64 64" width="60" height="60" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 36c12-16 26-22 40-22-5 9-12 16-22 20"/><path d="M16 44c10-6 21-8 32-6-6 6-14 10-24 12"/><path d="M10 26h14M8 32h11M14 52h18"/></svg>',
+  vamp_charm:
+    '<svg viewBox="0 0 64 64" width="60" height="60" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M32 10L50 28 32 54 14 28z"/><path d="M32 21c4.5 5 7 9 7 12.5a7 7 0 1 1-14 0C25 30 27.5 26 32 21z"/><circle cx="32" cy="14" r="2.2"/><path d="M22 28h20"/></svg>',
 };
 
 export function createGothicHud(rootEl, hudEl, callbacks = {}) {
@@ -75,15 +96,26 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
         </div>
       </div>
       <div class="td-icon-bar">
-        <button type="button" class="td-icon-btn" data-role="audio-btn" data-hud-interactive="true" title="静音 / 恢复音效">🔊</button>
-        <button type="button" class="td-icon-btn" data-role="lock-btn" data-hud-interactive="true" title="切换模式锁定（Tab）">⇄</button>
-        <button type="button" class="td-icon-btn" data-role="restart-btn" data-hud-interactive="true" title="重开地牢（R）">↻</button>
+        <button type="button" class="td-icon-btn" data-role="audio-btn" data-hud-interactive="true" title="静音 / 恢复音效">${ICON_SOUND_ON}</button>
+        <button type="button" class="td-icon-btn" data-role="lock-btn" data-hud-interactive="true" title="切换模式锁定（Tab）">${ICON_MODE_LOCK}</button>
+        <button type="button" class="td-icon-btn" data-role="restart-btn" data-hud-interactive="true" title="重开地牢（R）">${ICON_RESTART}</button>
       </div>
     </div>
 
-    <div class="td-bottom-hint td-gothic-box">
-      <b>WASD</b> 移动 · <b>左键/J</b> 三段剑气 · <b>Space</b> 翻滚 · <b>右键/K</b> 火把爆燃 · <b>Q</b> 药水 · <b>Tab</b> 模式
+    <div class="td-bottom-hint td-gothic-box visible" data-role="bottom-hint">
+      <b>WASD</b> 移动 · <b>左键/J</b> 三段剑气 · <b>Space</b> 翻滚 · <b>右键/K</b> 火把爆燃 · <b>Q</b> 药水 · <b>Tab</b> 模式 · <b>F1</b> 提示
     </div>
+
+    <button type="button" class="td-burst-ring ready" data-role="burst-ring" data-hud-interactive="true" title="火把爆燃冲击波（右键 / K）">
+      <svg viewBox="0 0 72 72" class="td-ring-svg">
+        <circle cx="36" cy="36" r="31" class="td-ring-track"/>
+        <circle cx="36" cy="36" r="31" class="td-ring-arc" data-role="ring-arc"/>
+      </svg>
+      <div class="td-ring-inner">
+        <span class="td-ring-label">爆燃</span>
+        <span class="td-ring-cd" data-role="ring-cd">READY</span>
+      </div>
+    </button>
 
     <div class="td-dmg-layer" data-role="dmg-layer"></div>
 
@@ -132,6 +164,10 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
   const audioBtnEl = q('audio-btn');
   const lockBtnEl = q('lock-btn');
   const restartBtnEl = q('restart-btn');
+  const bottomHintEl = q('bottom-hint');
+  const burstRingEl = q('burst-ring');
+  const ringArcEl = q('ring-arc');
+  const ringCdEl = q('ring-cd');
   const dmgLayerEl = q('dmg-layer');
   const upgOverlayEl = q('upg-overlay');
   const upgSubEl = q('upg-sub');
@@ -227,6 +263,9 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
   wireBtn(burstBtnEl, () => {
     touchState.burst = true;
   });
+  wireBtn(burstRingEl, () => {
+    touchState.burst = true;
+  });
   wireBtn(potionBtnEl, () => {
     touchState.potion = true;
   });
@@ -235,6 +274,9 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
   let renderedUpgradeKey = '';
   let lastBadgeKey = '';
   let openingFadeTimer = 3.2;
+  let hintAutoFadeTimer = 10.0;
+  let hintPinned = false;
+  const RING_CIRC = 2 * Math.PI * 31;
   const _proj = new THREE.Vector3();
 
   function setTheme(theme) {
@@ -243,8 +285,14 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
   }
 
   function setAudioState(muted) {
-    audioBtnEl.textContent = muted ? '🔇' : '🔊';
+    audioBtnEl.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
     audioBtnEl.classList.toggle('muted', Boolean(muted));
+  }
+
+  function toggleHintVisible() {
+    hintPinned = !hintPinned;
+    hintAutoFadeTimer = hintPinned ? 9999 : 0;
+    bottomHintEl.classList.toggle('visible', hintPinned);
   }
 
   function spawnDamageNumber(item) {
@@ -341,15 +389,21 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
   function update(simState, camera, width, height, dt, timeSec) {
     const h = simState.hero;
 
-    // 1. 开屏诗意横幅 3.2s 后平滑淡出
+    // 1. 开屏诗意横幅 3.2s 淡出，左下按键提示 10s 后自动隐去（按 F1 呼出）
     if (openingFadeTimer > 0 && dt > 0) {
       openingFadeTimer -= dt;
       if (openingFadeTimer <= 0) {
         openingEl.classList.remove('visible');
       }
     }
+    if (!hintPinned && hintAutoFadeTimer > 0 && dt > 0) {
+      hintAutoFadeTimer -= dt;
+      if (hintAutoFadeTimer <= 0) {
+        bottomHintEl.classList.remove('visible');
+      }
+    }
 
-    // 2. 血条、耐力条、爆燃冷却与药水
+    // 2. 血条、耐力条、爆燃冷却（含右下 72px 金边充能环）与药水
     const hpPct = clamp((h.hp / Math.max(1, h.maxHp)) * 100, 0, 100);
     const stPct = clamp((h.stamina / Math.max(1, h.maxStamina)) * 100, 0, 100);
     hpFillEl.style.width = `${hpPct.toFixed(1)}%`;
@@ -357,29 +411,36 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
     stFillEl.style.width = `${stPct.toFixed(1)}%`;
     stValEl.textContent = `${Math.round(h.stamina)}`;
 
+    const chargeFrac = clamp(1 - h.burstCooldown / COMBAT_CFG.burstCooldown, 0, 1);
+    ringArcEl.style.strokeDasharray = `${RING_CIRC.toFixed(1)}`;
+    ringArcEl.style.strokeDashoffset = `${(RING_CIRC * (1 - chargeFrac)).toFixed(1)}`;
     if (h.burstCooldown > 0.05) {
       burstBtnEl.classList.remove('ready');
       burstBtnEl.classList.add('cooling');
       burstCdEl.textContent = `${h.burstCooldown.toFixed(1)}s`;
+      burstRingEl.classList.remove('ready');
+      ringCdEl.textContent = `${h.burstCooldown.toFixed(1)}s`;
     } else {
       burstBtnEl.classList.add('ready');
       burstBtnEl.classList.remove('cooling');
       burstCdEl.textContent = 'K';
+      burstRingEl.classList.add('ready');
+      ringCdEl.textContent = 'K';
     }
     potCountEl.textContent = `×${h.potions}`;
     potionBtnEl.classList.toggle('cooling', h.potions <= 0);
 
-    // 已有强化小徽章
-    const badgeKey = Object.entries(simState.upgrades)
-      .filter(([, n]) => n > 0)
-      .map(([k, n]) => `${k}:${n}`)
-      .join('|');
+    // 已有强化小徽章（零数组/对象热路径分配的直接字符串脏检查）
+    const u = simState.upgrades;
+    const badgeKey = `${u.torch_burn}|${u.wide_blade}|${u.gale_dash}|${u.vamp_charm}`;
     if (badgeKey !== lastBadgeKey) {
       lastBadgeKey = badgeKey;
-      upgBadgesEl.innerHTML = Object.entries(simState.upgrades)
-        .filter(([, n]) => n > 0)
-        .map(([k, n]) => `<span class="td-upg-tag">${UPGRADE_LABELS[k] || k} +${n}</span>`)
-        .join('');
+      let html = '';
+      if (u.torch_burn > 0) html += `<span class="td-upg-tag">${UPGRADE_LABELS.torch_burn} +${u.torch_burn}</span>`;
+      if (u.wide_blade > 0) html += `<span class="td-upg-tag">${UPGRADE_LABELS.wide_blade} +${u.wide_blade}</span>`;
+      if (u.gale_dash > 0) html += `<span class="td-upg-tag">${UPGRADE_LABELS.gale_dash} +${u.gale_dash}</span>`;
+      if (u.vamp_charm > 0) html += `<span class="td-upg-tag">${UPGRADE_LABELS.vamp_charm} +${u.vamp_charm}</span>`;
+      upgBadgesEl.innerHTML = html;
     }
 
     // 3. 顶中态势与 0ms 模式接管胶囊
@@ -446,18 +507,23 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
           ? 'AUTO-PLAY 模式将于片刻后自动择优领取，按 1 / 2 / 3 可立即接管'
           : '按 1 / 2 / 3 或点击卡片选择强化';
         upgGridEl.innerHTML = choices
-          .map(
-            (card, i) => `
-          <button type="button" class="td-upgrade-card" data-upg-idx="${i}" data-hud-interactive="true">
+          .map((card, i) => {
+            const rarity = card.rarity || 'rare';
+            const crest = UPGRADE_CRESTS[card.id] || UPGRADE_CRESTS.wide_blade;
+            return `
+          <button type="button" class="td-upgrade-card rarity-${rarity}" data-upg-idx="${i}" data-hud-interactive="true">
+            ${CORNER_SVG}
+            <div class="td-card-bar"></div>
             <div class="td-card-top">
-              <span class="td-rarity-gem ${card.rarity || 'rare'}"></span>
+              <span class="td-rarity-gem ${rarity}"></span>
               <span class="td-card-key">按键 ${i + 1}</span>
             </div>
             <div class="td-card-name">${card.name}</div>
             <div class="td-card-tag">${card.tag}</div>
             <div class="td-card-desc">${card.desc}</div>
-          </button>`,
-          )
+            <div class="td-card-crest">${crest}</div>
+          </button>`;
+          })
           .join('');
         upgGridEl.querySelectorAll('[data-upg-idx]').forEach((btn) => {
           btn.addEventListener('click', (e) => {
@@ -486,6 +552,13 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
     return out;
   }
 
+  function clearDamageNumbers() {
+    for (let i = 0; i < DMG_MAX; i++) {
+      dmgPool[i].active = false;
+      dmgPool[i].el.style.opacity = '0';
+    }
+  }
+
   function setOpeningBannerVisible(visible) {
     openingFadeTimer = visible ? 3.2 : 0;
     openingEl.classList.toggle('visible', Boolean(visible));
@@ -503,6 +576,8 @@ export function createGothicHud(rootEl, hudEl, callbacks = {}) {
     setTheme,
     setAudioState,
     setOpeningBannerVisible,
+    toggleHintVisible,
+    clearDamageNumbers,
     consumeTouchInput,
     update,
     dispose,
