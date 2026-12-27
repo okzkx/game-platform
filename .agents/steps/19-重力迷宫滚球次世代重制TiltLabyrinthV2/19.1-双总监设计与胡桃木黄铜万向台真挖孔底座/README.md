@@ -4,14 +4,14 @@ kind: segment
 id: "19.1"
 step: 19
 title: 双总监设计与胡桃木黄铜万向台、真挖孔底座
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 落盘重力迷宫滚球 V2 提示词正本至 design.json 并完成双总监前置设计，落地联动双轴黄铜旋钮胡桃木万向箱、离屏黑胡桃 PBR 纹理、真挖孔凹陷陷阱井、离线 PMREM 与 3 材质真滚动滚珠底座
 ---
 
 # 19.1 双总监设计与胡桃木黄铜万向台、真挖孔底座
 
-> 状态：**⬜ 待开工**（2026-12-27 已立案）｜ 上级：[步骤 19：重力迷宫滚球次世代重制（Tilt Labyrinth 3D V2）](../README.md)
+> 状态：**✅ 收官**（2026-12-27）｜ 上级：[步骤 19：重力迷宫滚球次世代重制（Tilt Labyrinth 3D V2）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,17 @@ summary: 落盘重力迷宫滚球 V2 提示词正本至 design.json 并完成双
 
 ## 结果
 
-尚未开工（2026-12-27 已立案）。
+已完成 `19.1` 全部两个小步的 V2 设计规范落盘、双总监前置联合设计与三维渲染工艺底座搭建（`714e2de`、`20cdad2`）：
+
+1. **双总监联合蓝图与显示空间书桌渲染底座（`design.json`、`src/constants.js`、`src/woodPbrTextures.js`、`src/renderer.js`）**：将完整 V2 提示词正本以纯 7 键写入 `games/tilt-labyrinth-3d/design.json`；并行收获技术总监 `Gemini Carbon (High)` 分层/真挖孔/物理蓝图与美术总监 `Claude Opus 5.5 High` 六维工艺美术指导；落地离屏北美黑胡桃与浅橡木年轮/Sobel 法线/粗糙度贴图、拉丝黄铜、48×12 菱形滚花法线、三材质带滚动标记滚珠贴图、`LABYRINTH NO.01` 铭牌、翡翠漩涡与柔接触暗影；落地显示空间三主题防灰书桌终合成、离线台灯棚拍 PMREM、常驻五光源、2048 隔帧软阴影与窄屏竖向安全区自适应相机。
+2. **胡桃木万向箱、真挖孔底板与六大机关雕塑（`src/gimbalBoxMesh.js`、`src/levelBuilder.js`）**：精雕黑胡桃燕尾榫外箱（四角 5 枚胡桃/橡木交替榫齿 + 拉丝黄铜 L 型角护片与 8 枚一字埋头螺丝）、右侧/前侧同步 `×8` 滚花黄铜旋钮与内黄铜方管万向悬框、3 材质可切真滚动滚珠及贴板柔影；用 `THREE.Shape + holes` 实现真正挖孔立体橡木底板（严格 `sy = -hz` 对齐与顶盖法线校验）、3 件套古铜套环深暗陷阱井、倒角胡桃挡墙、6 大机械机关雕塑、3 环反转翡翠星盘与切关 `disposeLevel()` 显存隔离池，全部通过 `node --check` 与 `npm run check:arch`。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 19.1.1 | 复核规范并落盘 V2 `design.json`，并行产出双总监方案；搭建 `src/` 模块骨架、显示空间书桌背景、离线 PMREM、常驻三主题灯光与隔帧软阴影 | 尚未开工 |
-| 19.1.2 | 精雕胡桃木外箱与联动双轴黄铜滚花旋钮、离屏胡桃木 PBR 纹理、真正挖孔凹陷物理陷阱井、3 材质滚珠与翡翠星盘传送门 | 尚未开工 |
+| 19.1.1 | 复核规范并落盘 V2 `design.json`，并行产出双总监方案；搭建 `src/` 模块骨架、显示空间书桌背景、离线 PMREM、常驻三主题灯光与隔帧软阴影 | 已完成双总监前置联合设计，并落地 `design.json`、`constants.js`、`woodPbrTextures.js`、`renderer.js`（`714e2de`） |
+| 19.1.2 | 精雕胡桃木外箱与联动双轴黄铜滚花旋钮、离屏胡桃木 PBR 纹理、真正挖孔凹陷物理陷阱井、3 材质滚珠与翡翠星盘传送门 | 已落地 `gimbalBoxMesh.js` 与 `levelBuilder.js`，通过 `node --check` 与 `check:arch`（`20cdad2`） |
 
 ## 详细材料
 
