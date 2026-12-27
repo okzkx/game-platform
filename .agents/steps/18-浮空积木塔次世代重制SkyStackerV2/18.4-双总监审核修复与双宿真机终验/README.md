@@ -4,14 +4,14 @@ kind: segment
 id: "18.4"
 step: 18
 title: 双总监审核修复与双宿真机终验
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 隔离实跑采集 8 视角必验成图，完成 Carbon 六维代码审查与 Claude Opus 5.5 看图精修（零 P0/P1/P2），通过全仓门禁、桌面端原位热加载动态连拍终验并沉淀新规范
 ---
 
 # 18.4 双总监审核修复与双宿真机终验
 
-> 状态：**⬜ 待开工**（2026-12-27 已立案）｜ 上级：[步骤 18：浮空积木塔次世代重制（Sky Stacker 3D V2）](../README.md)
+> 状态：**✅ 收官**（2026-12-27）｜ 上级：[步骤 18：浮空积木塔次世代重制（Sky Stacker 3D V2）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,24 @@ summary: 隔离实跑采集 8 视角必验成图，完成 Carbon 六维代码审
 
 ## 结果
 
-尚未开工（2026-12-27 已立案）。
+已完成 `18.4` 全部双总监独立审修、全仓 5 项门禁、独立桌面端动态热加载连拍终验及 `C11` 经验沉淀（`42277ae`）：
+
+1. **12 视角实跑采图与技术总监 Carbon High `/code-review`（R1 → R2 `通过`）**：
+   - 使用离线 GPU WebGL2 采集全部 12 视角高清成图（开屏暖纸云岛、晨光连叠裁切 1.65s 双帧、15 层纪念阁近景、25 层杏桃青瓷、52 层极光星穹暖窗、8 连黄金共鸣 FEVER、倒塔 360° 巡礼与纯享模式、`412×844` / `360×780` 极限摆幅双竖屏、`400×250` 封面），控制台 `errorCount === 0`、240 FPS、`runGpuLeakAudit()` 60 层含碎片重开对账 `baseline=(20 geo, 11 tex) -> peak=(111 geo, 11 tex) -> afterRestart=(20 geo, 11 tex)`（`Δgeometries === 0, Δtextures === 0, debrisRemaining === 0`）；
+   - 修复 Carbon R1 提出的全部 2 项 `P1`（`sdk.onAudioChange` 优先读 `rawVolume` 防宿主静音覆写原音量 + 启动同步宿主快照；HUD 按钮点击后统一 `.blur()` 防截断 `Space` 主落块 + 统一终局暂停守卫与 `resetPointerDrag()`）及 3 项 `P2`（非破坏性异步读档偏好合并 + SDK RPC Promise 兜底、热循环零 GC 复用 `liveDebrisIds`/纯数值比对/顶层门控上传虚线 VBO/音频参数去重、中文注释与阈值同步），Carbon High R2 复审**正式 `通过`（零 P0/P1/P2/P3）**。
+2. **美术总监 Claude Opus 5.5 High `/art-review`（R1 → R2 → R3 `通过，签收`）**：
+   - R1 整改落地：窄屏 `MIN_ORTHO_HALF_W` 扩至 `8.45` 实测 `412×844`（`-4.45`）与 `360×780`（`+4.45`）双端极限留白 `58–70px` 零裁切；倒塔巡礼改为单层战报栏并按安全区居中取景；新增晨光→杏桃暖金过渡桥消除灰青天空；`nocturne` 锁定全冷色系并强化冷蓝月光左后轮廓托底；手写 204 顶点实体封盖拱窗棱柱并统一细雅古铜窗框与 2048 软阴影；对齐虚线改为 4 边深墨青实心虚线条带；天灯按等距深度抵消严避顶部 120px HUD；
+   - R2→R3 根治 `P2-A`：将昼间香槟金环与琥珀金箔/暖砂微尘从 `Zero/One` 改为真线性空间 + 标准 `THREE.NormalBlending` 混合并优化前景三层视差云海与封面两段翼纸鸟，12/12 张成图像素实测 `R,G,B ≥ 250` 纯白溢出像素从 `1438/930/51` 全部归 **`0`**，获 Claude Opus 5.5 High 正式 **`通过，签收`（零 P0/P1/P2）**。
+3. **全仓 5 项门禁与独立桌面版原位热加载终验**：
+   - `npm run check:arch`、`npm run typecheck`、`npm run test`（19/19）、`cargo clippy --workspace --all-targets -- -D warnings`（0 告警）与 `cargo test --workspace`（33/33）全部通过；
+   - 独立 `target\release\game-platform.exe` 实跑原位热加载 `sky-stacker-3d`（免重编 Rust，旧 ID `matchedCount=1` 零重复，`version="2.0.0"`，5 块提示词完整），主舞台实测 **`238 FPS · 4.2 ms · DC 32`**，DPI 感知 `PrintWindow` 双帧连拍像素哈希互异（`646838FF3EF501BC` → `AEDD7C651F77BF46`），`WM_CLOSE` **108 ms** 内 `ExitCode=0` 正常退出；同步经 MCP 沉淀跨题材新规则 `C11`。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 18.4.1 | 隔离实跑采集 8 视角高清成图，完成技术总监 `Gemini Carbon (High)` 六维代码审计、修复与复审收口 | 尚未开工 |
-| 18.4.2 | 完成美术总监 `Claude Opus 5.5` 多轮看图精修至零 P0/P1/P2，跑通全仓 5 项门禁、桌面端原位热加载连拍终验并按 `R8.4` 沉淀新规律 | 尚未开工 |
+| 18.4.1 | 隔离实跑采集 8 视角高清成图，完成技术总监 `Gemini Carbon (High)` 六维代码审计、修复与复审收口 | 已完成 12 视角 GPU 采图、60 层零泄漏审计与 Carbon High R1/R2 审修至零问题 `通过`（`42277ae`） |
+| 18.4.2 | 完成美术总监 `Claude Opus 5.5` 多轮看图精修至零 P0/P1/P2，跑通全仓 5 项门禁、桌面端原位热加载连拍终验并按 `R8.4` 沉淀新规律 | 已完成 Opus 5.5 High R1–R3 审修（12 图纯白溢出归 0、`通过，签收`）、5 门禁全绿、桌面端 238 FPS 热加载连拍与 `C11` 沉淀（`42277ae`） |
 
 ## 详细材料
 
