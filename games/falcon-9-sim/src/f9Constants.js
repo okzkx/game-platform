@@ -1,9 +1,8 @@
 /**
- * L0 基础常量、任务阶段刻度与零分配数学/着色器辅助库
- * 职责边界：集中管理猎鹰九号 19:1 尺度、LC-39A/ASDS 坐标、7 阶段时间表、四段大气色板、
- * Alpha 安全混合配置、对数深度 GLSL 宏片段与非索引几何平滑法线焊缝。
+ * L0 零外部依赖基础常量、任务阶段刻度、ASDS 共享波浪姿态与纯数学库
+ * 职责边界：严禁导入 three 或访问 DOM，保证纯 Float64 物理层 flightDynamics 可脱离浏览器直接 Node 单测；
+ * 集中管理 19:1 箭体尺寸、LC-39A/ASDS 坐标、7 阶段时间表、四段大气色板与对数深度 GLSL 宏片段。
  */
-import * as THREE from 'three';
 
 /** 固定物理子步 1/120s（保证 1x/2x/4x 与 240Hz 下数值一致且防穿船） */
 export const FIXED_DT = 1 / 120;
@@ -40,21 +39,21 @@ export const SITE_COORDS = Object.freeze({
   asdsLength: 91.0,
   asdsWidth: 52.0,
   asdsFreeboard: 6.4,
-  earthRadius: 1800000.0,
+  earthRadius: 3800000.0,
 });
 
 /** 7 大任务阶段刻度（点击底部时间轴或跳段时的权威时间锚点） */
 export const STAGE_TIMELINE = Object.freeze([
   { id: 'IGNITION', label: 'IGNITION', labelZh: '点火蓄势', startT: -10.0, seekT: -6.0 },
-  { id: 'LIFTOFF', label: 'LIFTOFF', labelZh: '离架升空', startT: 0.0, seekT: 1.4 },
-  { id: 'MAX-Q', label: 'MAX-Q', labelZh: '最大动压', startT: 14.0, seekT: 18.4 },
+  { id: 'LIFTOFF', label: 'LIFTOFF', labelZh: '离架升空', startT: 0.0, seekT: 2.6 },
+  { id: 'MAX-Q', label: 'MAX-Q', labelZh: '最大动压', startT: 14.0, seekT: 18.2 },
   { id: 'MECO', label: 'MECO', labelZh: '主机关机', startT: 24.0, seekT: 32.0 },
-  { id: 'SEP', label: 'SEP', labelZh: '级间分离', startT: 34.0, seekT: 37.8 },
+  { id: 'SEP', label: 'SEP', labelZh: '级间分离', startT: 34.0, seekT: 36.4 },
   { id: 'ENTRY BURN', label: 'ENTRY', labelZh: '再入点火', startT: 46.0, seekT: 49.5 },
   { id: 'LANDING', label: 'LANDING', labelZh: '海上回收', startT: 60.0, seekT: 65.5 },
 ]);
 
-/** 0→120 km 四段大气精确色板与关键火焰色（严格按美术指导书与提示词锁定） */
+/** 0→120 km 四段大气精确色板与关键火焰色 */
 export const PALETTE = Object.freeze({
   skyGroundZenith: '#1b68c4',
   skyGroundMid: '#78bce8',
@@ -109,6 +108,10 @@ export function lerp(a, b, t) {
 }
 
 export function smoothstep(edge0, edge1, x) {
+  if (edge0 > edge1) {
+    const t = clamp((x - edge1) / Math.max(1e-6, edge0 - edge1), 0, 1);
+    return 1 - t * t * (3 - 2 * t);
+  }
   const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
@@ -130,55 +133,15 @@ export function createRng(seed) {
 }
 
 /**
- * 配置 Alpha 通道保护自定义混合（强制 blendSrcAlpha=Zero, blendDstAlpha=One）
- * @param {THREE.Material} material
- * @param {'additive'|'normal'} mode
+ * ASDS 无人回收船确定性海浪垂荡与纵横摇姿态契约（earthAndSites 与 falcon9Vehicle 共用，确保着陆后 4 脚垫零穿模零悬空）
+ * @param {number} timeSec
+ * @param {{ heave: number, rotX: number, rotZ: number }} out
  */
-export function configureAlphaSafeBlending(material, mode = 'additive') {
-  material.transparent = true;
-  material.depthWrite = false;
-  material.blending = THREE.CustomBlending;
-  material.blendEquation = THREE.AddEquation;
-  material.blendEquationAlpha = THREE.AddEquation;
-  material.blendSrc = THREE.SrcAlphaFactor;
-  material.blendDst = mode === 'additive' ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
-  material.blendSrcAlpha = THREE.ZeroFactor;
-  material.blendDstAlpha = THREE.OneFactor;
-  return material;
-}
-
-/**
- * 按量化顶点位置焊缝平均法线（遵循 C04 规避无索引多面体硬折纸棱面）
- * @param {THREE.BufferGeometry} geometry
- */
-export function weldSmoothNormals(geometry) {
-  geometry.computeVertexNormals();
-  const pos = geometry.attributes.position;
-  const norm = geometry.attributes.normal;
-  if (!pos || !norm) return geometry;
-
-  const accum = new Map();
-  const scale = 1000;
-  for (let i = 0; i < pos.count; i++) {
-    const key = `${Math.round(pos.getX(i) * scale)}_${Math.round(pos.getY(i) * scale)}_${Math.round(pos.getZ(i) * scale)}`;
-    let entry = accum.get(key);
-    if (!entry) {
-      entry = [0, 0, 0];
-      accum.set(key, entry);
-    }
-    entry[0] += norm.getX(i);
-    entry[1] += norm.getY(i);
-    entry[2] += norm.getZ(i);
-  }
-
-  for (let i = 0; i < pos.count; i++) {
-    const key = `${Math.round(pos.getX(i) * scale)}_${Math.round(pos.getY(i) * scale)}_${Math.round(pos.getZ(i) * scale)}`;
-    const entry = accum.get(key);
-    const len = Math.hypot(entry[0], entry[1], entry[2]) || 1;
-    norm.setXYZ(i, entry[0] / len, entry[1] / len, entry[2] / len);
-  }
-  norm.needsUpdate = true;
-  return geometry;
+export function evalAsdsPose(timeSec, out) {
+  out.heave = Math.sin(timeSec * 0.9) * 0.14;
+  out.rotZ = Math.sin(timeSec * 0.72) * 0.009;
+  out.rotX = Math.cos(timeSec * 0.58) * 0.007;
+  return out;
 }
 
 /** 格式化任务计时器 T-00:10 / T+00:34 */
