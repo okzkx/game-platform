@@ -4,8 +4,8 @@ kind: step
 id: 17
 title: 星际棱镜弹球次世代重制（Prism Breaker 3D V2）
 milestone: M17
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 按步骤 15 提示词规范（8 章 32 条 + C01–C08）与双总监四段流程原位重制经典街机弹球《星际棱镜弹球》，交付精密光学实验台与多面体折射晶砖底座、旋球控线/黄金猛击/六道具/六星图与棱镜哨兵 Boss、光学 HUD 与晶体交响声景及 8 视角双总监终验
 updated_at: "2026-12-27"
 docs:
