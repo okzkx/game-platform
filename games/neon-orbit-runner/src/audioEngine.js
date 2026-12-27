@@ -127,7 +127,7 @@ export function createAudioEngine() {
       const flt = ctx.createBiquadFilter();
       const g = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(BASS_NOTES[bar] * (overdriveMix > 0.35 ? 1.0 : 1.0), now);
+      osc.frequency.setValueAtTime(BASS_NOTES[bar], now);
       flt.type = 'lowpass';
       const cut = 260 + zoneIdx * 120 + overdriveMix * 980;
       flt.frequency.setValueAtTime(cut * 1.9, now);

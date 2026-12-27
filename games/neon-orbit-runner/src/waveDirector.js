@@ -174,22 +174,10 @@ function computeReachableStates(prevStates, laneMasks, deltaTime, prevWasRamp) {
   return out;
 }
 
-/** 计算给定三车道模板中无人机在到达时间窗内的保守占据掩码 */
-function applyDroneMask(laneMasks, laneA, laneB, etaSec, phase) {
-  let xMin = Infinity;
-  let xMax = -Infinity;
-  for (let k = -4; k <= 4; k++) {
-    const t = etaSec + k * 0.06; // 覆盖 [eta - 0.24s, eta + 0.24s]
-    const xd = evaluateDroneX(laneA, laneB, t, phase);
-    if (xd < xMin) xMin = xd;
-    if (xd > xMax) xMax = xd;
-  }
-  for (let lane = 0; lane < 3; lane++) {
-    const lx = LANES[lane];
-    if (lx >= xMin - 0.95 && lx <= xMax + 0.95) {
-      laneMasks[lane] = 0;
-    }
-  }
+/** 对无人机巡游双道做跨相位时间不变封锁，确保任意过载变速或顿帧偏移下 100% 保解 */
+function applyDroneMask(laneMasks, laneA, laneB) {
+  laneMasks[laneA] = 0;
+  laneMasks[laneB] = 0;
 }
 
 export function createWaveDirector(seed = 20261227) {
@@ -231,7 +219,8 @@ export function createWaveDirector(seed = 20261227) {
 export function spawnNextWave(director, pool, currentDist, currentSpeed, currentTimeSec = null) {
   const rng = director.nextRand;
   const waveDist = director.nextWaveDist;
-  const speed = Math.max(36, currentSpeed || computeBaseSpeed(waveDist));
+  const baseSpeed = computeBaseSpeed(waveDist);
+  const speed = Math.max(36, currentSpeed || baseSpeed);
   const deltaDist = Math.max(24, waveDist - director.lastWaveDist);
   const deltaTime = deltaDist / speed;
   const etaSec = currentTimeSec !== null
@@ -317,7 +306,7 @@ export function spawnNextWave(director, pool, currentDist, currentSpeed, current
       }
     }
     if (droneSpec) {
-      applyDroneMask(m, droneSpec.laneA, droneSpec.laneB, etaSec, droneSpec.phase);
+      applyDroneMask(m, droneSpec.laneA, droneSpec.laneB);
     }
     return m;
   };
@@ -325,7 +314,13 @@ export function spawnNextWave(director, pool, currentDist, currentSpeed, current
   let laneMasks = buildMasks();
   let safeStates = computeReachableStates(director.prevSafeStates, laneMasks, deltaTime, director.prevWasRamp);
 
-  // 100% 数学保底修复：若当前模板导致零可达安全状态，直接打通 prevSafeStates[0] 的直达车道
+  // 100% 数学保底修复：优先保留无人机并打通空余道，若仍不可达则直通 prevSafeStates[0] 车道
+  if (safeStates.length === 0 && droneSpec) {
+    const freeLane = 3 - droneSpec.laneA - droneSpec.laneB;
+    slots[freeLane] = 0;
+    laneMasks = buildMasks();
+    safeStates = computeReachableStates(director.prevSafeStates, laneMasks, deltaTime, director.prevWasRamp);
+  }
   if (safeStates.length === 0) {
     const anchorLane = director.prevSafeStates[0].lane;
     if (isRampWave) {
@@ -395,10 +390,10 @@ export function spawnNextWave(director, pool, currentDist, currentSpeed, current
     }
   }
 
-  // 推进下一波间距（保证时间间隔 >= 0.52s；断轨波后强制留足 24m 飞跃 + 16m 落地缓冲）
+  // 按常态巡航航速计算波次间距（不因瞬时过载变速拉偏间距，断轨波留足 24m 飞跃 + 16m 落地缓冲）
   const baseSpacing = isRampWave
-    ? Math.max(42.0, speed * 0.88 + 14.0)
-    : Math.max(26.0, speed * (0.68 - Math.min(0.14, zoneIdx * 0.05)) + rng() * 6.5);
+    ? Math.max(42.0, baseSpeed * 0.88 + 14.0)
+    : Math.max(26.0, baseSpeed * (0.68 - Math.min(0.14, zoneIdx * 0.05)) + rng() * 6.5);
 
   director.lastWaveDist = waveDist;
   director.nextWaveDist = waveDist + baseSpacing;
@@ -422,7 +417,7 @@ export function ensureWavesAhead(director, pool, currentDist, currentSpeed, curr
   }
 }
 
-/** 离线纯逻辑大批量保解压测（供 16.2 / 16.4 Node 门禁校验） */
+/** 离线纯逻辑批量波次保解校验 */
 export function verifySolvabilityBatch(waveCount = 300, seed = 20261227) {
   const dir = createWaveDirector(seed);
   let minSafePaths = Infinity;

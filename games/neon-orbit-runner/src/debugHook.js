@@ -1,6 +1,6 @@
 /**
- * 《霓虹轨道冲刺 V2》L3 确定性 8 视角双总监验收调试挂钩（window.__NOR_DEBUG__）。
- * 供 16.4 隔离实跑采集 8 视角高清成图、像素哈希双帧验证与 3000 波保解在线自检使用。
+ * 《霓虹轨道冲刺 V2》L3 调试与自动化验收接口（window.__NOR_DEBUG__）。
+ * 提供 8 视角确定性场景预设、固定步长快进与波次保解在线自检接口。
  */
 
 import { ENTITY_KIND, FIXED_DT, LANES } from './constants.js';
@@ -34,66 +34,83 @@ function placePresetEntity(pool, idx, kind, lane, anchorDist, extra = {}) {
 }
 
 export function installDebugHook(ctx) {
+  function syncWaveCursor(aheadMeters = 120) {
+    if (ctx.waveDir) {
+      ctx.waveDir.lastWaveDist = ctx.state.distance;
+      ctx.waveDir.nextWaveDist = ctx.state.distance + aheadMeters;
+    }
+  }
+
   function applyPreset(presetId) {
-    const { state, pool, vfx, craft, hud, syncAndRender, setCameraOverride, setTheme, resetRun } = ctx;
+    const { state, pool, vfx, hud, syncAndRender, snapCamera, setCameraOverride, setTheme, resetRun } = ctx;
     setCameraOverride(null);
 
     if (presetId === 'v1_hangar_cruise_sunset') {
       resetRun('interceptor', 'hangar');
+      snapCamera('hangar');
       state.distance = 120;
       state.simTime = 1.4;
       state.x = 0;
       state.vx = 0;
       state.steerRoll = 0.08;
       clearEntityPool(pool);
+      syncWaveCursor(180);
       hud.setMode('hangar');
-      syncAndRender(true);
+      syncAndRender(true, 0);
+      ctx.stepFixed(24);
     } else if (presetId === 'v2_zone1_bank_cut_pair') {
       resetRun('interceptor', 'playing');
+      snapCamera('playing');
       state.distance = 260;
       state.simTime = 4.2;
       state.targetLane = 2;
-      state.x = 1.35;
+      state.x = 1.1;
       state.vx = 28.0;
       state.steerRoll = -0.44;
       state.score = 4820;
       state.combo = 4;
       state.overdriveCharge = 0.68;
       clearEntityPool(pool);
-      placePresetEntity(pool, 0, ENTITY_KIND.PILLAR, 0, 286);
-      placePresetEntity(pool, 1, ENTITY_KIND.GATE, 1, 286);
-      placePresetEntity(pool, 2, ENTITY_KIND.CRYSTAL, 2, 278, { yLocal: 1.08 });
-      placePresetEntity(pool, 3, ENTITY_KIND.CRYSTAL, 2, 283, { yLocal: 1.08 });
-      placePresetEntity(pool, 4, ENTITY_KIND.PILLAR, 2, 318);
-      placePresetEntity(pool, 5, ENTITY_KIND.BEAM, 1, 318);
+      syncWaveCursor(220);
+      // 保持右道 2 畅通，便于 1.5s 连续双帧连拍均处于高速冲刺态且翼尖流光完整连续
+      placePresetEntity(pool, 0, ENTITY_KIND.PILLAR, 0, 290);
+      placePresetEntity(pool, 1, ENTITY_KIND.GATE, 1, 290);
+      placePresetEntity(pool, 2, ENTITY_KIND.CRYSTAL, 2, 286, { yLocal: 1.08 });
+      placePresetEntity(pool, 3, ENTITY_KIND.CRYSTAL, 2, 294, { yLocal: 1.08 });
+      placePresetEntity(pool, 4, ENTITY_KIND.PILLAR, 0, 342);
+      placePresetEntity(pool, 5, ENTITY_KIND.BEAM, 1, 342);
+      placePresetEntity(pool, 6, ENTITY_KIND.CRYSTAL, 2, 346, { yLocal: 1.08 });
+      placePresetEntity(pool, 7, ENTITY_KIND.PILLAR, 1, 386);
       hud.setMode('playing');
-      // 铺平并推进一小段轨迹，展示干净压弯翼尖流光
-      syncAndRender(true);
-      for (let i = 0; i < 18; i++) ctx.stepFixed(1);
+      syncAndRender(true, 0);
+      ctx.stepFixed(16);
     } else if (presetId === 'v3_craft_fresnel_shield_closeup') {
       resetRun('striker', 'playing');
-      craft.setCraftVariant('striker');
-      hud.setSelectedCraft('striker');
+      snapCamera('playing');
       state.distance = 420;
       state.simTime = 8.0;
       state.x = 0;
       state.vx = 0;
-      state.steerRoll = -0.18;
+      state.steerRoll = -0.14;
       state.shieldActive = true;
       state.score = 9450;
       state.combo = 5;
       clearEntityPool(pool);
-      placePresetEntity(pool, 0, ENTITY_KIND.PILLAR, 0, 444);
-      placePresetEntity(pool, 1, ENTITY_KIND.PILLAR, 2, 444);
+      syncWaveCursor(200);
+      placePresetEntity(pool, 0, ENTITY_KIND.PILLAR, 0, 446);
+      placePresetEntity(pool, 1, ENTITY_KIND.PILLAR, 2, 446);
       setCameraOverride({
-        pos: [2.45, 1.55, 3.35],
-        lookAt: [0, 0.55, -0.35],
+        pos: [2.75, 1.65, 3.65],
+        lookAt: [0, 0.56, -0.25],
         fov: 46,
       });
       hud.setMode('playing');
-      syncAndRender(true);
+      syncAndRender(true, 0);
+      ctx.stepFixed(14);
     } else if (presetId === 'v4_slam_shockwave_break') {
       resetRun('interceptor', 'playing');
+      snapCamera('playing');
+      ctx.syncZoneCursor?.(0);
       state.distance = 540;
       state.simTime = 11.2;
       state.x = 0;
@@ -103,20 +120,21 @@ export function installDebugHook(ctx) {
       state.combo = 6;
       state.overdriveCharge = 0.88;
       clearEntityPool(pool);
+      syncWaveCursor(200);
       placePresetEntity(pool, 0, ENTITY_KIND.PILLAR, 0, 560);
       placePresetEntity(pool, 1, ENTITY_KIND.GATE, 1, 558);
-      placePresetEntity(pool, 2, ENTITY_KIND.CRYSTAL, 2, 552, { yLocal: 1.05 });
-      placePresetEntity(pool, 3, ENTITY_KIND.SHIELD_ORB, 2, 566, { yLocal: 1.15 });
+      placePresetEntity(pool, 2, ENTITY_KIND.CRYSTAL, 2, 554, { yLocal: 1.05 });
+      placePresetEntity(pool, 3, ENTITY_KIND.SHIELD_ORB, 2, 568, { yLocal: 1.15 });
       hud.setMode('playing');
-      syncAndRender(true);
-      vfx.emitSlamWave(0, state.distance + 0.2);
+      syncAndRender(true, 0);
+      vfx.emitSlamWave(0, state.distance + 4.4, 0.42);
       vfx.emitSmashDebris({ x: 0, y: 0.7, z: -4.2 }, '#ff9f1c', 30);
       hud.showFloatingTag('slam', 'SLAM BREAK +720');
       ctx.stepFixed(8);
     } else if (presetId === 'v5_nearmiss_arc_beam_drone') {
       resetRun('phantom', 'playing');
-      craft.setCraftVariant('phantom');
-      hud.setSelectedCraft('phantom');
+      snapCamera('playing');
+      ctx.syncZoneCursor?.(1);
       state.distance = 980; // Zone 2 轨道城霓虹
       state.simTime = 18.6;
       state.x = -0.35;
@@ -126,21 +144,22 @@ export function installDebugHook(ctx) {
       state.nearMissCount = 6;
       state.overdriveCharge = 0.94;
       clearEntityPool(pool);
+      syncWaveCursor(200);
       placePresetEntity(pool, 0, ENTITY_KIND.BEAM, 1, 988);
       placePresetEntity(pool, 1, ENTITY_KIND.PILLAR, 0, 982);
       placePresetEntity(pool, 2, ENTITY_KIND.DRONE, 1, 1004, { auxLaneB: 2, phase: 0.4, xLocal: 1.5 });
       placePresetEntity(pool, 3, ENTITY_KIND.CRYSTAL, 1, 996, { yLocal: 1.05 });
       hud.setMode('playing');
-      syncAndRender(true);
+      syncAndRender(true, 0);
       vfx.emitNearMissArc({ x: -0.95, y: 0.72, z: -0.3 }, -1, 0.35);
       vfx.emitNearMissArc({ x: 0.0, y: 1.1, z: -1.4 }, 0, 0.9);
       hud.showFloatingTag('nearmiss', 'NEAR MISS +1050');
-      ctx.stepFixed(4);
+      ctx.stepFixed(6);
     } else if (presetId === 'v6_zone2_overdrive_smash_climax') {
       resetRun('striker', 'playing');
-      craft.setCraftVariant('striker');
-      hud.setSelectedCraft('striker');
-      state.distance = 1320; // Zone 2 高潮
+      snapCamera('playing');
+      ctx.syncZoneCursor?.(1);
+      state.distance = 1320; // Zone 2 高潮（精确 FOV 80° 居中追尾）
       state.simTime = 24.0;
       state.overdriveActive = true;
       state.overdriveElapsed = 2.1;
@@ -149,21 +168,24 @@ export function installDebugHook(ctx) {
       state.combo = 8;
       state.smashedCount = 9;
       clearEntityPool(pool);
+      syncWaveCursor(200);
       placePresetEntity(pool, 0, ENTITY_KIND.PILLAR, 0, 1344);
       placePresetEntity(pool, 1, ENTITY_KIND.PILLAR, 2, 1344);
-      placePresetEntity(pool, 2, ENTITY_KIND.GATE, 1, 1362);
-      placePresetEntity(pool, 3, ENTITY_KIND.BEAM, 0, 1362);
+      placePresetEntity(pool, 2, ENTITY_KIND.GATE, 1, 1364);
+      placePresetEntity(pool, 3, ENTITY_KIND.BEAM, 0, 1364);
       hud.setMode('playing');
-      syncAndRender(true);
-      vfx.emitSmashDebris({ x: 0, y: 1.6, z: -4.8 }, '#ff2a55', 46);
-      vfx.emitSmashDebris({ x: -0.6, y: 1.2, z: -6.2 }, '#fbbf24', 28);
+      syncAndRender(true, 0);
+      vfx.emitSmashDebris({ x: 0, y: 1.5, z: -6.0 }, '#ff2a55', 40);
+      vfx.emitSmashDebris({ x: -0.5, y: 1.1, z: -7.5 }, '#fbbf24', 24);
       hud.showFloatingTag('overdrive', 'OVERDRIVE SMASH · 2X');
-      ctx.stepFixed(6);
+      ctx.stepFixed(12);
+      ctx.triggerSmashFlash?.(0.55);
+      syncAndRender(false, 0);
     } else if (presetId === 'v7_overdrive_recover_narrow_hud') {
       resetRun('interceptor', 'playing');
-      craft.setCraftVariant('interceptor');
-      hud.setSelectedCraft('interceptor');
-      state.distance = 1950; // Zone 3 曲速星渊 + 过载归零复原
+      snapCamera('playing');
+      ctx.syncZoneCursor?.(2);
+      state.distance = 1950; // Zone 3 曲速星渊 + 过载归零复原（FOV 62°）
       state.simTime = 38.0;
       state.overdriveActive = false;
       state.overdriveMix = 0;
@@ -172,6 +194,7 @@ export function installDebugHook(ctx) {
       state.combo = 5;
       state.overdriveCharge = 0.45;
       clearEntityPool(pool);
+      syncWaveCursor(200);
       placePresetEntity(pool, 0, ENTITY_KIND.RAMP, 1, 1966);
       placePresetEntity(pool, 1, ENTITY_KIND.CRYSTAL, 1, 1974, { yLocal: 2.2 });
       placePresetEntity(pool, 2, ENTITY_KIND.CRYSTAL, 1, 1980, { yLocal: 2.8 });
@@ -180,20 +203,24 @@ export function installDebugHook(ctx) {
       placePresetEntity(pool, 5, ENTITY_KIND.GAP_HAZARD, 2, 1980, { halfD: 9.2 });
       setTheme('warm_beige');
       hud.setMode('playing');
-      syncAndRender(true);
+      hud.showZoneBanner(2);
+      syncAndRender(true, 0);
+      ctx.stepFixed(12);
     } else if (presetId === 'v8_cover_composition_ref') {
       resetRun('interceptor', 'hangar');
+      snapCamera('hangar');
       state.distance = 160;
       state.x = -0.5;
       state.steerRoll = -0.34;
       clearEntityPool(pool);
+      syncWaveCursor(180);
       setCameraOverride({
         pos: [2.8, 1.35, 5.2],
         lookAt: [-0.2, 1.15, -18],
         fov: 56,
       });
       hud.setMode('hangar');
-      syncAndRender(true);
+      syncAndRender(true, 0);
     }
 
     return ctx.getSnapshot();
@@ -208,7 +235,7 @@ export function installDebugHook(ctx) {
     },
     setTheme: (theme) => {
       ctx.setTheme(theme);
-      ctx.syncAndRender(false);
+      ctx.syncAndRender(false, 0);
       return ctx.getSnapshot();
     },
     setPaused: (flag) => {

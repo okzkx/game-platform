@@ -153,6 +153,7 @@ uniform float uTime;
 uniform float uExposure;
 uniform float uBloomStrength;
 uniform float uOverdriveMix;
+uniform float uSmashFlash;
 uniform float uZoneIndexMix; // 0 -> Zone1, 1 -> Zone2, 2 -> Zone3
 
 uniform vec2 uSunNdc;
@@ -248,8 +249,13 @@ void main() {
                    * clamp(uZoneIndexMix - 1.2, 0.0, 1.0) * 0.55;
   skySrgb += uSunTop * pulsarRing;
 
-  // 读取 Pass 1 透明底线性 HDR 主场景 + 4 级金字塔 Bloom
+  // 读取 Pass 1 透明底线性 HDR 主场景（过载撞碎瞬间触发极轻微径向色差增强冲击感）
+  vec2 caDir = (vUv - 0.5) * (uSmashFlash * 0.009);
   vec4 fg = texture2D(uSceneTex, vUv);
+  if (uSmashFlash > 0.01) {
+    fg.r = texture2D(uSceneTex, vUv + caDir).r;
+    fg.b = texture2D(uSceneTex, vUv - caDir).b;
+  }
   vec3 bloomSum = texture2D(uBloom0, vUv).rgb * 0.38
                 + texture2D(uBloom1, vUv).rgb * 0.30
                 + texture2D(uBloom2, vUv).rgb * 0.20
@@ -264,6 +270,8 @@ void main() {
   vec3 bloomMapped = linearToSrgb(acesFilm(max(bloomSum * uBloomStrength, vec3(0.0))));
 
   vec3 outColor = skySrgb * (1.0 - cov) + fgMapped + bloomMapped * 0.78;
+  // 过载撞碎 1 帧白金冲击闪光（上限 0.14 绝不糊白）
+  outColor += vec3(0.95, 0.98, 1.0) * (uSmashFlash * 0.14);
 
   // 过载 6s 期间柔和暗角压边（#1b0b3a @ 0.32）强化高速隧道感并保中心通透
   float edgeDist = length(ndc * vec2(0.85, 0.95));
@@ -303,16 +311,16 @@ export function createStageRenderer(container) {
   camera.position.set(0, CAM_BASE_Y, CAM_BASE_Z);
   camera.lookAt(0, 1.15, CAM_LOOK_AHEAD_Z);
 
-  // 常驻 5 光源（R7.2：全程零 add/remove，切区仅平滑插值颜色与强度）
-  const keyLight = new THREE.DirectionalLight('#ffb27a', 2.6);
-  keyLight.position.set(0, 6.5, -30);
+  // 常驻 5 光源（R7.2：全程零 add/remove，主光侧高倾角防中心轨面镜面过曝）
+  const keyLight = new THREE.DirectionalLight('#ffb27a', 2.05);
+  keyLight.position.set(14.0, 18.0, -22.0);
   scene.add(keyLight);
 
   const fillLight = new THREE.DirectionalLight('#5b7cff', 0.95);
   fillLight.position.set(4.5, -2.0, 8.5);
   scene.add(fillLight);
 
-  const thrusterLight = new THREE.PointLight('#22d3ee', 6.0, 7.5, 2.0);
+  const thrusterLight = new THREE.PointLight('#22d3ee', 5.2, 7.5, 2.0);
   thrusterLight.position.set(0, 0.65, 1.8);
   scene.add(thrusterLight);
 
@@ -358,8 +366,8 @@ export function createStageRenderer(container) {
     fragmentShader: BLOOM_EXTRACT_FRAG,
     uniforms: {
       uSceneTex: { value: sceneRT.texture },
-      uThreshold: { value: 1.08 },
-      uKnee: { value: 0.62 },
+      uThreshold: { value: 1.48 },
+      uKnee: { value: 0.55 },
     },
     depthTest: false,
     depthWrite: false,
@@ -389,8 +397,9 @@ export function createStageRenderer(container) {
       uFovRad: { value: THREE.MathUtils.degToRad(CAM_BASE_FOV) },
       uTime: { value: 0 },
       uExposure: { value: 1.0 },
-      uBloomStrength: { value: 0.62 },
+      uBloomStrength: { value: 0.42 },
       uOverdriveMix: { value: 0 },
+      uSmashFlash: { value: 0 },
       uZoneIndexMix: { value: 0 },
       uSunNdc: { value: new THREE.Vector2(0, 0.24) },
       uSkyTop: { value: new THREE.Vector3(...hexToRgb01(ZONES[0].skyTop)) },
@@ -410,35 +419,36 @@ export function createStageRenderer(container) {
   const postScene = new THREE.Scene();
   postScene.add(postMesh);
 
+  // 启动期一次性预解析三空域色板（热循环零 Hex 解析、零数组/Color 分配）
+  const zoneCache = ZONES.map((z) => ({
+    skyTop: new THREE.Vector3(...hexToRgb01(z.skyTop)),
+    skyMid: new THREE.Vector3(...hexToRgb01(z.skyMid)),
+    skyHorizon: new THREE.Vector3(...hexToRgb01(z.skyHorizon)),
+    sunTop: new THREE.Vector3(...hexToRgb01(z.sunTop)),
+    sunMid: new THREE.Vector3(...hexToRgb01(z.sunMid)),
+    sunBot: new THREE.Vector3(...hexToRgb01(z.sunBot)),
+    neonPrimary: new THREE.Vector3(...hexToRgb01(z.neonPrimary)),
+    keyColor: new THREE.Color(z.keyColor),
+    fillColor: new THREE.Color(z.fillColor),
+    hemiSky: new THREE.Color(z.hemiSky),
+    hemiGround: new THREE.Color(z.hemiGround),
+    keyIntensity: z.keyIntensity * 0.80,
+    fillIntensity: z.fillIntensity,
+    hemiIntensity: z.hemiIntensity,
+    exposure: z.exposure,
+  }));
+
   // 预分配临时矩阵/向量（热循环零 GC）
   const _rotOnlyView = new THREE.Matrix4();
   const _rotProj = new THREE.Matrix4();
   const _sunWorldDir = new THREE.Vector3(0, 0.21, -1.0).normalize();
   const _sunClip = new THREE.Vector4();
-  const _colA = new THREE.Color();
-  const _colB = new THREE.Color();
-  const _vecA = new THREE.Vector3();
-  const _vecB = new THREE.Vector3();
 
   let currentDprCap = 1.6;
   let slowFrameStreak = 0;
   let lastDrawCalls = 0;
   let viewWidth = 1280;
   let viewHeight = 720;
-
-  function lerpZoneRgbUniform(uniformVec, hexA, hexB, t) {
-    const a = hexToRgb01(hexA);
-    const b = hexToRgb01(hexB);
-    _vecA.set(a[0], a[1], a[2]);
-    _vecB.set(b[0], b[1], b[2]);
-    uniformVec.lerpVectors(_vecA, _vecB, t);
-  }
-
-  function lerpZoneColor(targetColor, hexA, hexB, t) {
-    _colA.set(hexA);
-    _colB.set(hexB);
-    targetColor.lerpColors(_colA, _colB, t);
-  }
 
   function resize() {
     const w = Math.max(320, Math.floor(container.clientWidth || window.innerWidth || 1280));
@@ -466,51 +476,64 @@ export function createStageRenderer(container) {
     compositeMat.uniforms.uAspect.value = w / h;
   }
 
-  /** 按当前空域混合与过载强度更新常驻光源与显示空间天幕（零重编译） */
+  /** 按当前空域混合与过载强度更新常驻光源与显示空间天幕（零重编译、零临时分配） */
   function updateAtmosphere(zoneBlend, overdriveMix, time, themeMode = 'dark') {
-    const za = ZONES[zoneBlend.fromIdx];
-    const zb = ZONES[zoneBlend.toIdx];
+    const za = zoneCache[zoneBlend.fromIdx];
+    const zb = zoneCache[zoneBlend.toIdx];
     const t = zoneBlend.t;
 
-    lerpZoneRgbUniform(compositeMat.uniforms.uSkyTop.value, za.skyTop, zb.skyTop, t);
-    lerpZoneRgbUniform(compositeMat.uniforms.uSkyMid.value, za.skyMid, zb.skyMid, t);
-    lerpZoneRgbUniform(compositeMat.uniforms.uSkyHorizon.value, za.skyHorizon, zb.skyHorizon, t);
-    lerpZoneRgbUniform(compositeMat.uniforms.uSunTop.value, za.sunTop, zb.sunTop, t);
-    lerpZoneRgbUniform(compositeMat.uniforms.uSunMid.value, za.sunMid, zb.sunMid, t);
-    lerpZoneRgbUniform(compositeMat.uniforms.uSunBot.value, za.sunBot, zb.sunBot, t);
-    lerpZoneRgbUniform(compositeMat.uniforms.uNeonAccent.value, za.neonPrimary, zb.neonPrimary, t);
+    compositeMat.uniforms.uSkyTop.value.lerpVectors(za.skyTop, zb.skyTop, t);
+    compositeMat.uniforms.uSkyMid.value.lerpVectors(za.skyMid, zb.skyMid, t);
+    compositeMat.uniforms.uSkyHorizon.value.lerpVectors(za.skyHorizon, zb.skyHorizon, t);
+    compositeMat.uniforms.uSunTop.value.lerpVectors(za.sunTop, zb.sunTop, t);
+    compositeMat.uniforms.uSunMid.value.lerpVectors(za.sunMid, zb.sunMid, t);
+    compositeMat.uniforms.uSunBot.value.lerpVectors(za.sunBot, zb.sunBot, t);
+    compositeMat.uniforms.uNeonAccent.value.lerpVectors(za.neonPrimary, zb.neonPrimary, t);
 
-    // 亮色/暖纸宿主主题轻微抬高地平暖辉与微曝光，维持高辨识赛博层次
     const themeExposureBoost = themeMode === 'light' ? 0.04 : (themeMode === 'warm_beige' ? 0.02 : 0.0);
-    compositeMat.uniforms.uExposure.value = THREE.MathUtils.lerp(za.exposure, zb.exposure, t) + themeExposureBoost + overdriveMix * 0.06;
-    compositeMat.uniforms.uBloomStrength.value = 0.56 + overdriveMix * 0.24;
+    compositeMat.uniforms.uExposure.value = THREE.MathUtils.lerp(za.exposure, zb.exposure, t) + themeExposureBoost + overdriveMix * 0.05;
+    compositeMat.uniforms.uBloomStrength.value = 0.42 + overdriveMix * 0.20;
     compositeMat.uniforms.uOverdriveMix.value = overdriveMix;
     compositeMat.uniforms.uZoneIndexMix.value = zoneBlend.fromIdx + (zoneBlend.toIdx - zoneBlend.fromIdx) * t;
     compositeMat.uniforms.uTime.value = time;
 
-    lerpZoneColor(keyLight.color, za.keyColor, zb.keyColor, t);
-    keyLight.intensity = THREE.MathUtils.lerp(za.keyIntensity, zb.keyIntensity, t) + overdriveMix * 0.4;
+    keyLight.color.lerpColors(za.keyColor, zb.keyColor, t);
+    keyLight.intensity = THREE.MathUtils.lerp(za.keyIntensity, zb.keyIntensity, t) + overdriveMix * 0.3;
 
-    lerpZoneColor(fillLight.color, za.fillColor, zb.fillColor, t);
-    fillLight.intensity = THREE.MathUtils.lerp(za.fillIntensity, zb.fillIntensity, t) + overdriveMix * 0.35;
+    fillLight.color.lerpColors(za.fillColor, zb.fillColor, t);
+    fillLight.intensity = THREE.MathUtils.lerp(za.fillIntensity, zb.fillIntensity, t) + overdriveMix * 0.3;
 
-    lerpZoneColor(hemiLight.color, za.hemiSky, zb.hemiSky, t);
-    lerpZoneColor(hemiLight.groundColor, za.hemiGround, zb.hemiGround, t);
+    hemiLight.color.lerpColors(za.hemiSky, zb.hemiSky, t);
+    hemiLight.groundColor.lerpColors(za.hemiGround, zb.hemiGround, t);
     hemiLight.intensity = THREE.MathUtils.lerp(za.hemiIntensity, zb.hemiIntensity, t);
   }
 
-  /** 启动首帧前一次性编译全部材质与后处理管线，消除首次过载/砸地卡顿 */
+  function setSmashFlash(val) {
+    compositeMat.uniforms.uSmashFlash.value = THREE.MathUtils.clamp(val, 0, 1);
+  }
+
+  /** 启动首帧前绑定实际 HalfFloat sceneRT 并激活全部 InstancedMesh 完成真实 PSO 预热 */
   function compileWarmup(warmupObjects = []) {
     const prevStates = [];
     for (const obj of warmupObjects) {
       if (!obj) continue;
-      prevStates.push({ obj, visible: obj.visible });
+      prevStates.push({
+        obj,
+        visible: obj.visible,
+        isInst: Boolean(obj.isInstancedMesh),
+        count: obj.isInstancedMesh ? obj.count : 0,
+      });
       obj.visible = true;
+      if (obj.isInstancedMesh && obj.count < 1) {
+        obj.count = 1;
+      }
     }
+    renderer.setRenderTarget(sceneRT);
     renderer.compile(scene, camera);
     renderFrame();
     for (const item of prevStates) {
       item.obj.visible = item.visible;
+      if (item.isInst) item.obj.count = item.count;
     }
   }
 
@@ -607,6 +630,7 @@ export function createStageRenderer(container) {
     camera,
     lights: { keyLight, fillLight, thrusterLight, burstLight, hemiLight },
     updateAtmosphere,
+    setSmashFlash,
     compileWarmup,
     renderFrame,
     resize,
