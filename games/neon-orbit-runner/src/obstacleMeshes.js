@@ -47,6 +47,106 @@ gl_FragColor.a = _oFade;`,
   return mat;
 }
 
+/** 离屏绘制悬空梁纵向洋红渐变贴图（中心 #ff8be6、上下缘 #b0149a，防整块过曝纯白） */
+function createBeamGradientTex() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0.0, '#7c0d6d');
+  g.addColorStop(0.24, '#b0149a');
+  g.addColorStop(0.50, '#ff8be6');
+  g.addColorStop(0.76, '#b0149a');
+  g.addColorStop(1.0, '#7c0d6d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 128);
+  // 细微横向光栅条纹
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  for (let y = 12; y < 120; y += 14) ctx.fillRect(0, y, 64, 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 离屏绘制断轨跳板由底至唇沿亮度渐变 + 导流箭纹贴图 */
+function createRampGradientTex() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 256, 0, 0);
+  g.addColorStop(0.0, '#092238');
+  g.addColorStop(0.45, '#0ea5c6');
+  g.addColorStop(0.88, '#38f6ff');
+  g.addColorStop(1.0, '#f0fdff');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // 三道发光前进箭头导流纹
+  ctx.strokeStyle = 'rgba(240, 253, 255, 0.85)';
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const y of [196, 132, 68]) {
+    ctx.beginPath();
+    ctx.moveTo(46, y + 26);
+    ctx.lineTo(128, y - 16);
+    ctx.lineTo(210, y + 26);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 离屏绘制断轨深渊警示斜纹边框 + 中心深黑缺口贴图 */
+function createGapAbyssTex() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  // 中心深黑星渊缺口
+  ctx.fillStyle = '#010207';
+  ctx.fillRect(0, 0, 256, 512);
+
+  // 内侧暗红深度网格线增强下陷纵深感
+  ctx.strokeStyle = 'rgba(136, 18, 56, 0.35)';
+  ctx.lineWidth = 2;
+  for (let y = 32; y < 480; y += 44) {
+    ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(234, y); ctx.stroke();
+  }
+
+  // 四周黑/玫红警示斜纹带
+  const drawStripes = (x, y, w, h) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = '#180510';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#ff2a55';
+    for (let k = -h; k < w + h; k += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x + k, y);
+      ctx.lineTo(x + k + 12, y);
+      ctx.lineTo(x + k - h + 12, y + h);
+      ctx.lineTo(x + k - h, y + h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+  drawStripes(0, 0, 256, 26);
+  drawStripes(0, 486, 256, 26);
+  drawStripes(0, 0, 18, 512);
+  drawStripes(238, 0, 18, 512);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** 创建带角度斜坡跳板闭口楔形几何体 */
 function createRampGeo() {
   const geo = new THREE.BoxGeometry(2.12, 0.92, 4.4, 2, 1, 4);
@@ -72,7 +172,7 @@ export function createObstacleVisuals(scene) {
     mesh.frustumCulled = false; // C04：每帧动态更新矩阵的 InstancedMesh 禁视锥剔除
     mesh.count = 0;
     scene.add(mesh);
-    return mesh;
+    return track(mesh);
   };
 
   const darkArmorMat = patchObstacleHorizonFade(new THREE.MeshStandardMaterial({
@@ -106,22 +206,25 @@ export function createObstacleVisuals(scene) {
   }), 'nor-obs-gate-bar');
   const gateBar = makeInst(new THREE.BoxGeometry(2.12, 0.18, 0.16), gateBarMat, CAP_GATE * 2);
 
-  // 3. 紫洋红悬空激光横梁（下缘离轨 1.65m，双高门柱 + 上悬白热紫洋红 #e040fb 激光束）
+  // 3. 紫洋红悬空激光横梁（下缘离轨 1.65m，纵向渐变防整块过曝纯白，emissiveIntensity <= 1.2）
+  const beamGradTex = track(createBeamGradientTex());
   const beamPost = makeInst(new THREE.BoxGeometry(0.24, 2.75, 0.38), darkArmorMat, CAP_BEAM * 2);
   const beamBarMat = patchObstacleHorizonFade(new THREE.MeshStandardMaterial({
-    color: '#240730',
-    emissive: new THREE.Color('#e040fb'),
-    emissiveIntensity: 3.25,
-    roughness: 0.15,
+    color: '#3a0a36',
+    map: beamGradTex,
+    emissiveMap: beamGradTex,
+    emissive: new THREE.Color('#ff3fd0'),
+    emissiveIntensity: 1.15,
+    roughness: 0.22,
   }), 'nor-obs-beam-bar');
   const beamBar = makeInst(new THREE.BoxGeometry(2.38, 0.72, 0.52), beamBarMat, CAP_BEAM);
   const beamCoreMat = patchObstacleHorizonFade(new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    emissive: new THREE.Color('#f7c6ff'),
-    emissiveIntensity: 3.6,
-    roughness: 0.1,
+    color: '#ff8be6',
+    emissive: new THREE.Color('#ff3fd0'),
+    emissiveIntensity: 1.25,
+    roughness: 0.16,
   }), 'nor-obs-beam-core');
-  const beamCore = makeInst(new THREE.BoxGeometry(2.28, 0.16, 0.60), beamCoreMat, CAP_BEAM);
+  const beamCore = makeInst(new THREE.BoxGeometry(2.26, 0.12, 0.58), beamCoreMat, CAP_BEAM);
 
   // 4. 巡游扫描无人机（装甲机身 + 双侧旋翼环 + 红眼扫描仪 + 地面横移预警红线）
   const droneBody = makeInst(new THREE.OctahedronGeometry(0.62, 1), darkArmorMat, CAP_DRONE);
@@ -137,31 +240,38 @@ export function createObstacleVisuals(scene) {
   const droneRotor = makeInst(droneRotorGeo, droneEyeMat, CAP_DRONE * 2);
   const droneWarnLine = makeInst(new THREE.BoxGeometry(3.5, 0.04, 0.22), droneEyeMat, CAP_DRONE);
 
-  // 5. 断轨飞跃跳板（青金发光箭纹斜坡）与星渊断轨警示槽
+  // 5. 断轨飞跃跳板（底到唇沿亮度渐变 + 箭纹 + 白亮唇边）与深黑警示斜纹星渊缺口
+  const rampTex = track(createRampGradientTex());
   const rampMat = patchObstacleHorizonFade(new THREE.MeshStandardMaterial({
     color: '#0e283c',
-    emissive: new THREE.Color('#22d3ee'),
-    emissiveIntensity: 1.95,
-    metalness: 0.65,
-    roughness: 0.24,
+    map: rampTex,
+    emissiveMap: rampTex,
+    emissive: new THREE.Color('#38f6ff'),
+    emissiveIntensity: 1.15,
+    metalness: 0.45,
+    roughness: 0.28,
   }), 'nor-obs-ramp');
   const rampMesh = makeInst(createRampGeo(), rampMat, CAP_RAMP);
   const rampTrimMat = patchObstacleHorizonFade(new THREE.MeshStandardMaterial({
-    color: '#2c2208',
-    emissive: new THREE.Color('#fbbf24'),
-    emissiveIntensity: 2.8,
-    roughness: 0.2,
+    color: '#ffffff',
+    emissive: new THREE.Color('#e0fbff'),
+    emissiveIntensity: 2.2,
+    roughness: 0.15,
   }), 'nor-obs-ramp-trim');
-  const rampTrim = makeInst(new THREE.BoxGeometry(2.16, 0.10, 0.24), rampTrimMat, CAP_RAMP);
+  const rampTrim = makeInst(new THREE.BoxGeometry(2.16, 0.08, 0.18), rampTrimMat, CAP_RAMP);
 
+  const gapTex = track(createGapAbyssTex());
   const gapPitMat = patchObstacleHorizonFade(new THREE.MeshStandardMaterial({
-    color: '#020308',
-    emissive: new THREE.Color('#5a0826'),
-    emissiveIntensity: 0.9,
-    roughness: 0.85,
+    color: '#1a0a12',
+    map: gapTex,
+    emissiveMap: gapTex,
+    emissive: new THREE.Color('#ff2a55'),
+    emissiveIntensity: 0.62,
+    roughness: 0.92,
+    metalness: 0.1,
   }), 'nor-obs-gap');
-  const gapPit = makeInst(new THREE.BoxGeometry(2.45, 0.14, 18.0), gapPitMat, CAP_GAP);
-  const gapRim = makeInst(new THREE.BoxGeometry(2.48, 0.09, 0.34), pillarCoreMat, CAP_GAP * 2);
+  const gapPit = makeInst(new THREE.BoxGeometry(2.54, 0.18, 18.2), gapPitMat, CAP_GAP);
+  const gapRim = makeInst(new THREE.BoxGeometry(2.56, 0.10, 0.30), pillarCoreMat, CAP_GAP * 2);
 
   // 6. 收益道具：旋转明金八面体晶石（#facc15）、青翠护盾棱镜球（#22d3ee）、蓝紫磁吸双环（#a855f7）
   const crystalMat = patchObstacleHorizonFade(new THREE.MeshPhysicalMaterial({

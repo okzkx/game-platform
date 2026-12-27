@@ -9,7 +9,6 @@
  */
 
 import * as THREE from 'three';
-import { SLAM_WAVE_RADIUS } from './constants.js';
 import { configureAlphaSafeBlending } from './renderer.js';
 import { trackLocalToWorld } from './trackMath.js';
 
@@ -24,10 +23,13 @@ const ARC_VERTS_PER_BOLT = 10;
 
 const RIBBON_VERT = /* glsl */ `
 attribute float aAlpha;
+attribute float aAcross;
 varying float vAlpha;
+varying float vAcross;
 varying float vViewDist;
 void main() {
   vAlpha = aAlpha;
+  vAcross = aAcross;
   vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
   vViewDist = length(mvPos.xyz);
   gl_Position = projectionMatrix * mvPos;
@@ -38,12 +40,15 @@ const RIBBON_FRAG = /* glsl */ `
 precision highp float;
 uniform vec3 uColorLinear;
 varying float vAlpha;
+varying float vAcross;
 varying float vViewDist;
 void main() {
-  // C06：追尾机位近镜淡出（5.2m→1.8m 平滑隐去，防尾流掠过镜头前形成底边糊屏线）
+  // C06：追尾机位近镜淡出 + 横向羽化 + 沿长度发光淡出，避免硬边不透明纸带
   float nearFade = smoothstep(1.8, 5.2, vViewDist);
-  float a = clamp(vAlpha * nearFade, 0.0, 0.92);
-  gl_FragColor = vec4(uColorLinear * (1.25 + vAlpha * 1.1), a);
+  float edgeFeather = pow(1.0 - abs(vAcross * 2.0 - 1.0), 1.45);
+  float coreBoost = 0.55 + 0.95 * edgeFeather;
+  float a = clamp(vAlpha * edgeFeather * nearFade, 0.0, 0.80);
+  gl_FragColor = vec4(uColorLinear * (0.95 + vAlpha * 1.15) * coreBoost, a);
 }
 `;
 
@@ -62,20 +67,23 @@ uniform vec3 uColorLinear;
 varying vec2 vUv;
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
-  float r = length(p);
-  float ringPos = mix(0.18, 0.96, uProgress);
-  float band = exp(-pow((r - ringPos) / 0.085, 2.0));
-  float innerGlow = exp(-pow((r - ringPos * 0.88) / 0.16, 2.0)) * 0.4;
-  float fade = (1.0 - uProgress) * (1.0 - smoothstep(0.92, 1.0, r));
-  float a = clamp((band + innerGlow) * fade, 0.0, 0.95);
-  gl_FragColor = vec4(uColorLinear * (1.8 + band * 1.6), a);
+  float d = length(p);
+  float r = mix(0.12, 0.95, uProgress);
+  // 锐利空心冲击波环（内缘柔和拖尾，外缘利落切边，中心完全通透）
+  float ring = smoothstep(r - 0.10, r - 0.008, d) * (1.0 - smoothstep(r, r + 0.025, d));
+  float outerEcho = smoothstep(r - 0.22, r - 0.14, d) * (1.0 - smoothstep(r - 0.14, r - 0.11, d)) * 0.35;
+  float fade = pow(1.0 - uProgress, 0.85) * (1.0 - smoothstep(0.94, 1.0, d));
+  float a = clamp((ring + outerEcho) * fade, 0.0, 0.95);
+  vec3 col = mix(uColorLinear, vec3(0.88, 0.98, 1.0), ring * 0.55);
+  gl_FragColor = vec4(col * (1.5 + ring * 1.4), a);
 }
 `;
 
-// C06：ShaderMaterial 实例色用无条件 varying 传递，不依赖片元 USE_INSTANCING_COLOR 宏
+// C06：ShaderMaterial 实例色用无条件 varying 传递，近镜淡出并补暖金高光提亮
 const DEBRIS_VERT = /* glsl */ `
 varying vec3 vInstCol;
 varying vec3 vNormal;
+varying float vViewDist;
 void main() {
   #ifdef USE_INSTANCING_COLOR
     vInstCol = instanceColor;
@@ -84,6 +92,7 @@ void main() {
   #endif
   vNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
   vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  vViewDist = length(mvPos.xyz);
   gl_Position = projectionMatrix * mvPos;
 }
 `;
@@ -92,27 +101,41 @@ const DEBRIS_FRAG = /* glsl */ `
 precision highp float;
 varying vec3 vInstCol;
 varying vec3 vNormal;
+varying float vViewDist;
 void main() {
-  float rim = 0.55 + 0.65 * abs(vNormal.z);
-  gl_FragColor = vec4(vInstCol * (1.35 * rim), 0.92);
+  float nearFade = smoothstep(2.4, 5.2, vViewDist);
+  float rim = 0.65 + 0.65 * abs(vNormal.z);
+  vec3 warmGlow = vec3(1.0, 0.65, 0.06) * 0.28;
+  gl_FragColor = vec4((vInstCol * 1.48 + warmGlow) * rim, 0.92 * nearFade);
 }
 `;
 
 const ARC_VERT = /* glsl */ `
 attribute float aAlpha;
+attribute float aAcross;
 varying float vAlpha;
+varying float vAcross;
 void main() {
   vAlpha = aAlpha;
+  vAcross = aAcross;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
 
 const ARC_FRAG = /* glsl */ `
 precision highp float;
-uniform vec3 uColorLinear;
+uniform vec3 uCoreLinear;
+uniform vec3 uHaloLinear;
 varying float vAlpha;
+varying float vAcross;
 void main() {
-  gl_FragColor = vec4(uColorLinear * 2.4, clamp(vAlpha, 0.0, 0.96));
+  float dist = abs(vAcross * 2.0 - 1.0);
+  // 双层电弧：极细纯白内芯 + 宽幅淡青外晕（不透明度 0.35）
+  float core = 1.0 - smoothstep(0.0, 0.24, dist);
+  float halo = (1.0 - smoothstep(0.0, 1.0, dist)) * 0.38;
+  vec3 col = uHaloLinear * halo * 1.7 + uCoreLinear * core * 2.4;
+  float a = clamp((halo + core * 0.95) * vAlpha, 0.0, 0.95);
+  gl_FragColor = vec4(col, a);
 }
 `;
 
@@ -144,7 +167,12 @@ function createRibbonMesh(scene, mat) {
   const geo = new THREE.BufferGeometry();
   const positions = new Float32Array(RIBBON_SEGMENTS * 2 * 3);
   const alphas = new Float32Array(RIBBON_SEGMENTS * 2);
+  const across = new Float32Array(RIBBON_SEGMENTS * 2);
   const indices = [];
+  for (let i = 0; i < RIBBON_SEGMENTS; i++) {
+    across[i * 2] = 0;
+    across[i * 2 + 1] = 1;
+  }
   for (let i = 0; i < RIBBON_SEGMENTS - 1; i++) {
     const a = i * 2;
     const b = a + 1;
@@ -154,6 +182,7 @@ function createRibbonMesh(scene, mat) {
   }
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+  geo.setAttribute('aAcross', new THREE.BufferAttribute(across, 1));
   geo.setIndex(indices);
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -234,14 +263,16 @@ export function createVfxPool(scene) {
       ribbon.positions[v0 + 4] = y;
       ribbon.positions[v0 + 5] = z;
 
-      ribbon.alphas[i * 2] = life * 0.78;
-      ribbon.alphas[i * 2 + 1] = life * 0.78;
+      const aFade = Math.pow(life, 1.55) * 0.78;
+      ribbon.alphas[i * 2] = aFade;
+      ribbon.alphas[i * 2 + 1] = aFade;
     }
     ribbon.geo.attributes.position.needsUpdate = true;
     ribbon.geo.attributes.aAlpha.needsUpdate = true;
   }
 
   function stepRibbon(ribbon, tipPos, dt, forwardSpeed) {
+    if (dt <= 0) return;
     if (!ribbon.initialized) {
       fillRibbonAllSlots(ribbon, tipPos);
       return;
@@ -265,15 +296,15 @@ export function createVfxPool(scene) {
     fillRibbonAllSlots(rightRibbon, rightTipPos);
   }
 
-  // 2. 砸地青色磁冲击波扩散环
-  const shockGeo = new THREE.PlaneGeometry(SLAM_WAVE_RADIUS * 2.1, SLAM_WAVE_RADIUS * 2.1);
+  // 2. 砸地青色空心磁冲击波扩散环（0.4s 半径 0→6m 扩散）
+  const shockGeo = new THREE.PlaneGeometry(12.0, 12.0);
   shockGeo.rotateX(-Math.PI / 2);
   const shockMat = configureAlphaSafeBlending(new THREE.ShaderMaterial({
     vertexShader: SHOCKWAVE_VERT,
     fragmentShader: SHOCKWAVE_FRAG,
     uniforms: {
       uProgress: { value: 1.0 },
-      uColorLinear: { value: new THREE.Vector3(0.06, 0.92, 1.0) },
+      uColorLinear: { value: new THREE.Vector3(0.06, 0.90, 1.0) },
     },
     side: THREE.DoubleSide,
   }), 'additive');
@@ -282,26 +313,31 @@ export function createVfxPool(scene) {
   scene.add(shockMesh);
 
   let shockTimer = 0;
-  const shockDuration = 0.42;
+  const shockDuration = 0.40;
   let shockLocalX = 0;
   let shockAnchorDist = 0;
 
-  function emitSlamWave(xLocal, scrollDist) {
-    shockTimer = shockDuration;
+  function emitSlamWave(xLocal, scrollDist, initialProgress = 0.02) {
+    shockTimer = shockDuration * (1 - initialProgress);
     shockLocalX = xLocal;
     shockAnchorDist = scrollDist;
     shockMesh.visible = true;
-    shockMat.uniforms.uProgress.value = 0.02;
+    shockMat.uniforms.uProgress.value = initialProgress;
   }
 
-  // 3. 贴身擦越（Near-Miss）青金高压电弧（折线条带池）
+  // 3. 贴身擦越（Near-Miss）双层有机随机抖动高压电弧（10 段细白芯 + 柔青外晕）
   const arcGeo = new THREE.BufferGeometry();
   const arcTotalVerts = ARC_BOLT_CAP * ARC_VERTS_PER_BOLT * 2;
   const arcPos = new Float32Array(arcTotalVerts * 3);
   const arcAlphas = new Float32Array(arcTotalVerts);
+  const arcAcross = new Float32Array(arcTotalVerts);
   const arcIndices = [];
   for (let b = 0; b < ARC_BOLT_CAP; b++) {
     const base = b * ARC_VERTS_PER_BOLT * 2;
+    for (let s = 0; s < ARC_VERTS_PER_BOLT; s++) {
+      arcAcross[base + s * 2] = 0;
+      arcAcross[base + s * 2 + 1] = 1;
+    }
     for (let s = 0; s < ARC_VERTS_PER_BOLT - 1; s++) {
       const i0 = base + s * 2;
       arcIndices.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
@@ -309,13 +345,15 @@ export function createVfxPool(scene) {
   }
   arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3));
   arcGeo.setAttribute('aAlpha', new THREE.BufferAttribute(arcAlphas, 1));
+  arcGeo.setAttribute('aAcross', new THREE.BufferAttribute(arcAcross, 1));
   arcGeo.setIndex(arcIndices);
 
   const arcMat = configureAlphaSafeBlending(new THREE.ShaderMaterial({
     vertexShader: ARC_VERT,
     fragmentShader: ARC_FRAG,
     uniforms: {
-      uColorLinear: { value: new THREE.Vector3(0.45, 0.96, 1.0) },
+      uCoreLinear: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
+      uHaloLinear: { value: new THREE.Vector3(0.24, 0.90, 1.0) },
     },
     side: THREE.DoubleSide,
   }), 'additive');
@@ -349,7 +387,7 @@ export function createVfxPool(scene) {
   }
 
   // 4. 撞碎障碍霓虹晶屑 InstancedMesh（160 定长池，零 GC）
-  const debrisGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const debrisGeo = new THREE.OctahedronGeometry(0.115, 0);
   const debrisMat = configureAlphaSafeBlending(new THREE.ShaderMaterial({
     vertexShader: DEBRIS_VERT,
     fragmentShader: DEBRIS_FRAG,
@@ -484,15 +522,19 @@ export function createVfxPool(scene) {
       arcDirty = true;
       const lifeRatio = Math.min(1, arcLife[b] / 0.28);
       arcOriginZ[b] += forwardSpeed * dt * 0.22;
-      const sd = arcSeed[b] + Math.floor(time * 48) * 3.1;
+      const frameSalt = Math.floor(time * 60) * 13.7 + arcSeed[b];
       for (let s = 0; s < ARC_VERTS_PER_BOLT; s++) {
         const u = s / (ARC_VERTS_PER_BOLT - 1);
-        const zig = Math.sin(sd + s * 2.9) * 0.24 * Math.sin(u * Math.PI);
-        const zag = Math.cos(sd * 1.3 + s * 3.7) * 0.18 * Math.sin(u * Math.PI);
-        const px = arcOriginX[b] + arcDirX[b] * u + zig;
-        const py = arcOriginY[b] + arcDirY[b] * u + zag;
-        const pz = arcOriginZ[b] + (u - 0.5) * 1.45;
-        const halfW = 0.055 * (0.4 + lifeRatio * 0.6);
+        const env = Math.sin(u * Math.PI);
+        // 非周期哈希伪随机抖动，生成自然不规则高压放电折线
+        const h1 = Math.sin((s + 1) * 127.1 + frameSalt * 311.7) * 43758.5453;
+        const h2 = Math.sin((s + 1) * 269.5 + frameSalt * 183.3) * 28461.2317;
+        const r1 = (h1 - Math.floor(h1)) * 2 - 1;
+        const r2 = (h2 - Math.floor(h2)) * 2 - 1;
+        const px = arcOriginX[b] + arcDirX[b] * u + r1 * 0.16 * env;
+        const py = arcOriginY[b] + arcDirY[b] * u + r2 * 0.26 * env;
+        const pz = arcOriginZ[b] + (u - 0.5) * 1.35 + r1 * 0.12 * env;
+        const halfW = 0.088 * (0.45 + lifeRatio * 0.55);
 
         const idx0 = (baseV + s * 2) * 3;
         arcPos[idx0] = px;
@@ -502,7 +544,7 @@ export function createVfxPool(scene) {
         arcPos[idx0 + 4] = py + halfW;
         arcPos[idx0 + 5] = pz;
 
-        const a = lifeRatio * Math.sin(u * Math.PI);
+        const a = lifeRatio * (0.35 + 0.65 * env);
         arcAlphas[baseV + s * 2] = a;
         arcAlphas[baseV + s * 2 + 1] = a;
       }
@@ -518,7 +560,7 @@ export function createVfxPool(scene) {
     for (let i = 0; i < DEBRIS_CAP; i++) {
       if (!dActive[i]) continue;
       dLife[i] -= dt;
-      if (dLife[i] <= 0) {
+      if (dLife[i] <= 0 || dPz[i] > 4.2) {
         dActive[i] = 0;
         debrisInst.setMatrixAt(i, _zeroMat);
         debrisDirty = true;
@@ -580,8 +622,10 @@ export function createVfxPool(scene) {
     shockMat.dispose();
     arcGeo.dispose();
     arcMat.dispose();
+    debrisInst.dispose();
     debrisGeo.dispose();
     debrisMat.dispose();
+    warpInst.dispose();
     warpGeo.dispose();
     warpMat.dispose();
   }

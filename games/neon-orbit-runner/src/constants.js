@@ -9,7 +9,6 @@ export const MAX_SUBSTEPS = 6;
 
 /** 三车道与轨道几何硬尺度（米） */
 export const LANES = Object.freeze([-2.8, 0, 2.8]);
-export const LANE_WIDTH = 2.8;
 export const TRACK_WIDTH = 10.4;
 export const RAIL_WIDTH = 0.42;
 export const RAIL_HEIGHT = 0.55;
@@ -35,7 +34,6 @@ export const JUMP_BUFFER_TIME = 0.12;
 export const MAX_STEER_ROLL = (28 * Math.PI) / 180;
 
 /** 擦身与 6 秒超光速过载常数 */
-export const BASE_NEARMISS_GAP = 0.65;
 export const HITSTOP_DURATION = 0.028;
 export const HITSTOP_COOLDOWN = 0.18;
 export const HITSTOP_TIME_SCALE = 0.18;
@@ -122,8 +120,6 @@ export const CRAFTS = Object.freeze({
   }),
 });
 
-export const CRAFT_ORDER = Object.freeze(['interceptor', 'striker', 'phantom']);
-
 /** 三大轨道空域色板与常驻光源配置（显示空间天幕 Hex + 线性场景光色） */
 export const ZONES = Object.freeze([
   Object.freeze({
@@ -195,39 +191,42 @@ export const ZONES = Object.freeze([
     neonPrimary: '#93e5ff',
     neonSecondary: '#5eead4',
     trackTint: '#080b14',
-    megaBody: '#060a18',
+    megaBody: '#0e1a2e',
     megaWindow: '#93e5ff',
-    keyColor: '#cfefff',
-    keyIntensity: 2.4,
+    keyColor: '#bfe6ff',
+    keyIntensity: 2.35,
     fillColor: '#3b6bff',
     fillIntensity: 1.0,
     hemiSky: '#0c1d3d',
-    hemiGround: '#05070f',
+    hemiGround: '#081224',
     hemiIntensity: 0.44,
     exposure: 0.96,
     fogColor: '#0e283b',
   }),
 ]);
 
-/** 根据累计行驶里程计算当前空域索引与跨 120m 的平滑过渡权重 */
-export function computeZoneBlend(distance) {
+/** 根据累计行驶里程计算当前空域索引与跨 120m 的平滑过渡权重（支持复用输出对象零 GC） */
+export function computeZoneBlend(distance, out = { fromIdx: 0, toIdx: 0, t: 0, displayIdx: 0 }) {
   const d = Math.max(0, Number(distance) || 0);
   const transitionLen = 120;
   if (d < 800 - transitionLen) {
-    return { fromIdx: 0, toIdx: 0, t: 0, displayIdx: 0 };
+    out.fromIdx = 0; out.toIdx = 0; out.t = 0; out.displayIdx = 0;
+    return out;
   }
   if (d < 800) {
     const u = (d - (800 - transitionLen)) / transitionLen;
-    return { fromIdx: 0, toIdx: 1, t: u * u * (3 - 2 * u), displayIdx: u > 0.5 ? 1 : 0 };
+    out.fromIdx = 0; out.toIdx = 1; out.t = u * u * (3 - 2 * u); out.displayIdx = u > 0.5 ? 1 : 0;
+    return out;
   }
   if (d < 1800 - transitionLen) {
-    return { fromIdx: 1, toIdx: 1, t: 0, displayIdx: 1 };
+    out.fromIdx = 1; out.toIdx = 1; out.t = 0; out.displayIdx = 1;
+    return out;
   }
   if (d < 1800) {
     const u = (d - (1800 - transitionLen)) / transitionLen;
-    return { fromIdx: 1, toIdx: 2, t: u * u * (3 - 2 * u), displayIdx: u > 0.5 ? 2 : 1 };
+    out.fromIdx = 1; out.toIdx = 2; out.t = u * u * (3 - 2 * u); out.displayIdx = u > 0.5 ? 2 : 1;
+    return out;
   }
-  // 超过 3000m 后在三大空域间做平滑大循环
   const cycleDist = d - 1800;
   const segLen = 1200;
   const phase = Math.floor(cycleDist / segLen) % 3;
@@ -235,10 +234,12 @@ export function computeZoneBlend(distance) {
   const curIdx = (2 + phase) % 3;
   const nextIdx = (curIdx + 1) % 3;
   if (inSeg < segLen - transitionLen) {
-    return { fromIdx: curIdx, toIdx: curIdx, t: 0, displayIdx: curIdx };
+    out.fromIdx = curIdx; out.toIdx = curIdx; out.t = 0; out.displayIdx = curIdx;
+    return out;
   }
   const u = (inSeg - (segLen - transitionLen)) / transitionLen;
-  return { fromIdx: curIdx, toIdx: nextIdx, t: u * u * (3 - 2 * u), displayIdx: u > 0.5 ? nextIdx : curIdx };
+  out.fromIdx = curIdx; out.toIdx = nextIdx; out.t = u * u * (3 - 2 * u); out.displayIdx = u > 0.5 ? nextIdx : curIdx;
+  return out;
 }
 
 /** 十六进制颜色转归一化 sRGB 三元组（0..1） */
@@ -248,18 +249,7 @@ export function hexToRgb01(hex) {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-/** 单通道 sRGB 转线性空间（精确 IEC 61966-2-1 分段） */
-export function srgbChannelToLinear(c) {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-/** 十六进制 sRGB 颜色转真线性 RGB 三元组 */
-export function hexToLinearRgb(hex) {
-  const [r, g, b] = hexToRgb01(hex);
-  return [srgbChannelToLinear(r), srgbChannelToLinear(g), srgbChannelToLinear(b)];
-}
-
-/** 兼容初代（schema v1）存档字段并升迁至 V2 结构 */
+/** 校验并归一化本地存档数据，补齐缺失字段与默认涂装 */
 export function migrateSaveState(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const craftId = typeof src.selectedCraft === 'string' && CRAFTS[src.selectedCraft]

@@ -62,9 +62,11 @@ const eventBuf = [];
 let saveData = migrateSaveState(null);
 let currentTheme = sdk?.getTheme?.() || 'dark';
 let paused = Boolean(sdk?.isPaused?.());
+let manualCraftSelected = false;
 let lastZoneDisplayIdx = 0;
 let cameraTransition = 0; // 0 = 机库后 3/4 剪影视角, 1 = 追尾竞速视角
 let camRoll = 0;
+let smashFlash = 0;
 let camOverride = null;
 let animFrameId = 0;
 let lastFrameMs = performance.now();
@@ -76,12 +78,13 @@ let disposed = false;
 let telFrames = 0;
 let telElapsed = 0;
 
-// 热循环复用向量（零 GC）
+// 热循环复用向量与空域混合对象（零 GC）
 const _leftTip = new THREE.Vector3();
 const _rightTip = new THREE.Vector3();
 const _bendZero = {};
 const _bendLook = {};
 const _vfxWorld = { x: 0, y: 0, z: 0 };
+const _zoneBlend = { fromIdx: 0, toIdx: 0, t: 0, displayIdx: 0 };
 
 function smootherstep(x) {
   const t = Math.max(0, Math.min(1, x));
@@ -113,10 +116,10 @@ function selectCraft(craftId, shouldPersist = true) {
   craftRig.getWingTipWorldPositions(_leftTip, _rightTip);
   vfxPool.resetRibbons(_leftTip, _rightTip);
   if (shouldPersist) persistSave();
-  if (paused) syncAndRender(false);
+  if (paused) syncAndRender(false, 0);
 }
 
-function startRun(mode = 'playing', craftId = physState.craftId) {
+function startRun(mode = 'playing', craftId = physState.craftId, keepPaused = false) {
   audio.unlock();
   resetRunnerState(physState, craftId, mode);
   clearEntityPool(entityPool);
@@ -128,14 +131,18 @@ function startRun(mode = 'playing', craftId = physState.craftId) {
     ensureWavesAhead(waveDir, entityPool, physState.distance, physState.speed, physState.simTime);
   }
   craftRig.setCraftVariant(physState.craftId);
+  hud.setSelectedCraft(physState.craftId);
   vfxPool.setRibbonColor(CRAFTS[physState.craftId].ribbonHex);
   craftRig.update(physState, physState.distance, visualTime, stage.lights.thrusterLight);
   craftRig.getWingTipWorldPositions(_leftTip, _rightTip);
   vfxPool.clearAll(_leftTip, _rightTip);
 
+  hud.clearTransientUi();
   hud.setMode(mode);
   hud.syncTelemetry(physState, 0, saveData.bestScore);
-  if (paused) {
+  smashFlash = 0;
+  stage.setSmashFlash(0);
+  if (paused && !keepPaused) {
     setPaused(false);
   }
 }
@@ -147,7 +154,7 @@ function setPaused(nextPaused) {
   if (paused) {
     telFrames = 0;
     telElapsed = 0;
-    syncAndRender(false);
+    syncAndRender(false, 0);
   } else {
     lastFrameMs = performance.now();
   }
@@ -156,13 +163,14 @@ function setPaused(nextPaused) {
 function applyTheme(theme) {
   currentTheme = theme || 'dark';
   hud.applyTheme(currentTheme);
-  // 暂停定格期间切主题立即单帧刷新（R6.2）
-  if (paused) syncAndRender(false);
+  // 暂停定格期间切主题立即零推进单帧刷新（R6.2）
+  if (paused) syncAndRender(false, 0);
 }
 
 const hud = createHudController({
   onSelectCraft: (id) => {
     audio.unlock();
+    manualCraftSelected = true;
     selectCraft(id, true);
     audio.triggerSfx('laneSwitch');
   },
@@ -235,7 +243,7 @@ function handleEvents(events) {
         break;
       case 'rampLaunch':
         audio.triggerSfx('rampLaunch');
-        hud.showFloatingTag('slam', 'ORBIT LAUNCH +100');
+        hud.showFloatingTag('slam', `ORBIT LAUNCH +${Math.round(ev.pts || 100)}`);
         break;
       case 'slamStart':
         audio.triggerSfx('slamStart');
@@ -278,6 +286,7 @@ function handleEvents(events) {
         trackLocalToWorld(ev.x, ev.y, ev.z, physState.distance, _vfxWorld);
         vfxPool.emitSmashDebris(_vfxWorld, getObstacleDebrisColor(ev.kind), 24);
         stage.lights.burstLight.intensity = Math.max(stage.lights.burstLight.intensity, 24.0);
+        smashFlash = 0.85;
         break;
       case 'shieldBreak':
         audio.triggerSfx('shieldBreak');
@@ -341,22 +350,25 @@ function updateCamera(dt) {
     return;
   }
 
-  // 开屏机库→追尾竞速 0.3s smootherstep 过渡
+  // 开屏机库→追尾竞速 0.3s smootherstep 过渡（dt === 0 暂停重绘时不推进）
   const targetTrans = physState.mode === 'hangar' ? 0 : 1;
-  const stepRate = dt / 0.32;
-  if (cameraTransition < targetTrans) cameraTransition = Math.min(1, cameraTransition + stepRate);
-  else if (cameraTransition > targetTrans) cameraTransition = Math.max(0, cameraTransition - stepRate);
+  if (dt > 0) {
+    const stepRate = dt / 0.32;
+    if (cameraTransition < targetTrans) cameraTransition = Math.min(1, cameraTransition + stepRate);
+    else if (cameraTransition > targetTrans) cameraTransition = Math.max(0, cameraTransition - stepRate);
+  }
   const blend = smootherstep(cameraTransition);
 
   sampleTrackBend(0, physState.distance, _bendZero);
   sampleTrackBend(CAM_LOOK_AHEAD_Z, physState.distance, _bendLook);
 
-  // 追尾竞速机位（FOV 62°→80° 过载平顺拉宽）
+  // 追尾竞速机位（FOV 62°→80° 过载平顺拉宽；竖屏窄视口抬高相机并下压视点，确保喷口高于底部面板）
   const od = physState.overdriveMix;
-  const chaseFov = THREE.MathUtils.lerp(CAM_BASE_FOV, CAM_OVERDRIVE_FOV, od);
+  const isPortrait = cam.aspect < 0.85;
+  const chaseFov = THREE.MathUtils.lerp(CAM_BASE_FOV, CAM_OVERDRIVE_FOV, od) + (isPortrait ? 6.0 : 0.0);
   const chaseX = physState.x * 0.62;
-  const chaseY = CAM_BASE_Y + physState.hoverY * 0.34 - od * 0.25;
-  const chaseZ = CAM_BASE_Z + od * 0.45;
+  const chaseY = CAM_BASE_Y + physState.hoverY * 0.34 - od * 0.25 + (isPortrait ? 0.65 : 0.0);
+  const chaseZ = CAM_BASE_Z + od * 0.45 + (isPortrait ? 1.15 : 0.0);
 
   // 开屏机库低机位后 3/4 剪影视角（梭艇稳压在 1:1 落日正前方）
   const hangarFov = 56;
@@ -375,32 +387,38 @@ function updateCamera(dt) {
     THREE.MathUtils.lerp(hangarZ, chaseZ, blend),
   );
 
-  // C01：镜头随轨道内倾与切道压弯做指数阻尼顺倾
-  const targetRoll = (0.45 * _bendZero.bankAngle - 0.16 * physState.steerRoll) * blend;
-  camRoll += (targetRoll - camRoll) * (1 - Math.exp(-Math.max(dt, 0.004) * 7.5));
+  // C01：镜头随轨道内倾与切道压弯做指数阻尼顺倾（暂停重绘 dt===0 时保持定格）
+  if (dt > 0) {
+    const targetRoll = (0.45 * _bendZero.bankAngle - 0.16 * physState.steerRoll) * blend;
+    camRoll += (targetRoll - camRoll) * (1 - Math.exp(-dt * 7.5));
+  }
   cam.up.set(Math.sin(camRoll), Math.cos(camRoll), 0);
 
   const lookX = THREE.MathUtils.lerp(physState.x * 0.35, physState.x * 0.38 + _bendLook.dx * 0.55, blend);
-  const lookY = THREE.MathUtils.lerp(1.05, 1.2 + _bendLook.dy * 0.45 + physState.hoverY * 0.2, blend);
+  const lookY = THREE.MathUtils.lerp(1.05, 1.2 + _bendLook.dy * 0.45 + physState.hoverY * 0.2 - (isPortrait ? 0.95 : 0.0), blend);
   const lookZ = THREE.MathUtils.lerp(-16.0, CAM_LOOK_AHEAD_Z, blend);
   cam.lookAt(lookX, lookY, lookZ);
   cam.updateProjectionMatrix();
 }
 
-function syncAndRender(resetRibbonsFlag = false, frameDt = FIXED_DT) {
-  const zoneBlend = computeZoneBlend(physState.distance);
-  if (physState.mode === 'playing' && zoneBlend.displayIdx !== lastZoneDisplayIdx) {
-    lastZoneDisplayIdx = zoneBlend.displayIdx;
+function syncAndRender(resetRibbonsFlag = false, frameDt = 0) {
+  computeZoneBlend(physState.distance, _zoneBlend);
+  if (physState.mode === 'playing' && _zoneBlend.displayIdx !== lastZoneDisplayIdx) {
+    lastZoneDisplayIdx = _zoneBlend.displayIdx;
     hud.showZoneBanner(lastZoneDisplayIdx);
   }
 
-  stage.updateAtmosphere(zoneBlend, physState.overdriveMix, visualTime, currentTheme);
-  // 过载爆发常驻点光指数衰减（零 add/remove）
+  stage.updateAtmosphere(_zoneBlend, physState.overdriveMix, visualTime, currentTheme);
   stage.lights.burstLight.position.set(physState.x, 1.45 + physState.hoverY, -2.0);
-  stage.lights.burstLight.intensity *= Math.exp(-frameDt * 6.0);
-  if (stage.lights.burstLight.intensity < 0.002) stage.lights.burstLight.intensity = 0.001;
+  if (frameDt > 0) {
+    stage.lights.burstLight.intensity *= Math.exp(-frameDt * 6.0);
+    if (stage.lights.burstLight.intensity < 0.002) stage.lights.burstLight.intensity = 0.001;
+    smashFlash *= Math.exp(-frameDt * 18.0);
+    if (smashFlash < 0.005) smashFlash = 0;
+  }
+  stage.setSmashFlash(smashFlash);
 
-  trackSys.update(physState.distance, zoneBlend, physState.overdriveMix, visualTime);
+  trackSys.update(physState.distance, _zoneBlend, physState.overdriveMix, visualTime);
   craftRig.update(physState, physState.distance, visualTime, stage.lights.thrusterLight);
   obstacleVis.syncFromPool(entityPool, physState.distance, visualTime);
 
@@ -409,7 +427,7 @@ function syncAndRender(resetRibbonsFlag = false, frameDt = FIXED_DT) {
   craftRig.getWingTipWorldPositions(_leftTip, _rightTip);
   if (resetRibbonsFlag) {
     vfxPool.resetRibbons(_leftTip, _rightTip);
-  } else {
+  } else if (frameDt > 0) {
     vfxPool.update(
       frameDt,
       _leftTip,
@@ -423,9 +441,10 @@ function syncAndRender(resetRibbonsFlag = false, frameDt = FIXED_DT) {
   }
 
   stage.renderFrame();
-  hud.syncTelemetry(physState, zoneBlend.displayIdx, saveData.bestScore);
+  hud.syncTelemetry(physState, _zoneBlend.displayIdx, saveData.bestScore);
 }
 
+/** 确定性固定子步快进：逐子步推进物理、相机、翼尖条带与粒子，避免大步长冲毁条带寿命 */
 function stepFixed(substeps) {
   for (let i = 0; i < substeps; i++) {
     eventBuf.length = 0;
@@ -435,8 +454,23 @@ function stepFixed(substeps) {
     }
     if (eventBuf.length > 0) handleEvents(eventBuf);
     visualTime += FIXED_DT;
+    stage.lights.burstLight.intensity *= Math.exp(-FIXED_DT * 6.0);
+    if (stage.lights.burstLight.intensity < 0.002) stage.lights.burstLight.intensity = 0.001;
+    craftRig.update(physState, physState.distance, visualTime, stage.lights.thrusterLight);
+    updateCamera(FIXED_DT);
+    craftRig.getWingTipWorldPositions(_leftTip, _rightTip);
+    vfxPool.update(
+      FIXED_DT,
+      _leftTip,
+      _rightTip,
+      physState.distance,
+      physState.speed,
+      physState.overdriveMix,
+      stage.camera.position,
+      visualTime,
+    );
   }
-  syncAndRender(false, substeps * FIXED_DT);
+  syncAndRender(false, 0);
 }
 
 // 键盘绑定（保留 F11 给平台沉浸全屏，不吞系统组合键）
@@ -460,9 +494,9 @@ function onKeyDown(e) {
   }
 
   if (physState.mode === 'hangar') {
-    if (e.code === 'Digit1') { selectCraft('interceptor', true); return; }
-    if (e.code === 'Digit2') { selectCraft('striker', true); return; }
-    if (e.code === 'Digit3') { selectCraft('phantom', true); return; }
+    if (e.code === 'Digit1') { manualCraftSelected = true; selectCraft('interceptor', true); return; }
+    if (e.code === 'Digit2') { manualCraftSelected = true; selectCraft('striker', true); return; }
+    if (e.code === 'Digit3') { manualCraftSelected = true; selectCraft('phantom', true); return; }
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       startRun('playing');
@@ -500,7 +534,7 @@ function onKeyDown(e) {
 
 function onResize() {
   stage.resize();
-  if (paused) syncAndRender(false);
+  if (paused) syncAndRender(false, 0);
 }
 
 window.addEventListener('keydown', onKeyDown);
@@ -531,8 +565,8 @@ if (sdk) {
     saveData.totalCrystals = Math.max(saveData.totalCrystals, migrated.totalCrystals);
     saveData.bestNearMisses = Math.max(saveData.bestNearMisses, migrated.bestNearMisses);
     saveData.bestCombo = Math.max(saveData.bestCombo, migrated.bestCombo);
-    // 仅在开屏机库态自动套用上次保存的涂装
-    if (physState.mode === 'hangar' && CRAFTS[migrated.selectedCraft]) {
+    // 仅在玩家尚未手动选机且仍处于机库态时套用存档涂装
+    if (!manualCraftSelected && physState.mode === 'hangar' && CRAFTS[migrated.selectedCraft]) {
       selectCraft(migrated.selectedCraft, false);
     }
     hud.syncTelemetry(physState, lastZoneDisplayIdx, saveData.bestScore);
@@ -543,6 +577,7 @@ if (sdk) {
 installDebugHook({
   state: physState,
   pool: entityPool,
+  waveDir,
   vfx: vfxPool,
   craft: craftRig,
   hud,
@@ -550,11 +585,17 @@ installDebugHook({
   stepFixed,
   setPaused,
   setTheme: applyTheme,
+  snapCamera: (mode) => {
+    cameraTransition = mode === 'hangar' ? 0 : 1;
+    camRoll = 0;
+  },
+  syncZoneCursor: (idx) => { lastZoneDisplayIdx = idx; },
+  triggerSmashFlash: (val) => { smashFlash = val; stage.setSmashFlash(val); },
   setCameraOverride: (ov) => { camOverride = ov; },
-  resetRun: (craftId, mode) => startRun(mode, craftId),
+  resetRun: (craftId, mode) => startRun(mode, craftId, true),
   getSnapshot: () => ({
     mode: physState.mode,
-    zoneIdx: computeZoneBlend(physState.distance).displayIdx,
+    zoneIdx: computeZoneBlend(physState.distance, _zoneBlend).displayIdx,
     craftId: physState.craftId,
     distance: Math.round(physState.distance * 10) / 10,
     speedKmh: Math.round(physState.speed * 10),
@@ -610,11 +651,11 @@ function tick(now) {
     accumDt = 0;
   }
 
-  const zoneBlend = computeZoneBlend(physState.distance);
+  computeZoneBlend(physState.distance, _zoneBlend);
   audio.updateLoop(
     physState.speedNorm,
     physState.hoverY,
-    zoneBlend.displayIdx,
+    _zoneBlend.displayIdx,
     physState.overdriveMix,
     physState.mode,
     dt,

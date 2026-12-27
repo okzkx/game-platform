@@ -19,68 +19,63 @@ import { TRACK_BEND_GLSL, computeTrackPhases, sampleTrackBend } from './trackMat
 function createCarbonDeckTextures(maxAnisotropy) {
   const size = 1024;
 
-  // 1. 碳纤颜色图（底色 #0b0e16，32px 2×2 斜纹编织 + 金属面板接缝）
+  // 1. 精致细腻 3K 斜纹碳纤底图（低微对比度深玄武基调，杜绝大块灰黑棋盘感）
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = size;
   albedoCanvas.height = size;
   const aCtx = albedoCanvas.getContext('2d');
-  aCtx.fillStyle = '#0b0e16';
+  aCtx.fillStyle = '#090c14';
   aCtx.fillRect(0, 0, size, size);
 
-  const cell = 16;
+  const cell = 8;
   for (let y = 0; y < size; y += cell) {
     for (let x = 0; x < size; x += cell) {
       const diag = ((x / cell) + (y / cell)) & 3;
-      if (diag === 0) {
-        aCtx.fillStyle = '#151b2b';
-      } else if (diag === 1) {
-        aCtx.fillStyle = '#101522';
-      } else if (diag === 2) {
-        aCtx.fillStyle = '#0a0d16';
-      } else {
-        aCtx.fillStyle = '#121827';
-      }
-      aCtx.fillRect(x, y, cell - 1, cell - 1);
+      if (diag === 0) aCtx.fillStyle = '#111624';
+      else if (diag === 1) aCtx.fillStyle = '#0c101b';
+      else if (diag === 2) aCtx.fillStyle = '#080b13';
+      else aCtx.fillStyle = '#0e1320';
+      aCtx.fillRect(x, y, cell, cell);
     }
   }
 
-  // 三车道略微提亮的磁浮导流金属带
+  // 三车道微哑光磁浮金属槽（克制提亮，防止镜面过曝）
   const laneCentersU = [(0.5 - 2.8 / TRACK_WIDTH), 0.5, (0.5 + 2.8 / TRACK_WIDTH)];
   for (const u of laneCentersU) {
     const cx = u * size;
-    const grad = aCtx.createLinearGradient(cx - 56, 0, cx + 56, 0);
-    grad.addColorStop(0, 'rgba(30, 44, 72, 0)');
-    grad.addColorStop(0.5, 'rgba(42, 66, 108, 0.26)');
-    grad.addColorStop(1, 'rgba(30, 44, 72, 0)');
+    const grad = aCtx.createLinearGradient(cx - 50, 0, cx + 50, 0);
+    grad.addColorStop(0, 'rgba(20, 32, 56, 0)');
+    grad.addColorStop(0.5, 'rgba(26, 42, 72, 0.22)');
+    grad.addColorStop(1, 'rgba(20, 32, 56, 0)');
     aCtx.fillStyle = grad;
-    aCtx.fillRect(cx - 56, 0, 112, size);
+    aCtx.fillRect(cx - 50, 0, 100, size);
   }
 
-  // 横向板缝（每 256px 一道深色接缝配细高光边）
+  // 横向板缝（每 256px 一道暗接缝配微弱冷金属边）
   for (let y = 0; y < size; y += 256) {
-    aCtx.fillStyle = '#05070d';
-    aCtx.fillRect(0, y, size, 5);
-    aCtx.fillStyle = 'rgba(130, 175, 230, 0.14)';
-    aCtx.fillRect(0, y + 5, size, 2);
+    aCtx.fillStyle = '#04060b';
+    aCtx.fillRect(0, y, size, 4);
+    aCtx.fillStyle = 'rgba(110, 165, 225, 0.12)';
+    aCtx.fillRect(0, y + 4, size, 2);
   }
 
-  // 2. 粗糙度图（碳纤 0.34 左右，车道金属槽 0.16 高反光）
+  // 2. 粗糙度图（整体哑缎碳纤 0.60~0.72，车道槽 0.46，保留柔和反光绝不冲白）
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = size;
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d');
-  rCtx.fillStyle = 'rgb(96,96,96)';
+  rCtx.fillStyle = 'rgb(166,166,166)';
   rCtx.fillRect(0, 0, size, size);
   for (let y = 0; y < size; y += cell) {
     for (let x = 0; x < size; x += cell) {
-      const v = (((x / cell) + (y / cell)) & 1) ? 74 : 108;
+      const v = (((x / cell) + (y / cell)) & 1) ? 152 : 178;
       rCtx.fillStyle = `rgb(${v},${v},${v})`;
-      rCtx.fillRect(x, y, cell - 1, cell - 1);
+      rCtx.fillRect(x, y, cell, cell);
     }
   }
   for (const u of laneCentersU) {
-    rCtx.fillStyle = 'rgb(42,42,42)';
-    rCtx.fillRect(u * size - 26, 0, 52, size);
+    rCtx.fillStyle = 'rgb(122,122,122)';
+    rCtx.fillRect(u * size - 24, 0, 48, size);
   }
 
   // 3. 发光车道分界槽与外缘警示箭纹（纯白灰度图，运行时乘以空域霓虹色）
@@ -126,7 +121,7 @@ function createCarbonDeckTextures(maxAnisotropy) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(1, 14);
-    tex.anisotropy = Math.min(maxAnisotropy || 4, 8);
+    tex.anisotropy = Math.max(1, maxAnisotropy || 8);
     if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
@@ -139,8 +134,8 @@ function createCarbonDeckTextures(maxAnisotropy) {
   };
 }
 
-/** 为轨道本体/护轨 PBR 材质注入同源微弧偏折、法线内倾旋转与远端淡出（C07） */
-function patchMaterialWithTrackBend(mat, sharedTrackPhasesUniform, cacheKey) {
+/** 为轨道本体/护轨 PBR 材质注入同源微弧偏折、法线内倾旋转、中远距碳纤抗摩尔纹平滑与远端淡出（C07） */
+function patchMaterialWithTrackBend(mat, sharedTrackPhasesUniform, cacheKey, dampMoire = false) {
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTrackPhases = sharedTrackPhasesUniform;
@@ -176,14 +171,24 @@ vBendZ = position.z;`,
         '#include <common>',
         `#include <common>
 varying float vBendZ;`,
-      )
-      .replace(
-        '#include <dithering_fragment>',
-        `#include <dithering_fragment>
+      );
+
+    if (dampMoire) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+float _moireFade = smoothstep(22.0, 96.0, -vBendZ);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008, 0.011, 0.020), _moireFade * 0.88);`,
+      );
+    }
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `#include <dithering_fragment>
 float _farFade = 1.0 - smoothstep(112.0, 146.0, -vBendZ);
 gl_FragColor.rgb *= _farFade;
 gl_FragColor.a = _farFade;`,
-      );
+    );
   };
   return mat;
 }
@@ -244,13 +249,14 @@ export function createTrackSystem(scene, maxAnisotropy = 8) {
       roughnessMap: roughTex,
       emissiveMap: emissiveTex,
       emissive: new THREE.Color('#22d3ee'),
-      emissiveIntensity: 1.55,
-      metalness: 0.52,
-      roughness: 0.72,
-      envMapIntensity: 0.58,
+      emissiveIntensity: 1.38,
+      metalness: 0.30,
+      roughness: 0.88,
+      envMapIntensity: 0.42,
     }),
     trackPhasesUniform,
     'nor-deck-bend-v2',
+    true,
   );
   const deckMesh = new THREE.Mesh(deckGeo, deckMat);
   deckMesh.frustumCulled = false;
@@ -407,12 +413,16 @@ export function createTrackSystem(scene, maxAnisotropy = 8) {
     megaSpecs.push({ side, w, h, d, xOff, yBase, zSlot });
   }
 
-  // 预分配热循环临时对象（零 GC）
+  // 预解析三空域静态色板与热循环复用对象（零 GC）
+  const zoneColorCache = ZONES.map((z) => ({
+    neonPrimary: new THREE.Color(z.neonPrimary),
+    neonSecondary: new THREE.Color(z.neonSecondary),
+    megaBody: new THREE.Color(z.megaBody),
+    megaWindow: new THREE.Color(z.megaWindow),
+  }));
   const _phases = { px1: 0, px2: 0, py1: 0, py2: 0 };
   const _bend = {};
   const _dummy = new THREE.Object3D();
-  const _colA = new THREE.Color();
-  const _colB = new THREE.Color();
   const _odCol = new THREE.Color('#7df9ff');
   const _odSec = new THREE.Color('#fbbf24');
 
@@ -420,38 +430,27 @@ export function createTrackSystem(scene, maxAnisotropy = 8) {
     computeTrackPhases(scrollDist, _phases);
     trackPhasesUniform.value.set(_phases.px1, _phases.px2, _phases.py1, _phases.py2);
 
-    // 碳纤轨面 UV 按真实行驶里程平滑卷动（14 次重复覆盖 164m）
     const uvPerMeter = 14 / trackLength;
     const vOffset = (scrollDist * uvPerMeter) % 1;
     albedoTex.offset.y = -vOffset;
     roughTex.offset.y = -vOffset;
     emissiveTex.offset.y = -vOffset;
 
-    const za = ZONES[zoneBlend.fromIdx];
-    const zb = ZONES[zoneBlend.toIdx];
+    const za = zoneColorCache[zoneBlend.fromIdx];
+    const zb = zoneColorCache[zoneBlend.toIdx];
     const t = zoneBlend.t;
 
-    // 霓虹车道与护轨光条随空域与过载动态演变
-    _colA.set(za.neonPrimary);
-    _colB.set(zb.neonPrimary);
-    deckMat.emissive.lerpColors(_colA, _colB, t).lerp(_odCol, overdriveMix * 0.65);
-    deckMat.emissiveIntensity = 1.48 + overdriveMix * 0.85 + Math.sin(time * 4.0) * 0.08;
+    deckMat.emissive.lerpColors(za.neonPrimary, zb.neonPrimary, t).lerp(_odCol, overdriveMix * 0.65);
+    deckMat.emissiveIntensity = 1.32 + overdriveMix * 0.72 + Math.sin(time * 4.0) * 0.06;
 
-    _colA.set(za.neonSecondary);
-    _colB.set(zb.neonSecondary);
-    stripMat.emissive.lerpColors(_colA, _colB, t).lerp(_odSec, overdriveMix * 0.72);
-    stripMat.emissiveIntensity = 2.15 + overdriveMix * 1.1;
+    stripMat.emissive.lerpColors(za.neonSecondary, zb.neonSecondary, t).lerp(_odSec, overdriveMix * 0.72);
+    stripMat.emissiveIntensity = 1.95 + overdriveMix * 0.95;
 
     pylonGlowMat.emissive.copy(deckMat.emissive);
-    pylonGlowMat.emissiveIntensity = 2.0 + overdriveMix * 1.15;
+    pylonGlowMat.emissiveIntensity = 1.85 + overdriveMix * 1.0;
 
-    _colA.set(za.megaBody);
-    _colB.set(zb.megaBody);
-    megaMat.color.lerpColors(_colA, _colB, t);
-
-    _colA.set(za.megaWindow);
-    _colB.set(zb.megaWindow);
-    megaWinMat.emissive.lerpColors(_colA, _colB, t).lerp(_odCol, overdriveMix * 0.5);
+    megaMat.color.lerpColors(za.megaBody, zb.megaBody, t);
+    megaWinMat.emissive.lerpColors(za.megaWindow, zb.megaWindow, t).lerp(_odCol, overdriveMix * 0.5);
 
     // 更新 14 对开口磁浮龙门立柱（与微弧轨面同源内倾）
     const archPhase = scrollDist % ARCH_SPACING;
@@ -534,12 +533,16 @@ export function createTrackSystem(scene, maxAnisotropy = 8) {
     stripMat.dispose();
     keelGeo.dispose();
     keelMat.dispose();
+    pylonInst.dispose();
     pylonGeo.dispose();
     pylonMat.dispose();
+    pylonGlowInst.dispose();
     pylonGlowGeo.dispose();
     pylonGlowMat.dispose();
+    megaInst.dispose();
     megaGeo.dispose();
     megaMat.dispose();
+    megaWinInst.dispose();
     megaWinGeo.dispose();
     megaWinMat.dispose();
   }

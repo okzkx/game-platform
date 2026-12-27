@@ -101,7 +101,7 @@ export function trackLocalToWorld(xLocal, yLocal, z, scrollDist, outPos = { x: 0
 }
 
 /**
- * 与 CPU sampleTrackBend / trackLocalToWorld 逐字同源的 GLSL 顶点偏折代码片段。
+ * 与 CPU sampleTrackBend / trackLocalToWorld 逐字同源的 GLSL 顶点偏折代码片段（由 BEND_PARAMS 单源生成）。
  * uniform vec4 uTrackPhases = vec4(px1, px2, py1, py2)。
  */
 export const TRACK_BEND_GLSL = /* glsl */ `
@@ -114,10 +114,10 @@ vec3 applyTrackBend(vec3 localPos, out float outBank) {
   float py1 = uTrackPhases.z;
   float py2 = uTrackPhases.w;
 
-  float ax1 = 6.2;  float wx1 = 0.0145;
-  float ax2 = 2.1;  float wx2 = 0.029;
-  float ay1 = 2.6;  float wy1 = 0.017;
-  float ay2 = 0.95; float wy2 = 0.033;
+  float ax1 = ${BEND_PARAMS.ax1.toFixed(4)};  float wx1 = ${BEND_PARAMS.wx1.toFixed(6)};
+  float ax2 = ${BEND_PARAMS.ax2.toFixed(4)};  float wx2 = ${BEND_PARAMS.wx2.toFixed(6)};
+  float ay1 = ${BEND_PARAMS.ay1.toFixed(4)};  float wy1 = ${BEND_PARAMS.wy1.toFixed(6)};
+  float ay2 = ${BEND_PARAMS.ay2.toFixed(4)};  float wy2 = ${BEND_PARAMS.wy2.toFixed(6)};
 
   float a1 = px1 - wx1 * z;
   float a2 = px2 - wx2 * z;
@@ -132,14 +132,14 @@ vec3 applyTrackBend(vec3 localPos, out float outBank) {
   float xz = ax1 * sin(a1) + ax2 * sin(a2);
   float yz = ay1 * sin(b1) + ay2 * cos(b2);
 
-  float u = z / 85.0;
+  float u = z / ${BEND_PARAMS.envScale.toFixed(2)};
   float env = 1.0 / (1.0 + u * u);
 
   float dx = (xz - x0 - z * dx0) * env;
   float dy = (yz - y0 - z * dy0) * env;
 
   float curvatureX = -(ax1 * wx1 * wx1 * sin(a1) + ax2 * wx2 * wx2 * sin(a2));
-  outBank = clamp(4.2 * curvatureX, -0.16, 0.16);
+  outBank = clamp(${BEND_PARAMS.bankGain.toFixed(3)} * curvatureX, -${BEND_PARAMS.maxBank.toFixed(3)}, ${BEND_PARAMS.maxBank.toFixed(3)});
 
   float cb = cos(outBank);
   float sb = sin(outBank);

@@ -402,15 +402,17 @@ export function stepRunnerSubstep(state, input, pool, dt, outEvents) {
       continue;
     }
 
-    // --- 断轨飞跃跳板（RAMP）---
+    // --- 断轨飞跃跳板（RAMP：单次触发锁 + 兼容提前起跳高度容差，防重复连发与误坠渊）---
     if (kind === ENTITY_KIND.RAMP) {
-      if (zOverlap && xGap < 0.2 && state.hoverY < 1.15) {
-        state.velY = RAMP_JUMP_VEL;
+      if (!pool.nearMissDone[i] && zOverlap && xGap < 0.2 && state.hoverY < 2.8) {
+        pool.nearMissDone[i] = 1;
+        state.velY = Math.max(state.velY, RAMP_JUMP_VEL);
         state.grounded = false;
         state.isSlamming = false;
         state.coyoteTimer = 0;
-        state.score += 100 * state.combo;
-        outEvents.push({ type: 'rampLaunch', x: state.x, z });
+        const pts = 100 * state.combo * (state.overdriveActive ? 2 : 1);
+        state.score += pts;
+        outEvents.push({ type: 'rampLaunch', x: state.x, z, pts });
       }
       continue;
     }

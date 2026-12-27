@@ -107,11 +107,11 @@ varying vec3 vLocalPos;
 
 void main() {
   float ndv = clamp(dot(normalize(vViewNormal), normalize(vViewDir)), 0.0, 1.0);
-  float fresnel = pow(1.0 - ndv, 2.8);
-  // 细微纵向能量流动波纹（保持高级工业感，不做廉价网格）
-  float scan = 0.86 + 0.14 * sin(vLocalPos.z * 11.0 - uTime * 9.0);
-  float alpha = clamp((0.035 + fresnel * 0.92) * scan * uOpacity, 0.0, 0.92);
-  vec3 col = mix(uColorLinear, uRimLinear, fresnel) * (0.45 + fresnel * 2.1) * scan;
+  float fresnel = pow(1.0 - ndv, 3.1);
+  // 细微纵向能量流动波纹，中心透明 <=0.08 严守保漆色红线（C02）
+  float scan = 0.88 + 0.12 * sin(vLocalPos.z * 11.0 - uTime * 9.0);
+  float alpha = clamp((0.014 + fresnel * 0.88) * scan * uOpacity, 0.0, 0.90);
+  vec3 col = mix(uColorLinear, uRimLinear, fresnel) * (0.28 + fresnel * 2.15) * scan;
   gl_FragColor = vec4(col, alpha);
 }
 `;
@@ -286,15 +286,24 @@ export function createCraftRig(scene, initialVariant = 'interceptor') {
   bodyTilt.add(rightFinPivot);
   addPart(createTailFinGeo(1), secondaryMat, [0, 0, 0], [0, 0, 0], rightFinPivot);
 
-  // 24-27. 双后置钛金矢量喷口环 + 内部炙热加力环
+  // 24-27. 双后置钛金矢量喷口环 + 内部自发光炙热燃烧室核 + 外缘加力环
   const nozzleOuterGeo = new THREE.CylinderGeometry(0.145, 0.17, 0.34, 14);
   nozzleOuterGeo.rotateX(Math.PI / 2);
+  const nozzleCoreMat = trackMat(new THREE.MeshStandardMaterial({
+    color: '#ff4d2a',
+    emissive: new THREE.Color('#ff8c2e'),
+    emissiveIntensity: 2.6,
+    roughness: 0.2,
+  }));
+  const nozzleCoreGeo = new THREE.CircleGeometry(0.115, 14);
   const nozzleRingGeo = new THREE.TorusGeometry(0.125, 0.024, 8, 18);
   for (const side of [-1, 1]) {
     addPart(nozzleOuterGeo.clone(), titaniumMat, [side * 0.20, 0.24, 1.24]);
+    addPart(nozzleCoreGeo.clone(), nozzleCoreMat, [side * 0.20, 0.24, 1.38]);
     addPart(nozzleRingGeo.clone(), neonTrimMat, [side * 0.20, 0.24, 1.40]);
   }
   nozzleOuterGeo.dispose();
+  nozzleCoreGeo.dispose();
   nozzleRingGeo.dispose();
 
   // 28. 腹底 4 组反重力磁浮发光投影环
@@ -347,9 +356,9 @@ export function createCraftRig(scene, initialVariant = 'interceptor') {
     flameMeshes.push(outer, core);
   }
 
-  // C02：包裹全翼展与尾翼外包盒 +12% 的正面纯菲涅耳护盾/过载椭球
+  // C02/C05：完整包裹全翼展、双斜垂尾顶端与机鼻探针外包盒（外扩 >12%）的正面纯菲涅耳护盾椭球
   const shieldGeo = trackGeo(new THREE.SphereGeometry(1.0, 28, 20));
-  shieldGeo.scale(1.06, 0.56, 1.74);
+  shieldGeo.scale(1.22, 0.68, 2.18);
   const shieldMat = trackMat(configureAlphaSafeBlending(new THREE.ShaderMaterial({
     vertexShader: FRESNEL_SHIELD_VERT,
     fragmentShader: FRESNEL_SHIELD_FRAG,
@@ -362,7 +371,7 @@ export function createCraftRig(scene, initialVariant = 'interceptor') {
     side: THREE.FrontSide, // C02 硬红线：仅正面，中心透明 <=0.1 保机身原漆
   }), 'additive'));
   const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
-  shieldMesh.position.set(0, 0.28, 0.02);
+  shieldMesh.position.set(0, 0.39, -0.08);
   shieldMesh.visible = false;
   bodyTilt.add(shieldMesh);
 
@@ -412,9 +421,9 @@ export function createCraftRig(scene, initialVariant = 'interceptor') {
       0,
     );
 
-    // 机身压弯侧倾（28°）+ 路面内倾 + 跃升俯仰
+    // 机身压弯侧倾（28°）+ 同向偏航（机鼻朝 -Z，右倾 steerRoll<0 时绕 Y 负转朝右）+ 跃升俯仰
     const pitch = THREE.MathUtils.clamp(physState.velY * 0.017, -0.34, 0.34);
-    bodyTilt.rotation.set(pitch, -physState.steerRoll * 0.18, -_bend.bankAngle + physState.steerRoll);
+    bodyTilt.rotation.set(pitch, physState.steerRoll * 0.18, -_bend.bankAngle + physState.steerRoll);
 
     // 偏航垂尾随切道角偏转，重力砸地时背部减速翼瞬间抬起
     const yawDeflect = THREE.MathUtils.clamp(physState.steerRoll * 0.55, -0.32, 0.32);

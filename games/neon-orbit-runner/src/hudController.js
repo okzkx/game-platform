@@ -68,6 +68,7 @@ export function createHudController(callbacks) {
     magnetTxt: '',
     odPct: -1,
     odState: '',
+    odLabelTxt: '',
   };
 
   let bannerTimer = null;
@@ -172,6 +173,15 @@ export function createHudController(callbacks) {
     document.documentElement.dataset.gpTheme = theme || 'dark';
   }
 
+  function clearTransientUi() {
+    if (bannerTimer) {
+      window.clearTimeout(bannerTimer);
+      bannerTimer = null;
+    }
+    zoneBanner.classList.remove('show');
+    if (floatFeed) floatFeed.innerHTML = '';
+  }
+
   function showZoneBanner(zoneIdx) {
     const z = ZONES[zoneIdx] || ZONES[0];
     zoneBanner.textContent = `ENTERING ${z.code} · ${z.cnName}`;
@@ -179,12 +189,12 @@ export function createHudController(callbacks) {
     if (bannerTimer) window.clearTimeout(bannerTimer);
     bannerTimer = window.setTimeout(() => {
       zoneBanner.classList.remove('show');
-    }, 2200);
+    }, 2400);
   }
 
   function showFloatingTag(kind, text) {
     if (!floatFeed) return;
-    while (floatFeed.childElementCount >= 3) {
+    while (floatFeed.childElementCount >= 2) {
       floatFeed.removeChild(floatFeed.firstElementChild);
     }
     const el = document.createElement('div');
@@ -258,18 +268,24 @@ export function createHudController(callbacks) {
       }
     }
 
-    // 超光速过载槽（左低右高充能 / 激活期剩余时间平滑回落）
+    // 超光速过载槽（左低右高充能 / 激活期剩余时间平滑回落，带文本脏值比对）
     let pct = 0;
     let odState = 'charging';
+    let labelTxt = '';
     if (physState.overdriveActive) {
       const rem = Math.max(0, OVERDRIVE_DURATION - physState.overdriveElapsed);
       pct = Math.round((rem / OVERDRIVE_DURATION) * 100);
       odState = 'active';
-      odLabel.textContent = `${rem.toFixed(1)}s`;
+      labelTxt = `${rem.toFixed(1)}s`;
     } else {
       pct = Math.round(physState.overdriveCharge * 100);
       odState = pct >= 100 ? 'ready' : 'charging';
-      if (pct !== cache.odPct) odLabel.textContent = `${pct}%`;
+      labelTxt = `${pct}%`;
+    }
+
+    if (labelTxt !== cache.odLabelTxt) {
+      cache.odLabelTxt = labelTxt;
+      odLabel.textContent = labelTxt;
     }
 
     if (pct !== cache.odPct) {
@@ -303,6 +319,7 @@ export function createHudController(callbacks) {
     setPaused,
     setAudioMuted,
     applyTheme,
+    clearTransientUi,
     showZoneBanner,
     showFloatingTag,
     syncTelemetry,
