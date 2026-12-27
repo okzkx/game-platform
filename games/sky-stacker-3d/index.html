@@ -1,40 +1,139 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>浮空积木塔 · Sky Stacker 3D</title>
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "/__shared__/three/three.module.min.js"
-        }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>浮空积木塔 · Sky Stacker 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/__shared__/three/three.module.min.js"
       }
-    </script>
-    <link rel="stylesheet" href="./style.css" />
-  </head>
-  <body>
-    <div id="canvas-wrap"></div>
+    }
+  </script>
+</head>
+<body data-ink="dark" data-phase="title" data-theme="light">
+  <div id="stage" aria-label="浮空积木塔 3D 舞台"></div>
 
-    <div class="hud">
-      <div class="score-block">
-        <span class="sub">当前高度 / 得分</span>
-        <strong id="layers">0</strong>
-        <span class="sub" id="score-sub">0 分 · 最高 0 层</span>
+  <div id="hud" class="hud-layer" aria-live="polite">
+    <!-- 左上角极轻海拔与得分铭牌 -->
+    <div class="hud-corner hud-top-left" data-hud-interactive="true">
+      <div class="score-pill" id="scorePill">
+        <span class="pill-k">SCORE</span>
+        <span class="pill-v" id="scoreVal">0</span>
       </div>
-      <div class="perfect-toast" id="perfect-toast">PERFECT ×2</div>
-    </div>
-
-    <div class="overlay" id="overlay">
-      <div class="card">
-        <div class="tag">THREE.JS 等距 3D · 节奏堆叠</div>
-        <h1 id="title">浮空积木塔</h1>
-        <p id="desc">点击屏幕或按 Space 精准落块，连续完美对齐可奏响升调和弦并拓宽塔面。</p>
-        <div class="result" id="result" style="display:none"></div>
-        <button id="play-btn" type="button">▶ 开始搭塔 (Space)</button>
+      <div class="streak-pill hidden" id="streakPill">
+        <span class="streak-dot"></span>
+        <span id="streakVal">PERFECT ×0</span>
       </div>
     </div>
 
-    <script type="module" src="./game.js"></script>
-  </body>
+    <!-- 顶部居中手账衬线大字层数与标题 -->
+    <header class="hud-top-center">
+      <div class="title-block" id="titleBlock">
+        <p class="eyebrow">MONUMENTAL CERAMIC EDITION</p>
+        <h1 class="main-title">SKY STACKER</h1>
+        <p class="sub-title">浮空积木塔 · 点击画布或按 <kbd>SPACE</kbd> 落块</p>
+      </div>
+
+      <div class="play-counter hidden" id="playCounter">
+        <div class="layer-num" id="layerNum">0</div>
+        <div class="altitude-tag" id="altitudeTag">ALTITUDE · 晨光暖纸</div>
+      </div>
+
+      <div class="fever-ribbon hidden" id="feverRibbon">✦ GOLDEN FEVER ×2</div>
+      <div class="callout-slot" id="calloutSlot" aria-hidden="true"></div>
+    </header>
+
+    <!-- 右上角紧凑工具胶囊与最佳纪录 -->
+    <div class="hud-corner hud-top-right" data-hud-interactive="true">
+      <div class="best-pill" id="bestPill" title="历史最高层数">
+        <span class="pill-k">BEST</span>
+        <span class="pill-v" id="bestVal">0</span>
+      </div>
+      <div class="tool-group">
+        <button type="button" class="icon-btn" id="btnGuide" title="切换对齐投影辅助线 (G)" aria-pressed="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <rect x="4" y="4" width="12" height="12" stroke-dasharray="2.5 2.2" rx="1.5" />
+            <circle cx="10" cy="10" r="1.4" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnMute" title="静音 / 取消静音 (M)" aria-pressed="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8.2h2.8L10.5 5v10l-3.7-3.2H4z" />
+            <path class="vol-wave" d="M13.3 7.5a3.6 3.6 0 0 1 0 5M15.4 5.5a6.4 6.4 0 0 1 0 9" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnPause" title="暂停 / 继续 (P)" aria-pressed="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M7.5 5.5v9M12.5 5.5v9" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnRestart" title="重开一座塔 (R)">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15.2 9.8a5.4 5.4 0 1 1-1.4-3.7" />
+            <path d="M15.5 4.4v2.9h-2.9" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 纯享隐藏界面按钮（仅倒塔 360° 巡礼态显示，纯享态保留极淡右上还原钮） -->
+    <button
+      type="button"
+      class="pure-toggle-btn hidden"
+      id="btnPureView"
+      data-hud-interactive="true"
+      title="纯享隐藏界面 (H)"
+      aria-pressed="false"
+    >
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 10s2.8-4.8 7.5-4.8 7.5 4.8 7.5 4.8-2.8 4.8-7.5 4.8S2.5 10 2.5 10z" />
+        <circle cx="10" cy="10" r="2.1" />
+      </svg>
+      <span id="pureLabel">纯享隐藏</span>
+    </button>
+
+    <!-- 底部 4 套艺术建筑色带实时预览胶囊（开屏、暂停与巡礼态可用） -->
+    <nav class="palette-dock" id="paletteDock" data-hud-interactive="true" aria-label="建筑色带选择"></nav>
+
+    <!-- 倒塔 360° 宝塔巡礼底部战报栏 -->
+    <section class="showcase-bar hidden" id="showcaseBar" data-hud-interactive="true" aria-label="宝塔完工战报">
+      <div class="showcase-meta">
+        <div class="showcase-stats">
+          <div class="stat-cell">
+            <span class="stat-k">层数</span>
+            <strong class="stat-v" id="goLayers">0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-k">总分</span>
+            <strong class="stat-v" id="goScore">0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-k">最高连击</span>
+            <strong class="stat-v" id="goStreak">0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-k">抵达海拔</span>
+            <strong class="stat-v stat-zone" id="goZone">晨光暖纸</strong>
+          </div>
+        </div>
+        <p class="orbit-tip">拖拽 360° 环绕赏塔 · 滚轮缩放 · Shift+滚轮升降视角</p>
+      </div>
+      <div class="showcase-actions">
+        <button type="button" class="primary-btn" id="btnPlayAgain">再来一座 (R)</button>
+      </div>
+    </section>
+
+    <!-- 暂停轻提示（仅普通暂停可见，采图暂停可隐藏） -->
+    <div class="pause-pill hidden" id="pauseOverlay" data-hud-interactive="true">
+      <span class="pause-title">已暂停</span>
+      <span class="pause-sub">可即时切换下方色带或按 <kbd>P</kbd> 继续</span>
+      <button type="button" class="primary-btn small" id="btnResume">继续堆叠</button>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
 </html>
