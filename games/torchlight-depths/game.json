@@ -1,0 +1,23 @@
+{
+  "id": "torchlight-depths",
+  "designOriginId": "design_aadbd5d2a240cd91",
+  "name": "烛火深渊",
+  "subtitle": "Torchlight Depths · 暗黑明暗对比单火把软阴影 3D 动作肉鸽地牢（Zero-Player / Play-In）",
+  "description": "开屏零阻塞即活的暗黑明暗对比（Chiaroscuro）3D 动作肉鸽地牢：虚空黑深渊里仅凭勇者左手一支摇曳软阴影火把照亮石砖，高智商防卡墙 A* Auto-Play AI 自主探雾、引燃墙面铁火盆、躲地刺并挥出三段新月剑气斩杀暗处幽绿双眸骷髅、荧光史莱姆与第 2 层暗影法师；按任意键 0 毫秒无缝夺权亲手操刀，释放「火把爆燃冲击波」瞬间炽金照亮全室，静置 6 秒再平滑交还 AI。",
+  "category": "动作肉鸽",
+  "engine": "Three.js r175",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "accentColor": "#ff8b33",
+  "tags": ["Three.js", "3D", "动作肉鸽", "暗黑地牢", "单火把光影", "Auto-Play AI", "离线"],
+  "controls": [
+    { "key": "WASD / 方向键", "action": "0 毫秒无缝接管 AI 并在等距视角下移动（静置 6 秒自动交还 AI）" },
+    { "key": "鼠标左键 / J", "action": "朝指针方向挥出三段宽弧新月剑气（可劈碎木桶与暗影紫球）" },
+    { "key": "Space", "action": "消耗耐力翻滚闪避（短无敌帧，躲避红光蓄力劈砍与紫球弹幕）" },
+    { "key": "鼠标右键 / K", "action": "释放「火把爆燃冲击波」，击退周围怪物并瞬间将火光半径扩亮至 18m 照透全室" },
+    { "key": "Q / 1-3", "action": "Q 饮用生命药水；开启宝箱弹出肉鸽三选一时按 1 / 2 / 3 快选强化" },
+    { "key": "Tab / R", "action": "Tab 循环锁定或解锁 Auto-Play / 手动模式；R 一键重开新地牢" }
+  ],
+  "author": "game-platform",
+  "version": "1.0.0"
+}
