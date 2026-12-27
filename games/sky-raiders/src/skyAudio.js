@@ -1,7 +1,7 @@
 /**
  * L3 Web Audio API 复古空战战场声景合成器（零外部音频文件）
- * 职责边界：油门俯冲变频螺旋桨轰鸣、金属双联机炮、红外锁敌滴滴与飞弹呼啸、桶滚破风、
- * Flak 高炮闷雷、4 层爆炸与《利维坦号》深沉铜管汽笛；主链路挂 DynamicsCompressorNode 防爆音。
+ * 职责边界：油门俯冲变频螺旋桨轰鸣、金属机炮、红外锁敌滴滴与飞弹呼啸、桶滚破风、
+ * 受击/擦碰金属撞击、来袭警报、Flak 闷雷、4 层爆炸与《利维坦号》深沉铜管汽笛；主链路挂限幅器防爆音。
  */
 import { clamp } from './skyMath.js';
 
@@ -11,7 +11,6 @@ export function createSkyAudio() {
   let compressor = null;
   let noiseBuffer = null;
 
-  // 螺旋桨引擎常驻振荡链
   let engineOsc1 = null;
   let engineOsc2 = null;
   let engineLfo = null;
@@ -41,13 +40,11 @@ export function createSkyAudio() {
       compressor.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      // 共享 1.5 秒白噪缓冲供爆炸、机炮与呼啸复用
       const len = Math.floor(ctx.sampleRate * 1.5);
       noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
-      // 周期性螺旋桨引擎轰鸣链
       engineOsc1 = ctx.createOscillator();
       engineOsc2 = ctx.createOscillator();
       engineOsc1.type = 'sawtooth';
@@ -90,6 +87,10 @@ export function createSkyAudio() {
     if (!ensureContext()) return;
     if (ctx.state === 'suspended' && !paused) {
       ctx.resume().then(() => {
+        if (paused && ctx) {
+          ctx.suspend().catch(() => {});
+          return;
+        }
         unlocked = true;
       }).catch(() => {});
     } else if (ctx.state === 'running') {
@@ -125,7 +126,6 @@ export function createSkyAudio() {
     }
   }
 
-  /** 实时变频更新螺旋桨轰鸣（仅在飞行模式启用，机库静音待机） */
   function updateEngine(active, throttle01, boost01, pitchRad) {
     if (!ctx || !unlocked || !engineGain) return;
     const now = ctx.currentTime;
@@ -146,7 +146,6 @@ export function createSkyAudio() {
     return Boolean(ctx && unlocked && !muted && !paused);
   }
 
-  /** 金属双联/四联机炮短促扫射声 */
   function playGunShot(heat = 0) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -176,7 +175,6 @@ export function createSkyAudio() {
     nSrc.start(now, Math.random() * 0.6, 0.05);
   }
 
-  /** 红外锁敌“滴滴”提示音 */
   function playLockTick(locked = false) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -192,7 +190,42 @@ export function createSkyAudio() {
     osc.stop(now + 0.08);
   }
 
-  /** 追踪飞弹点火离架呼啸声 */
+  /** 机体受击或擦碰礁石金属撞击闷响 */
+  function playHitImpact() {
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g);
+    g.connect(compressor);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  }
+
+  /** 红男爵追踪火箭来袭急促警报双音 */
+  function playMissileWarning() {
+    if (!canPlay()) return;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t0 = now + i * 0.11;
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1040, t0);
+      g.gain.setValueAtTime(0.08, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.085);
+      osc.connect(g);
+      g.connect(compressor);
+      osc.start(t0);
+      osc.stop(t0 + 0.09);
+    }
+  }
+
   function playMissileLaunch() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -212,7 +245,6 @@ export function createSkyAudio() {
     nSrc.start(now, 0, 0.45);
   }
 
-  /** 战术桶滚破风声 */
   function playBarrelRoll() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -233,7 +265,6 @@ export function createSkyAudio() {
     nSrc.start(now, 0.1, 0.58);
   }
 
-  /** Flak 高炮防空闷雷炸响 */
   function playFlakBoom() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -250,7 +281,6 @@ export function createSkyAudio() {
     osc.stop(now + 0.32);
   }
 
-  /** 多层次漫画爆炸声（低频冲击 + 噪声爆裂） */
   function playExplosion(scale = 1.0) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -282,7 +312,6 @@ export function createSkyAudio() {
     nSrc.start(now, Math.random() * 0.4, dur + 0.04);
   }
 
-  /** 补给拾取 / 穿拱门清脆和弦 */
   function playChime(isArch = false) {
     if (!canPlay()) return;
     const now = ctx.currentTime;
@@ -302,11 +331,10 @@ export function createSkyAudio() {
     }
   }
 
-  /** 《利维坦号》钢铁飞艇破云出场深沉铜管汽笛警报 */
   function playBossHorn() {
     if (!canPlay()) return;
     const now = ctx.currentTime;
-    const freqs = [65.41, 98.0, 130.81]; // C2 + G2 + C3 低沉铜管五度和弦
+    const freqs = [65.41, 98.0, 130.81];
     for (let i = 0; i < freqs.length; i++) {
       const osc = ctx.createOscillator();
       const filt = ctx.createBiquadFilter();
@@ -346,6 +374,8 @@ export function createSkyAudio() {
     updateEngine,
     playGunShot,
     playLockTick,
+    playHitImpact,
+    playMissileWarning,
     playMissileLaunch,
     playBarrelRoll,
     playFlakBoom,

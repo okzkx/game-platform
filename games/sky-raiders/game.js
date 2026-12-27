@@ -1,11 +1,10 @@
 /**
  * L4 柴油朋克空战王牌（Sky Raiders）完整主编排入口
- * 职责边界：统筹 3D 海湾机库选机台、Wave 1–3 与《利维坦号》Boss 空战循环、暂停态实时刷新、
- * 启动 PSO 预热、GP_GAME_SDK v1 全部生命周期钩子（宿主主题优先防竞态）与 pagehide 全量显存释放。
+ * 职责边界：统筹 3D 海湾机库黄铜齿轮转台、Wave 1–3 与《利维坦号》Boss 空战循环、结算态持续演播爆炸、
+ * 启动全父链 PSO 预热、GP_GAME_SDK v1 完整契约（三参 submitScore / frameMs 遥测 / 宿主状态优先同步）与全量释放。
  */
 import * as THREE from 'three';
 import { clamp, FIXED_DT, MAX_FRAME_DT } from './src/skyMath.js';
-import { createToonGradientTexture } from './src/nprPipeline.js';
 import { createStageAtmosphere } from './src/stageAtmosphere.js';
 import { createArchipelagoWorld } from './src/archipelagoWorld.js';
 import { createAircraftFactory, PLANE_CONFIGS } from './src/aircraftFactory.js';
@@ -18,32 +17,29 @@ import { createSkyAudio } from './src/skyAudio.js';
 import { installAutotestHook } from './src/autotestHook.js';
 
 const SAVE_VERSION = 1;
-const HANGAR_ORIGIN = new THREE.Vector3(0, 34, 22);
+const HANGAR_ORIGIN = new THREE.Vector3(0, 38, -28);
 
 const canvas = document.getElementById('game-canvas');
 const cloudMistEl = document.getElementById('cloud-mist');
 const hudLayer = document.getElementById('hud-layer');
 const sdk = window.GamePlatform || null;
 
-// 初始化 L0–L3 模块
-const gradientTex = createToonGradientTexture();
+// 初始化 L0–L3 模块（统一共享 celUniforms 实现三段赛璐璐、黄昏暖橙轮廓光与地平雾同步）
 const stage = createStageAtmosphere(canvas);
-const world = createArchipelagoWorld(gradientTex);
-const factory = createAircraftFactory(gradientTex);
+const world = createArchipelagoWorld(stage.celUniforms);
+const factory = createAircraftFactory(stage.celUniforms);
 const flight = createFlightController();
-const vfx = createVfxAndWeapons(gradientTex);
-const boss = createLeviathanBoss(gradientTex);
+const vfx = createVfxAndWeapons(stage.celUniforms);
+const boss = createLeviathanBoss(stage.celUniforms);
 const combat = createCombatDirector(factory, boss);
 const audio = createSkyAudio();
 
 stage.scene.add(world.group, vfx.group, combat.group, boss.root);
 
-// 3D 海湾机库黄铜刻度转台（悬立灯塔海湾上方，远景直面地中海晴空与石拱门）
 const hangarTurntable = factory.createHangarTurntable();
 hangarTurntable.position.copy(HANGAR_ORIGIN).add(new THREE.Vector3(0, -1.65, 0));
 stage.scene.add(hangarTurntable);
 
-// 预先实例化全部 3 架玩家战机供机库零延迟切换与启动 PSO 预热
 const playerPlanes = {};
 for (let i = 0; i < PLANE_CONFIGS.length; i++) {
   const cfg = PLANE_CONFIGS[i];
@@ -53,13 +49,12 @@ for (let i = 0; i < PLANE_CONFIGS.length; i++) {
   playerPlanes[cfg.id] = plane;
 }
 
-// 运行态状态
 let mode = 'hangar'; // 'hangar' | 'flight' | 'victory' | 'defeat'
 let activePlaneId = 'kestrel';
 let activePlane = playerPlanes[activePlaneId];
-let atmosphereMode = 'day'; // 'day' | 'dusk'
+let atmosphereMode = 'day';
 let currentTheme = 'light';
-let hostThemeReceived = false;
+let hostThemeReceived = Boolean(document.documentElement.dataset.gpTheme);
 let paused = false;
 let bestScore = 0;
 let bestCombo = 1;
@@ -67,16 +62,29 @@ let bossDefeatedEver = false;
 let lastDrawCalls = 0;
 let cameraOverride = null;
 
-// 机库轨道环视角度（与按钮严格互斥，暂停定格时亦可自由拖转预览）
-let hangarAzimuth = 0.62;
-let hangarElevation = 0.34;
+// 机库默认前侧 3/4 偏侧仰视，桨盘偏置右侧清晰露出猩红机身、座舱与双翼涂装，背景为澄澈晴空
+let hangarAzimuth = 2.08;
+let hangarElevation = 0.08;
 let hangarDragging = false;
 let hangarDragX = 0;
 let hangarDragY = 0;
 
 const extraColliders = [boss.hullCollider];
 
-// 装配 L3 黄铜航空 HUD
+// 键鼠输入状态（切换模式/按下键盘/离屏/失焦时均清零鼠标残留偏移，确保松手临界阻尼回正）
+const keys = new Set();
+let mouseFire = false;
+let mouseRoll = 0;
+let mousePitch = 0;
+let mouseSteerActive = false;
+
+function clearMouseSteer() {
+  mouseSteerActive = false;
+  mouseRoll = 0;
+  mousePitch = 0;
+  mouseFire = false;
+}
+
 const hud = createBrassHud(hudLayer, {
   onSelectPlane: (planeId) => {
     audio.unlock();
@@ -123,7 +131,7 @@ function setThemeAndAtmosphere(theme, atmo, immediate = false) {
   hud.setTheme(currentTheme);
   hud.setAtmosphereLabel(atmosphereMode);
   stage.setAtmosphere(atmosphereMode, immediate);
-  if (paused) syncAndRender(0.016, true);
+  if (paused) syncAndRender(0.016);
 }
 
 function selectPlane(planeId, persist = false) {
@@ -139,24 +147,27 @@ function selectPlane(planeId, persist = false) {
   }
   hud.setSelectedPlane(activePlaneId);
   if (persist) persistProfile();
-  if (paused) syncAndRender(0.016, true);
+  if (paused) syncAndRender(0.016);
 }
 
 function positionPlaneInHangar() {
   activePlane.root.position.copy(HANGAR_ORIGIN);
-  activePlane.root.rotation.set(0.05, hangarAzimuth * 0.25, 0, 'YXZ');
+  activePlane.root.rotation.set(0.04, (hangarAzimuth - 2.08) * 0.25, 0, 'YXZ');
 }
 
 function enterHangar(planeId = activePlaneId) {
   mode = 'hangar';
   paused = false;
   cameraOverride = null;
+  clearMouseSteer();
+  hud.resetTouchInput();
   hud.setPaused(false);
   audio.setPaused(false);
   stage.clearFlashes();
   vfx.reset(6);
   combat.reset(vfx);
   hangarTurntable.visible = true;
+  hud.clearTransientOverlays();
   selectPlane(planeId, false);
   positionPlaneInHangar();
   hud.setMode('hangar');
@@ -167,6 +178,8 @@ function startFlight(planeId = activePlaneId, startWave = 1) {
   mode = 'flight';
   paused = false;
   cameraOverride = null;
+  clearMouseSteer();
+  hud.resetTouchInput();
   hud.setPaused(false);
   audio.setPaused(false);
   hangarTurntable.visible = false;
@@ -177,6 +190,7 @@ function startFlight(planeId = activePlaneId, startWave = 1) {
   flight.reset(activePlane.config);
   vfx.reset(activePlane.config.maxMissiles);
   combat.reset(vfx);
+  hud.clearTransientOverlays();
   combat.spawnWave(startWave, flight.state.pos, vfx, handleGameEvent);
   hud.setMode('flight');
   if (cloudMistEl) cloudMistEl.style.opacity = '0';
@@ -184,9 +198,13 @@ function startFlight(planeId = activePlaneId, startWave = 1) {
 
 function setPausedState(nextPaused) {
   paused = Boolean(nextPaused);
+  if (paused) {
+    clearMouseSteer();
+    hud.resetTouchInput();
+  }
   hud.setPaused(paused);
   audio.setPaused(paused);
-  if (paused) syncAndRender(0.016, true);
+  if (paused) syncAndRender(0.016);
 }
 
 function persistProfile() {
@@ -203,6 +221,8 @@ function persistProfile() {
 function finishMatch(isVictory) {
   if (mode !== 'flight') return;
   mode = isVictory ? 'victory' : 'defeat';
+  clearMouseSteer();
+  hud.resetTouchInput();
   const finalScore = combat.state.score;
   if (finalScore > bestScore) bestScore = finalScore;
   if (combat.state.maxCombo > bestCombo) bestCombo = combat.state.maxCombo;
@@ -210,8 +230,10 @@ function finishMatch(isVictory) {
 
   persistProfile();
   if (sdk?.submitScore) {
-    sdk.submitScore({
-      score: finalScore,
+    const label = isVictory
+      ? `击毁利维坦号 · ${activePlane.config.name}`
+      : `Wave ${combat.state.wave} · ${activePlane.config.name}`;
+    sdk.submitScore(finalScore, label, {
       wave: combat.state.wave,
       kills: combat.state.kills,
       maxCombo: combat.state.maxCombo,
@@ -245,8 +267,12 @@ function handleGameEvent(type, payload) {
     combat.addScore(300, 'ARCH FLY-THROUGH!', payload?.pos, handleGameEvent);
   } else if (type === 'boss_horn') {
     audio.playBossHorn();
+  } else if (type === 'player_hit' || type === 'scrape_rock') {
+    audio.playHitImpact();
+  } else if (type === 'enemy_missile_alert') {
+    audio.playMissileWarning();
   } else if (type === 'wave_banner') {
-    hud.showBanner(payload?.title || '', 3.0);
+    hud.showBanner(payload?.title || '', 2.8);
   } else if (type === 'score_pop') {
     hud.showScorePop(`${payload.label} +${payload.points}`, 1.25);
   } else if (type === 'boss_shield_down') {
@@ -255,13 +281,6 @@ function handleGameEvent(type, payload) {
     finishMatch(true);
   }
 }
-
-// 键盘与指针输入路由（严格隔离 [data-hud-interactive]）
-const keys = new Set();
-let mouseFire = false;
-let mouseRoll = 0;
-let mousePitch = 0;
-let mouseSteerActive = false;
 
 function tryBarrelRoll(dirHint) {
   if (mode !== 'flight' || paused) return;
@@ -273,11 +292,13 @@ function tryBarrelRoll(dirHint) {
 
 function tryLaunchMissile() {
   if (mode !== 'flight' || paused) return;
+  // 严格门控：仅红框 LOCKED 时启用比例导引，未锁红直线盲射
+  const lockedPrimary = combat.state.locked ? combat.state.lockTarget : null;
   vfx.firePlayerMissileVolley(
     flight.state,
     activePlane.config,
-    combat.state.lockTarget,
-    combat.state.secondaryTargets,
+    lockedPrimary,
+    combat.state.locked ? combat.state.secondaryTargets : [],
     handleGameEvent,
   );
 }
@@ -286,6 +307,16 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'F11') return;
   audio.unlock();
   keys.add(e.code);
+
+  // 按下键盘方向操控即解除鼠标指向残留，保证松开 WASD 严格临界阻尼回平
+  if (
+    e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' ||
+    e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight'
+  ) {
+    mouseSteerActive = false;
+    mouseRoll = 0;
+    mousePitch = 0;
+  }
 
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (mode === 'flight') setPausedState(!paused);
@@ -316,6 +347,16 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
 
+window.addEventListener('blur', () => {
+  keys.clear();
+  clearMouseSteer();
+  hud.resetTouchInput();
+});
+
+canvas.addEventListener('pointerleave', () => {
+  if (mode === 'flight') clearMouseSteer();
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   if (e.target && e.target.closest && e.target.closest('[data-hud-interactive]')) return;
   audio.unlock();
@@ -333,22 +374,31 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (e.target && e.target.closest && e.target.closest('[data-hud-interactive]')) {
+    if (mode === 'flight') {
+      mouseSteerActive = false;
+      mouseRoll = 0;
+      mousePitch = 0;
+    }
+    return;
+  }
   if (mode === 'hangar' && hangarDragging) {
     const dx = e.clientX - hangarDragX;
     const dy = e.clientY - hangarDragY;
     hangarDragX = e.clientX;
     hangarDragY = e.clientY;
     hangarAzimuth -= dx * 0.0085;
-    hangarElevation = clamp(hangarElevation + dy * 0.0055, 0.08, 0.92);
-    if (paused) syncAndRender(0.016, true);
+    hangarElevation = clamp(hangarElevation + dy * 0.0055, 0.06, 0.85);
+    if (paused) syncAndRender(0.016);
     return;
   }
   if (mode === 'flight' && !paused && e.pointerType === 'mouse') {
-    mouseSteerActive = true;
     const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-    mouseRoll = Math.abs(nx) < 0.09 ? 0 : clamp(nx * 1.15, -1, 1);
-    mousePitch = Math.abs(ny) < 0.09 ? 0 : clamp(-ny * 1.15, -1, 1);
+    const inDeadzone = Math.abs(nx) < 0.1 && Math.abs(ny) < 0.1;
+    mouseSteerActive = !inDeadzone;
+    mouseRoll = Math.abs(nx) < 0.1 ? 0 : clamp(nx * 1.15, -1, 1);
+    mousePitch = Math.abs(ny) < 0.1 ? 0 : clamp(-ny * 1.15, -1, 1);
   }
 });
 
@@ -365,12 +415,13 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function resizeAll() {
   stage.resize(window.innerWidth, window.innerHeight);
-  if (paused) syncAndRender(0.016, true);
+  if (paused) syncAndRender(0.016);
 }
 window.addEventListener('resize', resizeAll);
 resizeAll();
 
-// 启动一次性全管线 PSO 预热（3 战机 + 3 类敌机 + Boss 6 破坏态 + 全部对象池）
+// 启动一次性全管线 PSO 预热（含机库选中黄铜描边与全部隐藏父链下的 3 类敌机 + Boss 6 破坏态）
+playerPlanes.kestrel.setHighlighted(true);
 stage.warmupPipeline([
   ...world.warmupObjects,
   ...vfx.warmupObjects,
@@ -381,15 +432,23 @@ stage.warmupPipeline([
   playerPlanes.anvil.root,
   playerPlanes.swallow.root,
 ]);
+playerPlanes.kestrel.setHighlighted(false);
 
-// GP_GAME_SDK v1 全生命周期闭环接入
+// GP_GAME_SDK v1 全生命周期闭环与初始宿主状态同步
+const initTheme = sdk?.getTheme?.() || document.documentElement.dataset.gpTheme || 'light';
+setThemeAndAtmosphere(initTheme, initTheme === 'dark' ? 'dusk' : 'day', true);
+if (sdk?.isMuted?.()) {
+  audio.setMuted(true);
+  hud.setAudioMuted(true);
+}
+if (typeof sdk?.getRawVolume?.() === 'number') {
+  audio.setVolume(sdk.getRawVolume());
+}
+
 if (sdk) {
   sdk.onPause?.(() => setPausedState(true));
   sdk.onResume?.(() => setPausedState(false));
-  sdk.onRestart?.(() => {
-    if (mode === 'hangar') startFlight(activePlaneId, 1);
-    else startFlight(activePlaneId, 1);
-  });
+  sdk.onRestart?.(() => startFlight(activePlaneId, 1));
   sdk.onAudioChange?.((cfg) => {
     if (!cfg) return;
     if (typeof cfg.muted === 'boolean') {
@@ -406,7 +465,6 @@ if (sdk) {
     setThemeAndAtmosphere(t, t === 'dark' ? 'dusk' : 'day', false);
   });
 
-  // 读取历史战绩与偏好战机（宿主主题优先，不覆盖已生效主题）
   Promise.resolve(sdk.loadState?.())
     .then((saved) => {
       if (!saved || typeof saved !== 'object') return;
@@ -423,21 +481,32 @@ if (sdk) {
     .catch(() => {});
 }
 
-// 默认开屏即 3D 机库选机高光舞台
-setThemeAndAtmosphere('light', 'day', true);
 enterHangar('kestrel');
+if (sdk?.isPaused?.()) setPausedState(true);
 
 const _wingL = new THREE.Vector3();
 const _wingR = new THREE.Vector3();
-const _sunDir = new THREE.Vector3();
+const _exhaustPos = new THREE.Vector3();
 const _input = { roll: 0, pitch: 0, boost: false, brake: false };
-const _whiteRibbon = [0.99, 0.98, 0.93];
-const _goldRibbon = [1.0, 0.86, 0.42];
+const _dayRibbon = [1.0, 0.957, 0.878]; // #FFF4E0
+const _duskRibbon = [1.0, 0.753, 0.541]; // #FFC08A
 const _hudTargets = [];
+const _hudData = {
+  flightState: flight.state,
+  gunState: vfx.gunState,
+  combatState: combat.state,
+  bossStatus: null,
+  targets: _hudTargets,
+  incomingMissile: false,
+  camera: stage.camera,
+  viewW: 1280,
+  viewH: 720,
+};
 
 let lastTime = performance.now();
 let accum = 0;
 let elapsed = 0;
+let exhaustSmokeAccum = 0;
 let fpsFrames = 0;
 let fpsAccumMs = 0;
 let rafId = 0;
@@ -465,7 +534,13 @@ function sampleFlightInput() {
 }
 
 function stepSimulationFixed(fixedDt) {
+  // 胜负结算态继续演播爆炸火球/黑烟/碎片，避免弹窗后方死帧悬停
+  if (mode === 'victory' || mode === 'defeat') {
+    vfx.stepFixed(fixedDt, null);
+    return;
+  }
   if (mode !== 'flight') return;
+
   const stepDt = fixedDt * combat.state.timeScale;
   const hitStopped = combat.stepFixed(stepDt, flight, world, vfx, stage, handleGameEvent);
   if (!hitStopped) {
@@ -473,90 +548,98 @@ function stepSimulationFixed(fixedDt) {
     const firing = mouseFire || keys.has('KeyJ') || hud.touchState.fire;
     vfx.tryFirePlayerGun(stepDt, firing, flight.state, activePlane.config, handleGameEvent);
 
-    const tips = activePlane.config.wingTips;
-    _wingL.set(tips[0][0], tips[0][1], tips[0][2]).applyQuaternion(flight.state.quat).add(flight.state.pos);
-    _wingR.set(tips[1][0], tips[1][1], tips[1][2]).applyQuaternion(flight.state.quat).add(flight.state.pos);
-    const col = flight.state.isBoosting ? _goldRibbon : _whiteRibbon;
-    const width = flight.state.isBoosting ? 0.34 : 0.2;
-    vfx.pushRibbonSample(0, stepDt, _wingL.x, _wingL.y, _wingL.z, flight.state.right.x, flight.state.right.y, flight.state.right.z, col, width, 0.9);
-    vfx.pushRibbonSample(1, stepDt, _wingR.x, _wingR.y, _wingR.z, flight.state.right.x, flight.state.right.y, flight.state.right.z, col, width, 0.9);
+    // 仅在加力或大坡度机动时拉出细锥形翼尖涡流带（晴空 #FFF4E0 / 黄昏 #FFC08A）
+    const highLoad = flight.state.isBoosting || Math.abs(flight.state.roll) > 0.22 || flight.state.barrelTimer > 0;
+    if (highLoad) {
+      const tips = activePlane.config.wingTips;
+      _wingL.set(tips[0][0], tips[0][1], tips[0][2]).applyQuaternion(flight.state.quat).add(flight.state.pos);
+      _wingR.set(tips[1][0], tips[1][1], tips[1][2]).applyQuaternion(flight.state.quat).add(flight.state.pos);
+      const col = atmosphereMode === 'dusk' ? _duskRibbon : _dayRibbon;
+      const width = flight.state.isBoosting ? 0.11 : 0.082;
+      vfx.pushRibbonSample(0, stepDt, _wingL.x, _wingL.y, _wingL.z, flight.state.right.x, flight.state.right.y, flight.state.right.z, col, width, 0.46);
+      vfx.pushRibbonSample(1, stepDt, _wingR.x, _wingR.y, _wingR.z, flight.state.right.x, flight.state.right.y, flight.state.right.z, col, width, 0.46);
+    }
+
+    // 柴油加力时自机头两侧排气管轻吐少量暖棕烟团
+    if (flight.state.isBoosting) {
+      exhaustSmokeAccum += stepDt;
+      if (exhaustSmokeAccum >= 0.075) {
+        exhaustSmokeAccum -= 0.075;
+        _exhaustPos.set(0.55 * (Math.random() < 0.5 ? -1 : 1), 0.02, -0.85).applyQuaternion(flight.state.quat).add(flight.state.pos);
+        vfx.spawnSmoke(_exhaustPos.x, _exhaustPos.y, _exhaustPos.z, -flight.state.forward.x * 6, 1.2, -flight.state.forward.z * 6, 0.28, 0.85, 0.55, '#7a6350');
+      }
+    }
 
     if (flight.state.hp <= 0) {
+      activePlane.root.visible = false;
       vfx.spawnExplosion(flight.state.pos, 1.8, stage, handleGameEvent);
       finishMatch(false);
     }
   }
 }
 
-function syncAndRender(renderDt, forceShadow = false) {
+function syncAndRender(renderDt, immediateCam = false) {
   const scaledDt = renderDt * (mode === 'flight' ? combat.state.timeScale : 1.0);
   if (mode === 'hangar') {
-    if (!hangarDragging && !paused) hangarAzimuth += renderDt * 0.22;
+    if (!hangarDragging && !paused) hangarAzimuth += renderDt * 0.2;
     activePlane.root.position.copy(HANGAR_ORIGIN);
-    activePlane.root.rotation.set(0.05, hangarAzimuth * 0.28, 0.03 * Math.sin(elapsed * 1.4), 'YXZ');
+    activePlane.root.rotation.set(0.04, (hangarAzimuth - 2.08) * 0.25, 0.025 * Math.sin(elapsed * 1.4), 'YXZ');
     activePlane.updateVisuals(renderDt, elapsed, 0.35, 0, 0, 0);
 
     const aspect = stage.camera.aspect || 1.777;
-    const dist = aspect < 0.85 ? 11.4 : 8.6;
+    const dist = aspect < 0.85 ? 11.2 : 8.6;
     const camX = HANGAR_ORIGIN.x + Math.sin(hangarAzimuth) * Math.cos(hangarElevation) * dist;
-    const camY = HANGAR_ORIGIN.y + Math.sin(hangarElevation) * dist + 0.5;
+    const camY = HANGAR_ORIGIN.y + Math.sin(hangarElevation) * dist - 0.15;
     const camZ = HANGAR_ORIGIN.z + Math.cos(hangarAzimuth) * Math.cos(hangarElevation) * dist;
     stage.camera.fov = 44;
     stage.camera.updateProjectionMatrix();
     stage.camera.position.set(camX, camY, camZ);
-    stage.camera.lookAt(HANGAR_ORIGIN.x, HANGAR_ORIGIN.y + 0.15, HANGAR_ORIGIN.z);
-    stage.update(renderDt, HANGAR_ORIGIN);
+    // 机库镜头微仰对准机身上沿，使猩红双翼机背景落入晴空与海面
+    stage.camera.lookAt(HANGAR_ORIGIN.x, HANGAR_ORIGIN.y + 0.62, HANGAR_ORIGIN.z);
   } else {
     if (!cameraOverride) {
-      activePlane.root.position.copy(flight.state.pos);
-      activePlane.root.quaternion.copy(flight.state.quat);
-      activePlane.updateVisuals(
-        scaledDt,
-        elapsed,
-        flight.state.throttle01,
-        flight.state.boostBlend,
-        flight.state.lastRollInput,
-        flight.state.lastPitchInput,
-      );
-      flight.syncCamera(stage.camera, renderDt, elapsed, forceShadow);
-      stage.update(renderDt, flight.state.pos);
+      if (mode === 'flight') {
+        activePlane.root.position.copy(flight.state.pos);
+        activePlane.root.quaternion.copy(flight.state.quat);
+        activePlane.updateVisuals(
+          scaledDt,
+          elapsed,
+          flight.state.throttle01,
+          flight.state.boostBlend,
+          flight.state.lastRollInput,
+          flight.state.lastPitchInput,
+        );
+      }
+      flight.syncCamera(stage.camera, renderDt, elapsed, immediateCam);
     } else {
       stage.camera.fov = cameraOverride.fov;
       stage.camera.updateProjectionMatrix();
       stage.camera.position.copy(cameraOverride.pos);
       stage.camera.lookAt(cameraOverride.look);
-      stage.update(renderDt, cameraOverride.look);
     }
     combat.syncVisuals(scaledDt, elapsed);
-    vfx.syncVisuals(elapsed, stage.camera, flight.state);
+    vfx.syncVisuals(elapsed, stage.camera, mode === 'flight' ? flight.state : null);
 
     if (cloudMistEl) {
-      cloudMistEl.style.opacity = String(world.sampleCloudMist(flight.state.pos).toFixed(3));
+      cloudMistEl.style.opacity = mode === 'flight' ? String(world.sampleCloudMist(flight.state.pos).toFixed(3)) : '0';
     }
 
     if (mode === 'flight') {
       combat.gatherLockableTargets(_hudTargets);
-      hud.updateFlightHud(renderDt, {
-        flightState: flight.state,
-        gunState: vfx.gunState,
-        combatState: combat.state,
-        bossStatus: boss.getHudStatus(),
-        targets: _hudTargets,
-        incomingMissile: vfx.hasIncomingEnemyMissile(),
-        camera: stage.camera,
-        viewW: window.innerWidth,
-        viewH: window.innerHeight,
-      });
+      _hudData.bossStatus = boss.getHudStatus();
+      _hudData.incomingMissile = vfx.hasIncomingEnemyMissile();
+      _hudData.viewW = window.innerWidth;
+      _hudData.viewH = window.innerHeight;
+      hud.updateFlightHud(renderDt, _hudData);
     }
   }
 
-  stage.getSunDirection(_sunDir);
-  world.update(scaledDt, elapsed, stage.getDuskMix(), _sunDir);
+  stage.update(renderDt, elapsed);
+  world.update(scaledDt, stage.getDuskMix());
   audio.updateEngine(mode === 'flight' && !paused, flight.state.throttle01, flight.state.boostBlend, flight.state.pitch);
-  lastDrawCalls = stage.render(forceShadow);
+  lastDrawCalls = stage.render();
 }
 
-// 仅在 URL 含 ?autotest=1 时挂载只读 8 视角验收挂钩
 if (new URLSearchParams(window.location.search).get('autotest') === '1') {
   installAutotestHook({
     stage,
@@ -596,8 +679,8 @@ function tick(now) {
   const frameDt = Math.min(MAX_FRAME_DT, Math.max(0.001, rawMs * 0.001));
   elapsed += frameDt * (mode === 'flight' ? combat.state.timeScale : 1.0);
 
-  if (mode === 'flight') {
-    sampleFlightInput();
+  if (mode === 'flight') sampleFlightInput();
+  if (mode === 'flight' || mode === 'victory' || mode === 'defeat') {
     accum += frameDt;
     while (accum >= FIXED_DT) {
       accum -= FIXED_DT;
@@ -608,13 +691,12 @@ function tick(now) {
   syncAndRender(frameDt, false);
   stage.adjustDpr(rawMs);
 
-  // 向平台定期上报真实 FPS、帧耗时与真实全帧 DrawCall
   fpsFrames += 1;
   fpsAccumMs += rawMs;
   if (fpsAccumMs >= 500) {
     const fps = Math.round((fpsFrames * 1000) / Math.max(1, fpsAccumMs));
-    const frameTimeMs = +(fpsAccumMs / Math.max(1, fpsFrames)).toFixed(1);
-    sdk?.reportTelemetry?.({ fps, frameTimeMs, drawCalls: lastDrawCalls });
+    const frameMs = +(fpsAccumMs / Math.max(1, fpsFrames)).toFixed(1);
+    sdk?.reportTelemetry?.({ fps, frameMs, drawCalls: lastDrawCalls });
     fpsFrames = 0;
     fpsAccumMs = 0;
   }
@@ -630,5 +712,4 @@ window.addEventListener('pagehide', () => {
   vfx.dispose();
   boss.dispose();
   stage.dispose();
-  gradientTex.dispose();
 });

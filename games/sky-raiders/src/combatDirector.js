@@ -1,7 +1,7 @@
 /**
  * L2 波次编队 AI、红外锁敌锥、连击记分、45ms Hit-Stop 与 Boss 战编排器
- * 职责边界：管理 Wave 1 侦察蜂群 / Wave 2 双发轰炸编队 / Wave 3 精英红男爵中队与 Wave 4 利维坦 Boss 衔接；
- * 仅经回调事件向 L4 上报音频与 HUD 语义消息，不反向依赖 UI 或音频模块。
+ * 职责边界：热循环零对象/闭包分配（全部目标视图与弹幕回调均预分配复用）；
+ * 击杀瞬间立即启动 150ms 锁定框淡隐，确保高潮爆炸绝不被 HUD 锁定框遮挡。
  */
 import * as THREE from 'three';
 import { clamp, createRng, expDamp, wrapAngle } from './skyMath.js';
@@ -52,7 +52,6 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
   const group = new THREE.Group();
   const rng = createRng(122108);
 
-  // 预创建 6 套 3 类敌机原型复用池（零运行时 new Mesh 与零 Shader 重编译）
   const enemyPool = [];
   const warmupObjects = [];
   for (let i = 0; i < MAX_ENEMIES; i++) {
@@ -68,6 +67,8 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     if (i === 0) {
       warmupObjects.push(meshes.scout.root, meshes.bomber.root, meshes.baron.root);
     }
+    const pos = new THREE.Vector3();
+    const vel = new THREE.Vector3();
     enemyPool.push({
       slot: i,
       active: false,
@@ -75,8 +76,8 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       spec: ENEMY_SPECS.scout,
       root,
       meshes,
-      pos: new THREE.Vector3(),
-      vel: new THREE.Vector3(),
+      pos,
+      vel,
       forward: new THREE.Vector3(0, 0, -1),
       right: new THREE.Vector3(1, 0, 0),
       quat: new THREE.Quaternion(),
@@ -90,11 +91,19 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       evadeRollTimer: 0,
       orbitPhase: i * 1.15,
       orbitSign: i % 2 === 0 ? 1 : -1,
-      hitFlash: 0,
+      // 预分配复用锁定视图，杜绝 120Hz 堆分配
+      targetView: {
+        kind: 'enemy',
+        slot: i,
+        id: `enemy_${i}`,
+        pos,
+        vel,
+        radius: ENEMY_SPECS.scout.hitRadius,
+        label: ENEMY_SPECS.scout.label,
+      },
     });
   }
 
-  // 战斗全局状态
   const state = {
     wave: 1,
     waveTransitionTimer: 0,
@@ -106,25 +115,28 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     bossDefeated: false,
     hitStopTimer: 0,
     timeScale: 1.0,
-    // 红外锁定状态
-    lockTarget: null, // { kind: 'enemy' | 'boss_part' | 'boss_bridge', id, ref, pos, vel, radius, label }
+    lockTarget: null,
     lockProgress: 0,
     lockTickAccum: 0,
     locked: false,
+    lockSuppressTimer: 0,
     secondaryTargets: [],
   };
 
-  let boss = bossController;
+  const boss = bossController;
   const _toTarget = new THREE.Vector3();
   const _desiredPos = new THREE.Vector3();
   const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const _wingL = new THREE.Vector3();
   const _wingR = new THREE.Vector3();
   const _playerTargetRef = { kind: 'player' };
+  const _targetCandidates = [];
 
-  function setBossController(ctrl) {
-    boss = ctrl;
-  }
+  // 当前子步上下文槽位（供预分配 vfxCallbacks 零闭包读取）
+  let _curFlight = null;
+  let _curVfx = null;
+  let _curStage = null;
+  let _curEmit = null;
 
   function addScore(basePoints, label, worldPos, emitEvent) {
     const gained = Math.round(basePoints * state.combo);
@@ -146,6 +158,132 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     state.hitStopTimer = Math.max(state.hitStopTimer, sec);
   }
 
+  function onBossPartScored(pts, lbl, pos) {
+    registerKillCombo();
+    addScore(pts, lbl, pos, _curEmit);
+    triggerHitStop(0.045);
+    state.lockSuppressTimer = 0.18;
+  }
+
+  function resolveTargetInternal(ref, outPos, outVel) {
+    if (!ref) return false;
+    if (ref.kind === 'player' && _curFlight) {
+      outPos.copy(_curFlight.state.pos);
+      outVel.copy(_curFlight.state.vel);
+      return _curFlight.state.hp > 0;
+    }
+    if (ref.kind === 'enemy') {
+      const e = enemyPool[ref.slot];
+      if (!e || !e.active) return false;
+      outPos.copy(e.pos);
+      outVel.copy(e.vel);
+      return true;
+    }
+    if ((ref.kind === 'boss_part' || ref.kind === 'boss_bridge') && boss) {
+      return boss.resolveTarget(ref, outPos, outVel);
+    }
+    return false;
+  }
+
+  function damageEnemy(e, dmg, isMissile) {
+    if (!e.active) return;
+    e.hp -= dmg;
+    _curVfx.spawnSpark(e.pos.x, e.pos.y, e.pos.z, 0, 0, 0, 1.5, 0.12, '#fff4b8');
+
+    if (e.type === 'baron' && e.evadeRollTimer <= 0 && e.hp > 0 && rng() < 0.35) {
+      e.evadeRollTimer = 0.58;
+    }
+
+    if (e.hp <= 0) {
+      e.active = false;
+      e.root.visible = false;
+      _curVfx.clearRibbonTrack(2 + e.slot * 2);
+      _curVfx.clearRibbonTrack(3 + e.slot * 2);
+      // 击杀瞬间隐去锁定框 0.2s，确保高潮爆炸清晰无遮挡
+      if (state.lockTarget && state.lockTarget.id === e.targetView.id) {
+        state.lockTarget = null;
+        state.locked = false;
+        state.lockProgress = 0;
+        state.lockSuppressTimer = 0.2;
+      }
+      registerKillCombo();
+      const label = isMissile ? 'MISSILE KILL!' : e.type === 'baron' ? 'ACE SHOT!' : 'TARGET DOWN!';
+      addScore(e.spec.score, label, e.pos, _curEmit);
+      _curVfx.spawnExplosion(e.pos, e.type === 'bomber' ? 1.55 : 1.05, _curStage, _curEmit);
+      triggerHitStop(0.045);
+      _curFlight.addShake(0.36);
+
+      if (rng() < 0.62) {
+        const kind = _curFlight.state.hp < _curFlight.state.maxHp * 0.7 ? 'repair' : rng() < 0.5 ? 'repair' : 'ammo';
+        _curVfx.spawnPickup(e.pos, kind);
+      }
+      if (_curEmit) _curEmit('enemy_killed', { type: e.type, kills: state.kills });
+    }
+  }
+
+  // 预分配 vfx.stepFixed 回调契约（120Hz 热循环零堆分配）
+  const _vfxCallbacks = {
+    playerPos: null,
+    stageAtmosphere: null,
+    emitEvent: null,
+    resolveTarget: resolveTargetInternal,
+    onBulletHit(b) {
+      if (b.fromPlayer) {
+        for (let i = 0; i < MAX_ENEMIES; i++) {
+          const e = enemyPool[i];
+          if (!e.active) continue;
+          const r = e.spec.hitRadius + 0.8;
+          if (b.pos.distanceToSquared(e.pos) <= r * r) {
+            damageEnemy(e, b.damage, false);
+            return true;
+          }
+        }
+        if (boss && boss.isActive()) {
+          return boss.applyProjectileHit(b.pos, b.damage, false, _curVfx, _curStage, _curFlight, onBossPartScored, _curEmit);
+        }
+      } else if (b.pos.distanceToSquared(_curFlight.state.pos) <= 3.1 * 3.1) {
+        if (_curFlight.applyDamage(b.damage)) {
+          _curVfx.spawnSpark(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 1.8, 0.14, '#ff6832');
+          if (_curEmit) _curEmit('player_hit', { hp: _curFlight.state.hp });
+        }
+        return true;
+      }
+      return false;
+    },
+    onMissileHit(ms) {
+      if (ms.fromPlayer) {
+        for (let i = 0; i < MAX_ENEMIES; i++) {
+          const e = enemyPool[i];
+          if (!e.active) continue;
+          const r = e.spec.hitRadius + 2.4;
+          if (ms.pos.distanceToSquared(e.pos) <= r * r) {
+            damageEnemy(e, ms.damage, true);
+            return true;
+          }
+        }
+        if (boss && boss.isActive()) {
+          return boss.applyProjectileHit(ms.pos, ms.damage, true, _curVfx, _curStage, _curFlight, onBossPartScored, _curEmit);
+        }
+      } else if (ms.pos.distanceToSquared(_curFlight.state.pos) <= 4.2 * 4.2) {
+        if (_curFlight.applyDamage(ms.damage)) {
+          if (_curEmit) _curEmit('player_hit', { hp: _curFlight.state.hp });
+        }
+        return true;
+      }
+      return false;
+    },
+    onFlakPlayerHit(dmg, pos) {
+      if (_curFlight.applyDamage(dmg)) {
+        if (_curEmit) _curEmit('player_hit', { hp: _curFlight.state.hp, pos });
+      }
+    },
+    onPickupCollected(kind, pos) {
+      if (kind === 'repair') _curFlight.heal(35);
+      addScore(150, kind === 'repair' ? 'REPAIR +35' : 'AMMO FULL', pos, _curEmit);
+      if (_curEmit) _curEmit('pickup', { kind });
+    },
+  };
+
   function spawnWave(waveNum, playerPos, vfx, emitEvent) {
     state.wave = waveNum;
     state.waveTransitionTimer = 0;
@@ -158,9 +296,7 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     }
 
     if (waveNum >= 4) {
-      if (boss) {
-        boss.spawn(emitEvent);
-      }
+      if (boss) boss.spawn(emitEvent);
       if (emitEvent) emitEvent('wave_banner', { wave: 4, title: '警告 · 钢铁巨舰《利维坦号》破云来袭！' });
       return;
     }
@@ -187,6 +323,8 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       e.evadeRollTimer = 0;
       e.orbitPhase = (i / roster.length) * Math.PI * 2;
       e.orbitSign = i % 2 === 0 ? 1 : -1;
+      e.targetView.radius = spec.hitRadius;
+      e.targetView.label = spec.label;
 
       const spread = (i - (roster.length - 1) * 0.5) * 0.28;
       const dist = type === 'bomber' ? 165 : 132 + (i % 2) * 24;
@@ -220,42 +358,10 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     return n;
   }
 
-  /** 供飞弹比例导引实时解析目标位置与速度 */
-  function resolveTarget(ref, outPos, outVel, playerFlight) {
-    if (!ref) return false;
-    if (ref.kind === 'player' && playerFlight) {
-      outPos.copy(playerFlight.state.pos);
-      outVel.copy(playerFlight.state.vel);
-      return playerFlight.state.hp > 0;
-    }
-    if (ref.kind === 'enemy') {
-      const e = enemyPool[ref.slot];
-      if (!e || !e.active) return false;
-      outPos.copy(e.pos);
-      outVel.copy(e.vel);
-      return true;
-    }
-    if ((ref.kind === 'boss_part' || ref.kind === 'boss_bridge') && boss) {
-      return boss.resolveTarget(ref, outPos, outVel);
-    }
-    return false;
-  }
-
-  /** 收集全部当前可锁定/可追踪的敌方目标（供红外锁敌与边缘红箭头指示） */
   function gatherLockableTargets(outList) {
     outList.length = 0;
     for (let i = 0; i < MAX_ENEMIES; i++) {
-      const e = enemyPool[i];
-      if (!e.active) continue;
-      outList.push({
-        kind: 'enemy',
-        slot: e.slot,
-        id: `enemy_${e.slot}`,
-        pos: e.pos,
-        vel: e.vel,
-        radius: e.spec.hitRadius,
-        label: e.spec.label,
-      });
+      if (enemyPool[i].active) outList.push(enemyPool[i].targetView);
     }
     if (boss && boss.isActive()) {
       boss.appendTargets(outList);
@@ -263,10 +369,12 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     return outList;
   }
 
-  const _targetCandidates = [];
-
-  /** 更新准星视野锥内的红外锁敌进度 */
   function updateLockOn(dt, playerFlight, emitEvent) {
+    if (state.lockSuppressTimer > 0) {
+      state.lockSuppressTimer = Math.max(0, state.lockSuppressTimer - dt);
+      return;
+    }
+
     gatherLockableTargets(_targetCandidates);
     const pPos = playerFlight.state.pos;
     const pFwd = playerFlight.state.forward;
@@ -319,43 +427,10 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     }
   }
 
-  function damageEnemy(e, dmg, vfx, stageAtmosphere, playerFlight, emitEvent, isMissile = false) {
-    if (!e.active) return;
-    e.hp -= dmg;
-    e.hitFlash = 0.1;
-    vfx.spawnSpark(e.pos.x, e.pos.y, e.pos.z, 0, 0, 0, 1.5, 0.12, '#fff4b8');
-
-    // 红男爵受击或被锁时概率发动翻滚闪避
-    if (e.type === 'baron' && e.evadeRollTimer <= 0 && e.hp > 0 && rng() < 0.35) {
-      e.evadeRollTimer = 0.58;
-    }
-
-    if (e.hp <= 0) {
-      e.active = false;
-      e.root.visible = false;
-      vfx.clearRibbonTrack(2 + e.slot * 2);
-      vfx.clearRibbonTrack(3 + e.slot * 2);
-      registerKillCombo();
-      const label = isMissile ? 'MISSILE KILL!' : e.type === 'baron' ? 'ACE SHOT!' : 'TARGET DOWN!';
-      addScore(e.spec.score, label, e.pos, emitEvent);
-      vfx.spawnExplosion(e.pos, e.type === 'bomber' ? 1.55 : 1.05, stageAtmosphere, emitEvent);
-      triggerHitStop(0.045);
-      playerFlight.addShake(0.36);
-
-      // 掉落绿色修复扳手（血量偏低时优先）或蓝能弹药包
-      if (rng() < 0.62) {
-        const kind = playerFlight.state.hp < playerFlight.state.maxHp * 0.7 ? 'repair' : rng() < 0.5 ? 'repair' : 'ammo';
-        vfx.spawnPickup(e.pos, kind);
-      }
-      if (emitEvent) emitEvent('enemy_killed', { type: e.type, kills: state.kills });
-    }
-  }
-
   function stepFixed(dt, playerFlight, world, vfx, stageAtmosphere, emitEvent) {
-    // 45ms 纯 dt 打击顿帧倒计时（暂停战斗物理而保留震屏与镜头响应）
     if (state.hitStopTimer > 0) {
       state.hitStopTimer = Math.max(0, state.hitStopTimer - dt);
-      return true; // 本子步顿帧
+      return true;
     }
 
     if (state.comboTimer > 0) {
@@ -363,7 +438,11 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       if (state.comboTimer <= 0) state.combo = 1;
     }
 
-    // 1. 更新敌机编队 AI 与武器开火
+    _curFlight = playerFlight;
+    _curVfx = vfx;
+    _curStage = stageAtmosphere;
+    _curEmit = emitEvent;
+
     const pPos = playerFlight.state.pos;
     for (let i = 0; i < MAX_ENEMIES; i++) {
       const e = enemyPool[i];
@@ -371,7 +450,6 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       e.orbitPhase += dt * (e.type === 'bomber' ? 0.38 : 0.72);
       if (e.evadeRollTimer > 0) e.evadeRollTimer = Math.max(0, e.evadeRollTimer - dt);
 
-      // 差异化航线：侦察机绕飞包抄 / 轰炸机俯冲扑向灯塔 / 红男爵激进咬尾
       if (e.type === 'bomber') {
         const lh = world.lighthousePos;
         const rad = 52 + (i % 2) * 18;
@@ -425,14 +503,12 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       e.pos.addScaledVector(e.vel, dt);
       if (e.pos.y < 10) e.pos.y = 10;
 
-      // 敌机双翼尖连续拉烟（侦察机醒目红尾迹）
       const tx = e.spec.wingTipX;
       _wingL.set(-tx, 0.1, 0).applyQuaternion(e.quat).add(e.pos);
       _wingR.set(tx, 0.1, 0).applyQuaternion(e.quat).add(e.pos);
-      vfx.pushRibbonSample(2 + i * 2, dt, _wingL.x, _wingL.y, _wingL.z, e.right.x, e.right.y, e.right.z, e.spec.trailColor, 0.18, 0.72);
-      vfx.pushRibbonSample(3 + i * 2, dt, _wingR.x, _wingR.y, _wingR.z, e.right.x, e.right.y, e.right.z, e.spec.trailColor, 0.18, 0.72);
+      vfx.pushRibbonSample(2 + i * 2, dt, _wingL.x, _wingL.y, _wingL.z, e.right.x, e.right.y, e.right.z, e.spec.trailColor, 0.11, 0.72);
+      vfx.pushRibbonSample(3 + i * 2, dt, _wingR.x, _wingR.y, _wingR.z, e.right.x, e.right.y, e.right.z, e.spec.trailColor, 0.11, 0.72);
 
-      // 敌机开火逻辑（面向玩家且在射程内）
       e.fireTimer -= dt;
       _toTarget.subVectors(pPos, e.pos);
       const distToP = _toTarget.length();
@@ -447,7 +523,6 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
         }
       }
 
-      // Wave 3 红男爵发射红外追踪火箭（可用 Space 桶滚一招甩脱！）
       if (e.type === 'baron') {
         e.missileTimer -= dt;
         if (e.missileTimer <= 0 && distToP < 195 && distToP > 32) {
@@ -458,7 +533,6 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       }
     }
 
-    // 2. 更新 Boss《利维坦号》
     if (boss && boss.isActive()) {
       const bossRes = boss.stepFixed(dt, playerFlight, vfx, stageAtmosphere, emitEvent);
       state.timeScale = bossRes.timeScale;
@@ -471,83 +545,13 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
       state.timeScale = 1.0;
     }
 
-    // 3. 推进弹幕、飞弹与爆炸并处理全部命中回调
-    vfx.stepFixed(dt, {
-      playerPos: playerFlight.state.pos,
-      stageAtmosphere,
-      emitEvent,
-      resolveTarget: (ref, oP, oV) => resolveTarget(ref, oP, oV, playerFlight),
-      onBulletHit: (b) => {
-        if (b.fromPlayer) {
-          for (let i = 0; i < MAX_ENEMIES; i++) {
-            const e = enemyPool[i];
-            if (!e.active) continue;
-            const r = e.spec.hitRadius + 0.8;
-            if (b.pos.distanceToSquared(e.pos) <= r * r) {
-              damageEnemy(e, b.damage, vfx, stageAtmosphere, playerFlight, emitEvent, false);
-              return true;
-            }
-          }
-          if (boss && boss.isActive()) {
-            const hitBoss = boss.applyProjectileHit(b.pos, b.damage, false, vfx, stageAtmosphere, playerFlight, (pts, lbl, pos) => {
-              registerKillCombo();
-              addScore(pts, lbl, pos, emitEvent);
-              triggerHitStop(0.045);
-            }, emitEvent);
-            if (hitBoss) return true;
-          }
-        } else if (b.pos.distanceToSquared(playerFlight.state.pos) <= 3.1 * 3.1) {
-          if (playerFlight.applyDamage(b.damage)) {
-            vfx.spawnSpark(b.pos.x, b.pos.y, b.pos.z, 0, 0, 0, 1.8, 0.14, '#ff6832');
-            if (emitEvent) emitEvent('player_hit', { hp: playerFlight.state.hp });
-          }
-          return true;
-        }
-        return false;
-      },
-      onMissileHit: (ms) => {
-        if (ms.fromPlayer) {
-          for (let i = 0; i < MAX_ENEMIES; i++) {
-            const e = enemyPool[i];
-            if (!e.active) continue;
-            const r = e.spec.hitRadius + 2.4;
-            if (ms.pos.distanceToSquared(e.pos) <= r * r) {
-              damageEnemy(e, ms.damage, vfx, stageAtmosphere, playerFlight, emitEvent, true);
-              return true;
-            }
-          }
-          if (boss && boss.isActive()) {
-            const hitBoss = boss.applyProjectileHit(ms.pos, ms.damage, true, vfx, stageAtmosphere, playerFlight, (pts, lbl, pos) => {
-              registerKillCombo();
-              addScore(pts, lbl, pos, emitEvent);
-              triggerHitStop(0.045);
-            }, emitEvent);
-            if (hitBoss) return true;
-          }
-        } else if (ms.pos.distanceToSquared(playerFlight.state.pos) <= 4.2 * 4.2) {
-          if (playerFlight.applyDamage(ms.damage)) {
-            if (emitEvent) emitEvent('player_hit', { hp: playerFlight.state.hp });
-          }
-          return true;
-        }
-        return false;
-      },
-      onFlakPlayerHit: (dmg, pos) => {
-        if (playerFlight.applyDamage(dmg)) {
-          if (emitEvent) emitEvent('player_hit', { hp: playerFlight.state.hp, pos });
-        }
-      },
-      onPickupCollected: (kind, pos) => {
-        if (kind === 'repair') playerFlight.heal(35);
-        addScore(150, kind === 'repair' ? 'REPAIR +35' : 'AMMO FULL', pos, emitEvent);
-        if (emitEvent) emitEvent('pickup', { kind });
-      },
-    });
+    _vfxCallbacks.playerPos = pPos;
+    _vfxCallbacks.stageAtmosphere = stageAtmosphere;
+    _vfxCallbacks.emitEvent = emitEvent;
+    vfx.stepFixed(dt, _vfxCallbacks);
 
-    // 4. 更新红外锁敌进度
     updateLockOn(dt, playerFlight, emitEvent);
 
-    // 5. 波次清场递进（Wave 1 -> 2 -> 3 -> Wave 4《利维坦号》Boss）
     if (state.wave <= 3 && countAliveEnemies() === 0) {
       state.waveTransitionTimer += dt;
       if (state.waveTransitionTimer >= 2.2) {
@@ -586,6 +590,7 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     state.lockProgress = 0;
     state.lockTickAccum = 0;
     state.locked = false;
+    state.lockSuppressTimer = 0;
     state.secondaryTargets.length = 0;
 
     for (let i = 0; i < MAX_ENEMIES; i++) {
@@ -604,7 +609,6 @@ export function createCombatDirector(aircraftFactory, bossController = null) {
     warmupObjects,
     enemyPool,
     state,
-    setBossController,
     spawnWave,
     addScore,
     gatherLockableTargets,
