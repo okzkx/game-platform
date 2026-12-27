@@ -4,14 +4,14 @@ kind: segment
 id: "19.3"
 step: 19
 title: 气泡水平仪 HUD、木腔滚珠声景、PSO 与 SDK 闭环
-status: planned
-status_label: 待开工
+status: completed
+status_label: 已收官
 summary: 打造手作工坊 HUD（联动双轴机械气泡水平仪、8 关三星条、3 材质选珠、暂停态刷新与窄屏摇杆）、连续木腔滚珠声景、启动 PSO 预热、响应式 cover.svg、2.0.0 元数据与 SDK 全闭环
 ---
 
 # 19.3 气泡水平仪 HUD、木腔滚珠声景、PSO 与 SDK 闭环
 
-> 状态：**⬜ 待开工**（2026-12-27 已立案）｜ 上级：[步骤 19：重力迷宫滚球次世代重制（Tilt Labyrinth 3D V2）](../README.md)
+> 状态：**✅ 已收官**（2026-12-27 已验收）｜ 上级：[步骤 19：重力迷宫滚球次世代重制（Tilt Labyrinth 3D V2）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,18 @@ summary: 打造手作工坊 HUD（联动双轴机械气泡水平仪、8 关三�
 
 ## 结果
 
-尚未开工（2026-12-27 已立案）。
+已完成《重力迷宫滚球 V2》的完整工坊界面、触觉声景、调试采图入口与平台接入闭环：
+- 落地暖纸/羊皮纸/深色三主题手作工坊 HUD（`index.html`、`style.css`、`src/hudController.js`），配齐 `1–8` 关三星条、晶币与密钥指示、3 材质滚珠速切、左下直径 `76px` 拉丝黄铜双轴机械气泡水平仪、三星通关浮卡及竖屏底端虚拟倾板盘，且全部按钮点击即时失焦防截断键盘输入（`C11`）；
+- 落地程序化桌游声景引擎（`src/audioEngine.js`，含 `DynamicsCompressorNode` 限幅、连续滚木与双轨金属滑声阈值去重调制、胡桃木叩击/铜柱钟吟/压力齿轮木闸/叶轮轻叩/坠井空腔回声/晶币密钥与八音盒和弦）；
+- 完成 `game.js` 主调度入口（`1/120s` 固定步长、左键倾板与右键 `±16°` 视角微调互斥、暂停停循环但切珠/换主题/缩放实时静帧重绘、一次性启动 PSO 预热、`pagehide` 显存全释放及兼容旧 5 关存档的 `GP_GAME_SDK v1` 闭环）、`src/debugHook.js`（11 组确定性视觉预设与 60 次切关显存零泄漏审计）、响应式 `cover.svg`、`game.json`（`2.0.0`）与 `README.md`；
+- 12 份 JS 模块 `node --check`、8 关增广状态 BFS 与 7 项物理自检、`npm run check:arch` 与 Rust `builtin_sync` 单测全部一次通过。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 19.3.1 | 实现手作工坊 HUD、实时联动双轴气泡水平仪、3 材质滚珠切换、三星过关卡、暂停态刷新与 `412×844` 窄屏虚拟倾板盘 | 尚未开工 |
-| 19.3.2 | 合成连续木腔滚珠与机械机关声景（带限幅），补齐启动 PSO 预热、`pagehide` 全释放、响应式 `cover.svg`、`game.json`（`2.0.0`）与兼容旧档 SDK 全闭环 | 尚未开工 |
+| 19.3.1 | 实现手作工坊 HUD、实时联动双轴气泡水平仪、3 材质滚珠切换、三星过关卡、暂停态刷新与 `412×844` 窄屏虚拟倾板盘 | ✅ 已落地 `index.html`、`style.css`、`src/hudController.js`（`5efc0b2`），按钮失焦、气泡水平仪与虚拟倾板盘均就绪 |
+| 19.3.2 | 合成连续木腔滚珠与机械机关声景（带限幅），补齐启动 PSO 预热、`pagehide` 全释放、响应式 `cover.svg`、`game.json`（`2.0.0`）与兼容旧档 SDK 全闭环 | ✅ 已落地 `src/audioEngine.js`、`src/debugHook.js`、`game.js`、`cover.svg`、`game.json`（`2.0.0`）与 `README.md`（`b278fa5`），语法/物理/架构/内置同步全绿 |
 
 ## 详细材料
 

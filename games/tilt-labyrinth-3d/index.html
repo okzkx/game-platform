@@ -1,40 +1,139 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>重力迷宫滚球 · Tilt Labyrinth 3D</title>
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "/__shared__/three/three.module.min.js"
-        }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>重力迷宫滚球 · Tilt Labyrinth 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/__shared__/three/three.module.min.js"
       }
-    </script>
-    <link rel="stylesheet" href="./style.css" />
-  </head>
-  <body>
-    <div id="canvas-wrap"></div>
+    }
+  </script>
+</head>
+<body data-theme="light">
+  <div id="stage" aria-label="重力迷宫滚球 3D 万向工作台"></div>
 
-    <div class="hud">
-      <div class="group">
-        <div class="pill"><span>关卡</span><strong id="level-label">第 1 / 5 关</strong></div>
-        <div class="pill"><span>用时</span><strong id="timer">0.0 s</strong></div>
-        <div class="pill"><span>总分</span><strong id="score">0</strong></div>
+  <div id="hud" class="hud-layer" aria-live="polite">
+    <!-- 左上角：关卡铭牌、1-8 关三星选关条与晶币/密钥收集状态 -->
+    <section class="hud-panel hud-top-left" data-hud-interactive="true" aria-label="关卡与进度">
+      <div class="level-header">
+        <span class="level-badge" id="levelBadge">LV 01</span>
+        <strong class="level-name" id="levelName">初试平衡</strong>
+        <span class="collect-chip" id="coinChip" title="Bonus 黄金晶币">● 0/3</span>
+        <span class="collect-chip key-chip hidden" id="keyChip" title="翡翠密钥">◆ 0/2</span>
       </div>
-      <div class="group level-pills" id="level-pills"></div>
+      <div class="level-strip" id="levelStrip" role="tablist" aria-label="选择关卡"></div>
+    </section>
+
+    <!-- 右上角：等宽计时器、失误计数、3 材质滚珠速切与工坊工具钮 -->
+    <section class="hud-panel hud-top-right" data-hud-interactive="true" aria-label="计时与滚珠工具">
+      <div class="telemetry-row">
+        <div class="metric">
+          <span class="m-k">TIME</span>
+          <span class="m-v mono" id="timerVal">00.0s</span>
+        </div>
+        <div class="metric">
+          <span class="m-k">FALLS</span>
+          <span class="m-v mono" id="fallsVal">0</span>
+        </div>
+        <div class="metric">
+          <span class="m-k">SCORE</span>
+          <span class="m-v mono" id="scoreVal">0</span>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="marble-picker" id="marblePicker" aria-label="滚珠材质切换"></div>
+        <div class="tool-divider"></div>
+        <button type="button" class="icon-btn" id="btnMute" title="静音 / 取消静音 (M)" aria-pressed="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8.2h2.8L10.5 5v10l-3.7-3.2H4z" />
+            <path class="vol-wave" d="M13.3 7.5a3.6 3.6 0 0 1 0 5M15.4 5.5a6.4 6.4 0 0 1 0 9" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnPause" title="暂停 / 继续 (P)" aria-pressed="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M7.5 5.5v9M12.5 5.5v9" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btnReset" title="重置本关全部机关 (R)">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15.2 9.8a5.4 5.4 0 1 1-1.4-3.7" />
+            <path d="M15.5 4.4v2.9h-2.9" />
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- 左下角核心视觉锚点：直径 76px 拉丝黄铜双轴机械气泡水平仪 -->
+    <div class="spirit-wrap" aria-label="双轴机械气泡水平仪">
+      <div class="spirit-bezel">
+        <div class="spirit-glass">
+          <div class="spirit-cross-h"></div>
+          <div class="spirit-cross-v"></div>
+          <div class="spirit-ring"></div>
+          <div class="spirit-bubble" id="spiritBubble"></div>
+        </div>
+      </div>
+      <span class="spirit-readout mono" id="tiltReadout">0.0° · 0.0°</span>
     </div>
 
-    <div class="overlay" id="overlay">
-      <div class="panel">
-        <div class="tag">THREE.JS 3D · 物理倾板迷宫</div>
-        <h1 id="ov-title">重力迷宫滚球</h1>
-        <p id="ov-desc">使用 WASD / 方向键倾转胡桃木迷宫板，避开暗红陷阱洞，把钢珠稳稳滚入翡翠传送门。</p>
-        <div class="summary" id="ov-summary" style="display:none"></div>
-        <button id="start-btn" type="button">▶ 开始第 1 关 (Space)</button>
+    <!-- 桌面端底部极简操作提示条 -->
+    <div class="desktop-hint" id="desktopHint">
+      WASD / 方向键 或 左键拖拽倾板 · 右键微调视角 · 1–8 切关 · R 重置
+    </div>
+
+    <!-- 移动端窄屏虚拟双轴倾板盘（仅竖屏显示于底端 26% 安全区） -->
+    <div class="touch-pad-bar" id="touchPadBar" data-hud-interactive="true" aria-label="虚拟双轴倾板盘">
+      <div class="touch-pad" id="touchPad">
+        <div class="touch-cross-h"></div>
+        <div class="touch-cross-v"></div>
+        <div class="touch-knob" id="touchKnob"></div>
+      </div>
+      <div class="touch-side">
+        <span class="touch-tip">拖动铜盘倾转</span>
+        <button type="button" class="touch-reset-btn" id="btnTouchReset">重置本关</button>
       </div>
     </div>
 
-    <script type="module" src="./game.js"></script>
-  </body>
+    <!-- 通关微暗柔焦背景遮罩（保持顶部 HUD 原色可读） -->
+    <div class="win-backdrop hidden" id="winBackdrop"></div>
+
+    <!-- 三星通关手账浮卡 -->
+    <section class="win-card hidden" id="winCard" data-hud-interactive="true" aria-label="关卡完成结算">
+      <p class="win-eyebrow" id="winEyebrow">WORKSHOP CLEAR · LV 01</p>
+      <h2 class="win-title" id="winTitle">初试平衡 · 过关</h2>
+      <div class="win-stars" id="winStars" aria-label="三星评定">
+        <span class="star" data-idx="1">★</span>
+        <span class="star" data-idx="2">★</span>
+        <span class="star" data-idx="3">★</span>
+      </div>
+      <div class="win-checklist" id="winChecklist">
+        <span class="chk-pill" id="chkTime">限时达标</span>
+        <span class="chk-pill" id="chkFalls">零坠洞</span>
+        <span class="chk-pill" id="chkCoins">全收晶币</span>
+      </div>
+      <div class="win-metrics">
+        <div><span class="m-k">用时</span><strong class="mono" id="winTimeVal">0.0s</strong></div>
+        <div><span class="m-k">本关得分</span><strong class="mono" id="winScoreVal">0</strong></div>
+      </div>
+      <div class="win-actions">
+        <button type="button" class="secondary-btn" id="btnReplay">重玩本关 (R)</button>
+        <button type="button" class="primary-btn" id="btnNextLevel">下一关 (Enter)</button>
+      </div>
+    </section>
+
+    <!-- 暂停浮卡（采图隐藏叠加层时自动隐去） -->
+    <div class="pause-card hidden" id="pauseCard" data-hud-interactive="true">
+      <strong class="pause-title">已暂停</strong>
+      <span class="pause-sub">暂停期间可即时切换滚珠材质与书桌主题</span>
+      <button type="button" class="primary-btn small" id="btnResume">继续把玩 (P)</button>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
 </html>
