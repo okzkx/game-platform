@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>柴油朋克空战王牌 · Sky Raiders</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/__shared__/three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body data-theme="light">
+  <div id="game-root" class="sr-root">
+    <canvas id="game-canvas" aria-label="柴油朋克空战王牌 3D 空战舞台"></canvas>
+    <div id="cloud-mist" class="sr-cloud-mist" aria-hidden="true"></div>
+    <div id="hud-layer" class="sr-hud-layer"></div>
+  </div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

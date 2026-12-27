@@ -1,0 +1,949 @@
+/* 柴油朋克空战王牌 · 3D 黄铜机库与复古铆钉航空仪表 HUD（四周 >=40px 呼吸带，适配三主题与 412×844 窄屏触控） */
+:root {
+  --sr-panel-bg: rgba(246, 238, 220, 0.9);
+  --sr-panel-strong: rgba(246, 238, 220, 0.96);
+  --sr-text: #342319;
+  --sr-text-muted: #674e3b;
+  --sr-brass: #c8902e;
+  --sr-brass-bright: #e6b54e;
+  --sr-brass-dark: #7d5418;
+  --sr-track-bg: #cdbb9a;
+  --sr-accent: #d8322a;
+  --sr-border: rgba(146, 102, 30, 0.78);
+  --sr-shadow: 0 8px 22px rgba(34, 20, 12, 0.24);
+}
+
+body[data-theme="dark"] {
+  --sr-panel-bg: rgba(26, 20, 36, 0.86);
+  --sr-panel-strong: rgba(30, 23, 42, 0.95);
+  --sr-text: #f4e8d2;
+  --sr-text-muted: #c8b294;
+  --sr-brass: #e8b860;
+  --sr-brass-bright: #ffd278;
+  --sr-brass-dark: #9c6e26;
+  --sr-track-bg: rgba(255, 240, 206, 0.2);
+  --sr-accent: #ff6e42;
+  --sr-border: rgba(232, 184, 96, 0.62);
+  --sr-shadow: 0 10px 26px rgba(8, 5, 16, 0.48);
+}
+
+body[data-theme="warm_beige"] {
+  --sr-panel-bg: rgba(236, 221, 192, 0.92);
+  --sr-panel-strong: rgba(236, 221, 192, 0.97);
+  --sr-text: #443020;
+  --sr-text-muted: #72543a;
+  --sr-brass: #b07c26;
+  --sr-brass-bright: #d49e3c;
+  --sr-brass-dark: #6e4a14;
+  --sr-track-bg: #c4ae86;
+  --sr-accent: #c43628;
+  --sr-border: rgba(126, 88, 28, 0.76);
+  --sr-shadow: 0 8px 22px rgba(48, 30, 14, 0.26);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #2478cc;
+  color: var(--sr-text);
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  touch-action: none;
+}
+
+.sr-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 穿云克制半透柔白水雾晕 */
+.sr-cloud-mist {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 250, 240, 0.05) 26%, rgba(232, 244, 252, 0.3) 86%, rgba(210, 236, 248, 0.38) 100%);
+  transition: opacity 0.14s ease-out;
+}
+
+.sr-hud-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sr-hidden {
+  display: none !important;
+}
+
+/* 复古黄铜斜面铆钉面板（四角装饰铆钉 + 金属边框） */
+.sr-brass-panel {
+  position: relative;
+  background: var(--sr-panel-bg);
+  border: 2px solid var(--sr-border);
+  border-radius: 10px;
+  box-shadow: var(--sr-shadow), inset 0 1px 0 rgba(255, 248, 224, 0.55), inset 0 -1px 0 rgba(102, 66, 18, 0.22);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--sr-text);
+}
+
+.sr-brass-panel::before,
+.sr-brass-panel::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sr-brass-bright);
+  border: 1px solid var(--sr-brass-dark);
+  pointer-events: none;
+}
+
+.sr-brass-panel::before {
+  top: 5px;
+  left: 5px;
+}
+
+.sr-brass-panel::after {
+  top: 5px;
+  right: 5px;
+}
+
+/* ==================== 1. 开屏 3D 机库选机台（四角严格 40px 呼吸带） ==================== */
+.sr-hangar-ui {
+  position: absolute;
+  inset: 0;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.sr-hangar-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sr-title-card {
+  padding: 12px 20px;
+  pointer-events: auto;
+}
+
+.sr-title-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--sr-brass-dark);
+}
+
+body[data-theme="dark"] .sr-title-kicker {
+  color: var(--sr-brass-bright);
+}
+
+.sr-title-main {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
+}
+
+.sr-title-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--sr-text-muted);
+}
+
+.sr-hangar-tools {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.sr-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--sr-border);
+  background: var(--sr-panel-strong);
+  color: var(--sr-text);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--sr-shadow);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.sr-pill-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--sr-brass-bright);
+}
+
+.sr-hangar-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sr-plane-cards {
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.sr-plane-card {
+  width: 196px;
+  padding: 12px 15px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sr-plane-card:hover {
+  transform: translateY(-2px);
+}
+
+.sr-plane-card.active {
+  border-color: var(--sr-brass-bright);
+  box-shadow: 0 0 0 2px rgba(230, 181, 78, 0.55), var(--sr-shadow);
+}
+
+.sr-plane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sr-plane-name {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.sr-plane-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid #2a1c14;
+  flex-shrink: 0;
+}
+
+.sr-plane-tag {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--sr-text-muted);
+}
+
+.sr-stat-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sr-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sr-stat-row span {
+  width: 28px;
+  color: var(--sr-text-muted);
+}
+
+.sr-stat-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--sr-track-bg);
+  overflow: hidden;
+}
+
+.sr-stat-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--sr-brass-dark), var(--sr-brass-bright));
+}
+
+.sr-launch-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.sr-launch-btn {
+  padding: 13px 28px;
+  border-radius: 12px;
+  border: 2px solid #ffe08a;
+  background: linear-gradient(180deg, #e44636 0%, #b5241c 100%);
+  color: #fff8e8;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(176, 36, 24, 0.42);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.sr-launch-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.sr-hangar-hint {
+  padding: 6px 13px;
+  font-size: 12px;
+  color: var(--sr-text-muted);
+}
+
+/* ==================== 2. 局内复古黄铜航空仪表 HUD（四周严格 40px 呼吸带） ==================== */
+.sr-flight-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sr-top-bar {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 280px);
+}
+
+.sr-score-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 18px;
+}
+
+.sr-wave-badge {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--sr-accent);
+  color: #fff8ea;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.sr-score-num {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-combo-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--sr-brass-dark), var(--sr-brass-bright));
+  color: #24160b;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.sr-boss-bar {
+  width: 420px;
+  max-width: calc(100vw - 80px);
+  padding: 8px 14px;
+}
+
+.sr-boss-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 8px;
+}
+
+.sr-boss-parts {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sr-brass-dark);
+}
+
+body[data-theme="dark"] .sr-boss-parts {
+  color: var(--sr-brass-bright);
+}
+
+.sr-boss-track {
+  margin-top: 5px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--sr-track-bg);
+  border: 1px solid var(--sr-border);
+  overflow: hidden;
+}
+
+.sr-boss-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #b8221e 0%, #e85828 60%, #ffad38 100%);
+  transition: width 0.1s linear;
+}
+
+.sr-banner {
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  border-color: var(--sr-brass-bright);
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.sr-banner.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.sr-missile-alert {
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgba(217, 56, 46, 0.92);
+  color: #fff6e4;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* 右上快捷功能胶囊（距顶与距右严格 40px） */
+.sr-flight-actions {
+  position: absolute;
+  top: 40px;
+  right: 40px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+/* 左下：空速 / 高度 / 机体血量 */
+.sr-gauge-bl {
+  position: absolute;
+  left: 40px;
+  bottom: 40px;
+  width: 220px;
+  padding: 12px 15px;
+}
+
+/* 右下：机炮过热 / 左低右高加力能量 / 单行不折行飞弹槽 */
+.sr-gauge-br {
+  position: absolute;
+  right: 40px;
+  bottom: 40px;
+  width: 248px;
+  padding: 12px 15px;
+}
+
+.sr-readout-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+
+.sr-readout-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.sr-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--sr-text-muted);
+  white-space: nowrap;
+}
+
+.sr-val {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-bar-group {
+  margin-top: 6px;
+}
+
+.sr-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.sr-bar-track {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--sr-track-bg);
+  overflow: hidden;
+}
+
+.sr-bar-hp {
+  height: 100%;
+  background: linear-gradient(90deg, #d8322a, #42b868);
+}
+
+.sr-bar-heat {
+  height: 100%;
+  background: linear-gradient(90deg, #e0a838, #e84428);
+}
+
+/* 加力能量条严格左低右高语义渐变 */
+.sr-bar-boost {
+  height: 100%;
+  background: linear-gradient(90deg, #7d5418 0%, #d9a441 55%, #ffe078 100%);
+}
+
+.sr-missile-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.sr-missile-pips {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.sr-pip {
+  width: 10px;
+  height: 13px;
+  border-radius: 3px 3px 2px 2px;
+  border: 1px solid var(--sr-brass-dark);
+  background: var(--sr-track-bg);
+}
+
+.sr-pip.ready {
+  background: linear-gradient(180deg, #ffe07a 0%, #d98824 100%);
+}
+
+/* 屏幕中央动态准星、红外锁定框与边缘敌机红箭头 */
+.sr-reticle {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border: 2px solid rgba(255, 232, 168, 0.85);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(36, 22, 14, 0.45);
+}
+
+.sr-reticle::before,
+.sr-reticle::after {
+  content: "";
+  position: absolute;
+  background: rgba(255, 232, 168, 0.9);
+}
+
+.sr-reticle::before {
+  left: 50%;
+  top: -7px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+}
+
+.sr-reticle::after {
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+}
+
+.sr-lock-box {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin-left: -28px;
+  margin-top: -28px;
+  border: 2.5px solid #ffd866;
+  border-radius: 6px;
+  box-shadow: 0 0 10px rgba(255, 200, 64, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: opacity 0.14s ease-out;
+}
+
+.sr-lock-box.locked {
+  border-color: #ff3b2f;
+  box-shadow: 0 0 14px rgba(255, 58, 46, 0.72);
+}
+
+.sr-lock-label {
+  position: absolute;
+  top: -21px;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(34, 20, 14, 0.84);
+  color: #ffe28c;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.sr-lock-box.locked .sr-lock-label {
+  background: #d8322a;
+  color: #fff6e6;
+}
+
+.sr-edge-arrows {
+  position: absolute;
+  inset: 0;
+}
+
+.sr-edge-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin-left: -7px;
+  margin-top: -9px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 16px solid #e6382c;
+  filter: drop-shadow(0 0 3px rgba(32, 16, 10, 0.75));
+}
+
+.sr-score-pop {
+  position: absolute;
+  left: 50%;
+  top: 23%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(34, 20, 12, 0.84);
+  border: 1.5px solid #ffd66c;
+  color: #ffe282;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  transition: opacity 0.16s ease, top 0.16s ease;
+}
+
+.sr-score-pop.show {
+  opacity: 1;
+}
+
+/* ==================== 3. 结算浮卡与暂停标识 ==================== */
+.sr-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 14, 24, 0.42);
+  pointer-events: auto;
+}
+
+.sr-debrief-card {
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  padding: 22px 24px;
+  text-align: center;
+}
+
+.sr-debrief-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.sr-debrief-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--sr-text-muted);
+}
+
+.sr-debrief-grid {
+  margin: 16px 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.sr-debrief-cell {
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(66, 46, 26, 0.08);
+  border: 1px solid var(--sr-border);
+}
+
+.sr-debrief-btns {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.sr-pause-pill {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* ==================== 4. 窄屏 412×844 与触屏精简布局（触控目标 >=48px，主空域留白 >=65%） ==================== */
+.sr-touch-controls {
+  display: none;
+}
+
+.sr-key-hint {
+  display: inline;
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+  .sr-key-hint {
+    display: none;
+  }
+
+  .sr-hangar-ui {
+    padding: 24px 16px 24px;
+  }
+
+  .sr-title-main {
+    font-size: 18px;
+  }
+
+  .sr-hangar-bottom {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .sr-plane-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .sr-plane-card {
+    width: auto;
+    padding: 8px 9px;
+  }
+
+  .sr-plane-name {
+    font-size: 12px;
+  }
+
+  .sr-plane-tag,
+  .sr-hangar-hint {
+    display: none;
+  }
+
+  .sr-launch-box {
+    align-items: stretch;
+  }
+
+  .sr-launch-btn {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    font-size: 15px;
+  }
+
+  /* 窄屏顶栏严格安全区 + 与右上 48px 触控键完全分离，压紧高度释放主空域 */
+  .sr-top-bar {
+    top: max(20px, env(safe-area-inset-top));
+    left: 20px;
+    transform: none;
+    align-items: flex-start;
+    max-width: calc(100% - 40px);
+    width: calc(100% - 40px);
+    gap: 6px;
+  }
+
+  .sr-score-strip {
+    min-height: 48px;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  .sr-score-num {
+    font-size: 16px;
+  }
+
+  .sr-boss-bar {
+    width: 100%;
+    padding: 6px 11px;
+  }
+
+  .sr-banner {
+    display: none;
+  }
+
+  .sr-flight-actions {
+    top: max(20px, env(safe-area-inset-top));
+    right: 20px;
+    gap: 6px;
+  }
+
+  /* 窄屏仅保留 2 枚 48×48px 关键触控胶囊（暂停 + 机库），避免拥挤 */
+  #sr-btn-atmo-f,
+  #sr-btn-mute-f {
+    display: none;
+  }
+
+  .sr-flight-actions .sr-pill-btn {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  /* 窄屏仪表压缩为紧贴底部触控区上方的单行极简条（主空域留白 >= 66%） */
+  .sr-gauge-bl {
+    left: 20px;
+    bottom: 138px;
+    width: 178px;
+    padding: 6px 10px;
+  }
+
+  .sr-gauge-bl .sr-readout-row {
+    margin-bottom: 3px;
+  }
+
+  .sr-gauge-bl .sr-val {
+    font-size: 13px;
+  }
+
+  .sr-gauge-br {
+    right: 20px;
+    bottom: 138px;
+    width: 178px;
+    padding: 6px 10px;
+  }
+
+  .sr-gauge-br .sr-bar-group {
+    margin-top: 3px;
+  }
+
+  .sr-gauge-br .sr-bar-head {
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+
+  .sr-gauge-br .sr-bar-track {
+    height: 5px;
+  }
+
+  .sr-missile-row {
+    margin-top: 4px;
+  }
+
+  .sr-pip {
+    width: 8px;
+    height: 10px;
+  }
+
+  .sr-touch-controls {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .sr-touch-pad {
+    position: absolute;
+    left: 20px;
+    bottom: 20px;
+    width: 106px;
+    height: 106px;
+    border-radius: 50%;
+    border: 2px solid var(--sr-border);
+    background: var(--sr-panel-bg);
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sr-touch-knob {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 2px solid #ffe08a;
+    background: linear-gradient(180deg, var(--sr-brass-bright), var(--sr-brass-dark));
+  }
+
+  .sr-touch-btns {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    display: grid;
+    grid-template-columns: repeat(2, 74px);
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .sr-tbtn {
+    min-height: 48px;
+    border-radius: 12px;
+    border: 2px solid var(--sr-border);
+    background: var(--sr-panel-strong);
+    color: var(--sr-text);
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .sr-tbtn.fire {
+    background: linear-gradient(180deg, #e44636, #b5241c);
+    color: #fff8e8;
+    border-color: #ffe08a;
+  }
+}
