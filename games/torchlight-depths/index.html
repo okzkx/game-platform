@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>烛火深渊 · Torchlight Depths</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/__shared__/three/three.module.min.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="game-root" class="td-root" data-theme="dark">
+      <canvas id="game-canvas" aria-label="烛火深渊三维暗黑肉鸽地牢画布"></canvas>
+      <div id="hud-layer" class="td-hud" aria-live="polite"></div>
+    </div>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
