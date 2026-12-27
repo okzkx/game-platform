@@ -4,8 +4,8 @@ kind: step
 id: 16
 title: 霓虹轨道冲刺次世代重制（Neon Orbit Runner V2）
 milestone: M16
-status: planned
-status_label: 已立案待开工
+status: in_progress
+status_label: 施工中
 summary: 按步骤 15 提示词规范（8 章 32 条 + C01–C08）与双总监四段流程原位重制经典内置跑酷《霓虹轨道冲刺》，交付微弧磁浮轨道城与 24+ 部件精雕梭艇底座、擦身/砸地/曲速过载/五类立体障碍与三机库玩法、全息 HUD 与动态合成波声景及 8 视角双总监终验
 updated_at: "2026-12-27"
 docs:
