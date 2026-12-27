@@ -4,8 +4,8 @@ kind: step
 id: 14
 title: 烛火深渊（Torchlight Depths）
 milestone: M14
-status: in_progress
-status_label: 施工中
+status: completed
+status_label: 全段收官
 summary: 按步骤 15 提示词规范（8 章 32 条）与双总监四段流程打造 Zero-Player / Play-In 暗黑明暗对比 3D 动作肉鸽地牢《烛火深渊》，交付常驻火盆光源池与连通地牢底座、动作战斗与不卡墙 0ms 夺权 A* AI、哥特 HUD 迷雾小地图与地牢声景及 8 视角双总监终验
 updated_at: "2026-12-27"
 docs:
@@ -16,7 +16,7 @@ docs:
 
 # 步骤 14：烛火深渊（Torchlight Depths）
 
-> 状态：**🚧 施工中（2026-12-27 启动双总监设计与四段施工）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
+> 状态：**✅ 全段收官（2026-12-27）** ｜ 对应[执行路线图](../学习目标实现步骤.md)
 
 本步骤承接游戏设计构想「烛火深渊（Torchlight Depths）」（原记录 ID：`design_aadbd5d2a240cd91`，已按步骤 15《AI 游戏提示词开发规范 v1.0》完成「00 创意先行 + 提示词心法 + 01~05 五块提示词」12/12 发稿自检升级），在仓库 `games/torchlight-depths/` 打造一款开屏即由高智商 AI 自主探险、按任意键 0 毫秒夺权亲手肉鸽闯关的 100% 离线纯 Web Three.js 暗黑动作地牢，并在 `game.json` 声明 `"designOriginId": "design_aadbd5d2a240cd91"` 实现单项目零分裂合体。
 
@@ -42,7 +42,12 @@ docs:
 
 ## 结果
 
-`14.1`～`14.4` 全部四段已验收收官，即将合入 `step/14` 并执行步骤 14 全段收官回归与合并回 `main`。
+步骤 14 全部四段（`14.1` `5d3bd04`、`14.2` `6a8cdc7`、`14.3` `1c8b3f8`、`14.4` `91ee4b2`）已验收收官并合入 `step/14`，正式交付 100% 离线纯 Web（Three.js r175）暗黑明暗对比（Chiaroscuro）动作肉鸽地牢 **《烛火深渊 Torchlight Depths》**（`games/torchlight-depths/`，`designOriginId: "design_aadbd5d2a240cd91"`）：
+
+- **暗黑明暗对比与渲染底座（`14.1`）**：死守虚空黑 `#050508` + 极弱冷灰蓝环境光 `0.14 ≤ 0.18` + 唯一隔帧 `PCFSoftShadowMap` 摇曳主火把 + 4 槽常驻无阴影墙面火盆光源池（零 Shader 重编译）；每层 6–9 间 BFS 100% 强连通石室（240/240 压测全连通、中央净空 ≥65%）与不自影可接光剖切矮墙；切层与 `pagehide` 完整 `disposeFloor()` 零显存泄漏。
+- **动作肉鸽战斗与零操夺权 A* AI（`14.2`）**：三段方向新月剑气、翻滚无敌帧、可逆 `9.5m→18m→9.5m` 防乳白火把爆燃冲击波、35ms `dt` 顿帧（含 240Hz 按键锁存）与 4 项肉鸽强化；8 向无切角动态地刺代价 A* Auto-Play AI + `0.65s` 停滞脱困看门狗，3 种子 180s 纯 Node 压测零卡墙自主下潜至 5–6 层，0ms 无缝夺权 / 6s 交还 / `Tab` 锁定 / 重开零残留全部实测通过。
+- **哥特 HUD、迷雾小地图、地牢声景与 SDK 闭环（`14.3`）**：适配 `dark`/`light`/`warm_beige` 三主题与 `412×844` 窄屏触控的哥特金边 HUD、像素战争迷雾小地图、AI 不阻塞 1.35s 自动择优三选一卡片、全离线限幅 WebAudio 地牢声景、启动 PSO 预热、响应式 `cover.svg` 与完整 `GP_GAME_SDK v1` 闭环。
+- **双总监终审、真机终验与规范沉淀（`14.4`）**：`Gemini Carbon (High)` 六维审查（R1→R2→视觉增量复核）零问题通过，`Claude Opus 5.5 (High)` 三轮 13 视角审图零 P0/P1/P2 签收；全仓 5 项门禁与 `scripts/build-release.ps1` 全绿；独立桌面版 `game-platform.exe` 实机单项目零分裂合体（`游戏库 12`、`matchedCount=1`、`prompts=5/5`）、运行稳定 `208–232 FPS / 4.3ms / DC 50`、双帧哈希互异且 `WM_CLOSE` `216ms` 内 `ExitCode=0` 退出；经验沉淀为第 8 条平台自沉淀规范 **`C08`**。
 
 ## 施工顺序
 
