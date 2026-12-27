@@ -1,0 +1,836 @@
+/* 猎鹰九号发射与回收（Falcon 9 Sim）样式表 · 限定 .f9-root 命名空间并兼容三主题与窄屏 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #02040a;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+}
+
+.f9-root {
+  --f9-font-num: "Bahnschrift", "DIN Alternate", "JetBrains Mono", "Consolas", ui-monospace, monospace;
+  --f9-panel-bg: rgba(9, 13, 22, 0.72);
+  --f9-panel-bg-strong: rgba(8, 11, 19, 0.86);
+  --f9-panel-border: rgba(210, 228, 250, 0.22);
+  --f9-card-bg: rgba(252, 252, 243, 0.94);
+  --f9-card-ink: #242620;
+  --f9-card-dim: rgba(36, 38, 32, 0.65);
+  --f9-card-border: rgba(36, 38, 32, 0.16);
+  --f9-hud-ink: #f4f7fb;
+  --f9-hud-dim: rgba(226, 236, 248, 0.68);
+  --f9-track: rgba(255, 255, 255, 0.18);
+  --f9-fill: #ffffff;
+  --f9-accent: #4db8ff;
+  --f9-warn: #ffb020;
+  --f9-alert: #ff4d4d;
+  --f9-fuel-low: #ff6a2a;
+  --f9-fuel-high: #78d2ff;
+  --f9-safe-gap: 16px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--f9-hud-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 宿主深色与暖羊皮纸主题的浮卡与边框对比度同步 */
+.f9-root[data-theme="dark"] {
+  --f9-panel-bg: rgba(7, 10, 18, 0.76);
+  --f9-panel-border: rgba(130, 195, 255, 0.24);
+  --f9-card-bg: rgba(13, 18, 29, 0.92);
+  --f9-card-ink: #f0f4fa;
+  --f9-card-dim: rgba(215, 226, 242, 0.68);
+  --f9-card-border: rgba(130, 195, 255, 0.24);
+}
+
+.f9-root[data-theme="warm_beige"] {
+  --f9-panel-bg: rgba(14, 15, 20, 0.76);
+  --f9-panel-border: rgba(242, 224, 184, 0.3);
+  --f9-card-bg: rgba(245, 236, 207, 0.95);
+  --f9-card-ink: #322819;
+  --f9-card-dim: rgba(50, 40, 25, 0.66);
+  --f9-card-border: rgba(70, 54, 30, 0.2);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#game-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.f9-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--f9-safe-gap);
+  transition: opacity 0.22s ease;
+}
+
+.f9-hud.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.f9-hud [data-hud-interactive="true"] {
+  pointer-events: auto;
+}
+
+/* 顶部信息与 5 导演机位栏 */
+.f9-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.f9-mission-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 13px;
+  border-radius: 6px;
+  background: var(--f9-panel-bg);
+  border: 1px solid var(--f9-panel-border);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+}
+
+.f9-mission-kicker {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--f9-accent);
+  font-weight: 700;
+}
+
+.f9-mission-title {
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  color: var(--f9-hud-ink);
+}
+
+.f9-mission-meta {
+  font-size: 11px;
+  color: var(--f9-hud-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.f9-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(77, 184, 255, 0.18);
+  border: 1px solid rgba(77, 184, 255, 0.42);
+  color: #dff3ff;
+  font-family: var(--f9-font-num);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.f9-cam-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.f9-cam-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 6px;
+  background: var(--f9-panel-bg);
+  border: 1px solid var(--f9-panel-border);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+}
+
+.f9-cam-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--f9-hud-dim);
+  padding: 6px 9px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  white-space: nowrap;
+}
+
+.f9-cam-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.f9-cam-btn.is-active {
+  background: rgba(77, 184, 255, 0.24);
+  border-color: rgba(125, 211, 255, 0.65);
+  color: #ffffff;
+}
+
+.f9-cam-key {
+  font-family: var(--f9-font-num);
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+/* 二级分离后右上 3D 画中画标注框（与 WebGL Scissor 区域精确对齐） */
+.f9-pip-frame {
+  position: fixed;
+  right: 16px;
+  top: 72px;
+  width: 248px;
+  height: 146px;
+  border-radius: 6px;
+  border: 1px solid rgba(142, 200, 255, 0.5);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, rgba(6, 10, 20, 0.62) 0%, rgba(6, 10, 20, 0) 34%, rgba(6, 10, 20, 0) 68%, rgba(6, 10, 20, 0.72) 100%);
+}
+
+.f9-pip-frame.is-visible {
+  display: flex;
+}
+
+.f9-pip-head,
+.f9-pip-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--f9-font-num);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #e6f2ff;
+}
+
+.f9-pip-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff4b1f;
+  margin-right: 5px;
+  box-shadow: 0 0 8px #ff4b1f;
+}
+
+/* 手动着陆微调提示浮条（居顶中不遮中心箭体） */
+.f9-manual-hint {
+  position: fixed;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(12, 18, 30, 0.84);
+  border: 1px solid rgba(255, 176, 32, 0.65);
+  color: #ffe2a8;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+}
+
+.f9-manual-hint.is-visible {
+  display: inline-flex;
+}
+
+/* 底部 SpaceX 直播遥测带：深黑渐变托底保证 4.5:1 对比度 */
+.f9-bottom-dock {
+  position: relative;
+  margin: 0 calc(var(--f9-safe-gap) * -1) calc(var(--f9-safe-gap) * -1);
+  padding: 26px var(--f9-safe-gap) 14px;
+  background: linear-gradient(180deg, rgba(4, 7, 14, 0) 0%, rgba(4, 7, 14, 0.56) 36%, rgba(4, 7, 14, 0.86) 100%);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 18px;
+}
+
+/* 左下双弧形实时遥测表与参数栈 */
+.f9-telemetry-left {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.f9-gauges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.f9-gauge {
+  position: relative;
+  width: 92px;
+  height: 86px;
+}
+
+.f9-gauge svg {
+  width: 92px;
+  height: 86px;
+  overflow: visible;
+}
+
+.f9-gauge-track {
+  fill: none;
+  stroke: var(--f9-track);
+  stroke-width: 4.2;
+  stroke-linecap: round;
+}
+
+.f9-gauge-fill {
+  fill: none;
+  stroke: var(--f9-fill);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  transition: stroke 0.2s ease;
+}
+
+.f9-gauge-fill.is-warn {
+  stroke: var(--f9-warn);
+}
+
+.f9-gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 8px;
+}
+
+.f9-gauge-val {
+  font-family: var(--f9-font-num);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #ffffff;
+}
+
+.f9-gauge-unit {
+  font-family: var(--f9-font-num);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--f9-hud-dim);
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.f9-gauge-label {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--f9-hud-dim);
+}
+
+.f9-metrics-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 158px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--f9-panel-bg);
+  border: 1px solid var(--f9-panel-border);
+  backdrop-filter: blur(8px);
+}
+
+.f9-metric-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.f9-metric-k {
+  color: var(--f9-hud-dim);
+  letter-spacing: 0.06em;
+  font-size: 10px;
+}
+
+.f9-metric-v {
+  font-family: var(--f9-font-num);
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.f9-fuel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.f9-fuel-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--f9-hud-dim);
+}
+
+.f9-fuel-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+/* 左低右高语义燃料渐变轨 */
+.f9-fuel-bar {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--f9-fuel-low) 0%, #f5c342 32%, var(--f9-fuel-high) 100%);
+  transform-origin: left center;
+}
+
+/* 中央 T- / T+ 主计时器与 7 阶段可拖拽时间线 */
+.f9-timeline-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.f9-clock-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.f9-clock {
+  font-family: var(--f9-font-num);
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.f9-clock-sub {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--f9-hud-dim);
+  text-transform: uppercase;
+}
+
+.f9-timeline-box {
+  width: 100%;
+  max-width: 600px;
+  padding: 6px 10px 4px;
+  border-radius: 6px;
+  background: var(--f9-panel-bg);
+  border: 1px solid var(--f9-panel-border);
+  backdrop-filter: blur(8px);
+}
+
+.f9-scrub-rail {
+  position: relative;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.f9-scrub-bg {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.f9-scrub-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4db8ff 0%, #ffffff 100%);
+}
+
+.f9-scrub-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #1b68c4;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 10px rgba(77, 184, 255, 0.85);
+}
+
+.f9-stage-nodes {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.f9-stage-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--f9-hud-dim);
+  padding: 3px 2px;
+  font-family: var(--f9-font-num);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: color 0.16s ease;
+}
+
+.f9-stage-btn:hover {
+  color: #ffffff;
+}
+
+.f9-stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: transparent;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.f9-stage-btn.is-passed .f9-stage-dot {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.f9-stage-btn.is-current {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.f9-stage-btn.is-current .f9-stage-dot {
+  background: #4db8ff;
+  border-color: #ffffff;
+  transform: scale(1.45);
+  box-shadow: 0 0 8px rgba(77, 184, 255, 0.9);
+}
+
+/* 右下控制按键组 */
+.f9-controls-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.f9-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 6px;
+  background: var(--f9-panel-bg);
+  border: 1px solid var(--f9-panel-border);
+  backdrop-filter: blur(8px);
+}
+
+.f9-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef4fc;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.f9-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.f9-btn.is-active {
+  background: rgba(77, 184, 255, 0.26);
+  border-color: rgba(125, 211, 255, 0.72);
+  color: #ffffff;
+}
+
+.f9-btn.is-manual-on {
+  background: rgba(255, 176, 32, 0.26);
+  border-color: rgba(255, 176, 32, 0.8);
+  color: #ffe3a3;
+}
+
+/* 着陆精度结算浮卡（适配暖纸/深色/羊皮纸三主题） */
+.f9-result-card {
+  position: fixed;
+  right: 20px;
+  bottom: 146px;
+  width: 300px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--f9-card-bg);
+  color: var(--f9-card-ink);
+  border: 1px solid var(--f9-card-border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  backdrop-filter: blur(10px);
+}
+
+.f9-result-card.is-visible {
+  display: flex;
+}
+
+.f9-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.f9-result-title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.f9-result-grade {
+  font-family: var(--f9-font-num);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(27, 104, 196, 0.16);
+  color: #1b68c4;
+}
+
+.f9-root[data-theme="dark"] .f9-result-grade {
+  background: rgba(77, 184, 255, 0.2);
+  color: #7fd3ff;
+}
+
+.f9-result-grade.is-fail {
+  background: rgba(210, 56, 46, 0.16);
+  color: #c8372d;
+}
+
+.f9-result-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.f9-result-cell {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.f9-result-label {
+  font-size: 10px;
+  color: var(--f9-card-dim);
+}
+
+.f9-result-num {
+  font-family: var(--f9-font-num);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.f9-result-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.f9-result-btn {
+  flex: 1;
+  appearance: none;
+  border: 1px solid var(--f9-card-border);
+  background: rgba(128, 128, 128, 0.1);
+  color: var(--f9-card-ink);
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.f9-result-btn.is-primary {
+  background: #1b68c4;
+  border-color: #1b68c4;
+  color: #ffffff;
+}
+
+/* 412×844 窄屏精简零裁切布局 */
+@media (max-width: 720px) {
+  .f9-root {
+    --f9-safe-gap: 10px;
+  }
+
+  .f9-top-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .f9-mission-badge {
+    padding: 6px 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .f9-mission-kicker {
+    display: none;
+  }
+
+  .f9-mission-title {
+    font-size: 12px;
+  }
+
+  .f9-cam-dock {
+    align-items: stretch;
+  }
+
+  .f9-cam-strip {
+    overflow-x: auto;
+    justify-content: space-between;
+    padding: 4px;
+    gap: 3px;
+  }
+
+  .f9-cam-btn {
+    padding: 6px 7px;
+    font-size: 10px;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .f9-pip-frame {
+    top: 96px;
+    right: 10px;
+    width: 146px;
+    height: 88px;
+  }
+
+  .f9-bottom-dock {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 18px 10px 10px;
+  }
+
+  .f9-telemetry-left {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .f9-gauge,
+  .f9-gauge svg {
+    width: 74px;
+    height: 70px;
+  }
+
+  .f9-gauge-val {
+    font-size: 14px;
+  }
+
+  .f9-metrics-col {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 8px;
+    gap: 3px;
+  }
+
+  .f9-clock {
+    font-size: 20px;
+  }
+
+  .f9-stage-btn span:last-child {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+
+  .f9-controls-right {
+    align-items: stretch;
+  }
+
+  .f9-ctrl-row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .f9-btn {
+    padding: 7px 8px;
+    font-size: 11px;
+    min-height: 34px;
+  }
+
+  .f9-result-card {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: 248px;
+    padding: 12px 14px;
+  }
+}
