@@ -570,9 +570,9 @@ export function createStageRenderer(container) {
       camera.lookAt(0, targetY, 0);
     }
 
-    // 常驻四光源随海拔与塔顶位置平滑同步（零重编译）
+    // 常驻四光源随海拔与塔顶位置平滑同步（零重编译，sRGB 显式转线性防偏灰 C07）
     const lightFocusY = customOverride ? customOverride.focusY : camState.focusY;
-    sunMoonLight.color.setRGB(atmo.sunCol[0], atmo.sunCol[1], atmo.sunCol[2]);
+    sunMoonLight.color.setRGB(atmo.sunCol[0], atmo.sunCol[1], atmo.sunCol[2], THREE.SRGBColorSpace);
     sunMoonLight.intensity = atmo.sunInt;
     sunMoonLight.position.set(9.5, lightFocusY + 17.5, 11.5);
     sunMoonLight.target.position.set(0, lightFocusY, 0);
@@ -586,8 +586,8 @@ export function createStageRenderer(container) {
       sunMoonLight.shadow.camera.updateProjectionMatrix();
     }
 
-    hemiLight.color.setRGB(atmo.hemiSky[0], atmo.hemiSky[1], atmo.hemiSky[2]);
-    hemiLight.groundColor.setRGB(atmo.hemiGnd[0], atmo.hemiGnd[1], atmo.hemiGnd[2]);
+    hemiLight.color.setRGB(atmo.hemiSky[0], atmo.hemiSky[1], atmo.hemiSky[2], THREE.SRGBColorSpace);
+    hemiLight.groundColor.setRGB(atmo.hemiGnd[0], atmo.hemiGnd[1], atmo.hemiGnd[2], THREE.SRGBColorSpace);
     hemiLight.intensity = atmo.hemiInt;
 
     nightRimLight.intensity = atmo.rimInt;
