@@ -1,20 +1,21 @@
 {
   "id": "neon-orbit-runner",
   "name": "霓虹轨道冲刺",
-  "subtitle": "Three.js 3D 赛博光轨高速跑酷，三车道闪避、跃过激光栅栏与连击拾晶",
-  "description": "驾驶发光穿梭艇在星际霓虹轨道上全速疾驰：灵活切换三车道躲避高耸光柱、起跳越过能量矮栅、收集晶石叠加最高 5 倍连击，并拾取护盾抵挡致命撞击。",
+  "subtitle": "次世代微弧碳纤磁浮 3D 跑酷 · 擦身充能、砸地震波、6 秒曲速过载与 128 BPM 合成波",
+  "description": "驾驶 28 部件精雕反重力星际梭艇穿梭于微弧超导磁轨与 1:1 正圆扫描线落日天穹：在冰刃/赤隼/幻影三机库中择机出击，靠压弯切道、磁浮跃升、空中砸地青色冲击波与贴身擦越电弧蓄满能量，一键引爆 6 秒超光速过载横扫一切障碍，体验星港晨曦至曲速星渊三大空域演进。",
   "category": "动作跑酷",
-  "tags": ["Three.js", "3D 跑酷", "赛博光轨", "WebAudio"],
+  "tags": ["Three.js", "3D 跑酷", "赛博光轨", "Synthwave", "次世代重制"],
   "entry": "index.html",
   "cover": "cover.svg",
   "author": "游戏创意中心",
-  "version": "1.0.0",
-  "accentColor": "#0ea5e9",
+  "version": "2.0.0",
+  "accentColor": "#22d3ee",
   "engine": "Three.js",
   "controls": [
-    { "key": "← / → / A / D", "action": "切换三车道" },
-    { "key": "Space / W / ↑", "action": "跳跃越障 / 开始" },
-    { "key": "S / ↓", "action": "快速下坠" },
-    { "key": "R", "action": "快速重开" }
+    { "key": "A / D / ← / →", "action": "三车道压弯切道" },
+    { "key": "Space / W / ↑", "action": "磁浮跃升 / 开始冲刺" },
+    { "key": "S / ↓", "action": "空中重力砸地冲击波" },
+    { "key": "Shift / E / 右键", "action": "激活 6 秒超光速过载" },
+    { "key": "P / Esc / M / R", "action": "暂停 / 静音 / 快速重开" }
   ]
 }

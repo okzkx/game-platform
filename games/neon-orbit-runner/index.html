@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-gp-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>霓虹轨道冲刺 · Neon Orbit Runner</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>霓虹轨道冲刺 V2 · NEON ORBIT RUNNER</title>
     <script type="importmap">
       {
         "imports": {
@@ -14,29 +14,146 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <div id="canvas-wrap"></div>
+    <div id="canvas-wrap" aria-label="霓虹轨道冲刺三维舞台"></div>
 
-    <div class="hud">
-      <div class="hud-left">
-        <div class="stat-pill"><span class="label">得分</span><strong id="score">0</strong></div>
-        <div class="stat-pill"><span class="label">距离</span><strong id="dist">0 m</strong></div>
-        <div class="stat-pill accent"><span class="label">连击</span><strong id="combo">x1</strong></div>
-        <div class="stat-pill shield" id="shield-pill" style="display:none">🛡 护盾激活</div>
-      </div>
-      <div class="hud-right">
-        <div class="stat-pill"><span class="label">最高纪录</span><strong id="best">0</strong></div>
-        <div class="stat-pill"><span class="label">航速</span><strong id="speed">1.0x</strong></div>
+    <!-- 局内四角赛博全息 HUD（距中央磁轨留 >=40px 呼吸带） -->
+    <div class="nor-hud" id="hud-root" data-mode="hangar">
+      <!-- 左上：得分、连击与空域铭牌 -->
+      <section class="hud-corner hud-tl" aria-label="实时得分与空域">
+        <div class="zone-chip" id="zone-chip">ZONE 01 · STARPORT DAWN</div>
+        <div class="score-row">
+          <div class="score-block">
+            <span class="micro-label">SCORE</span>
+            <strong class="score-value" id="hud-score">0</strong>
+          </div>
+          <div class="combo-badge" id="hud-combo" data-tier="1">x1</div>
+        </div>
+        <div class="sub-metrics">
+          <span>BEST <b id="hud-best">0</b></span>
+          <span>NEAR <b id="hud-nearmiss">0</b></span>
+        </div>
+      </section>
+
+      <!-- 右上：航速、里程、道具徽章与快捷按钮 -->
+      <section class="hud-corner hud-tr" aria-label="航速与快捷控制">
+        <div class="speed-cluster">
+          <div class="metric-pill">
+            <span class="micro-label">SPEED</span>
+            <strong id="hud-speed">360 <small>KM/H</small></strong>
+          </div>
+          <div class="metric-pill">
+            <span class="micro-label">DIST</span>
+            <strong id="hud-dist">0 <small>M</small></strong>
+          </div>
+        </div>
+        <div class="status-badges">
+          <span class="buff-pill shield" id="buff-shield" hidden>SHIELD ACTIVE</span>
+          <span class="buff-pill magnet" id="buff-magnet" hidden>MAGNET <b id="buff-magnet-sec">8.0s</b></span>
+        </div>
+        <div class="action-bar">
+          <button class="icon-btn" id="btn-audio" type="button" title="静音 / 开启音效 (M)">🔊</button>
+          <button class="icon-btn" id="btn-pause" type="button" title="暂停 / 继续 (P / Esc)">⏸</button>
+          <button class="icon-btn" id="btn-restart" type="button" title="重开一局 (R)">↺</button>
+        </div>
+      </section>
+
+      <!-- 左下：左低右高语义渐变超光速过载槽 -->
+      <section class="hud-corner hud-bl" id="overdrive-panel" aria-label="超光速过载能量槽">
+        <div class="od-header">
+          <span class="micro-label">OVERDRIVE</span>
+          <strong class="od-status" id="od-label">40%</strong>
+        </div>
+        <div class="od-track">
+          <div class="od-fill" id="od-fill" style="width: 40%"></div>
+        </div>
+        <div class="od-hint" id="od-hint">擦身闪避 · 拾晶蓄能</div>
+      </section>
+
+      <!-- 右下：极简按键指南（桌面端展示，窄屏自动让位给底部触控条） -->
+      <section class="hud-corner hud-br" aria-label="键位指南">
+        <div class="key-hint"><b>A / D</b> 切道</div>
+        <div class="key-hint"><b>SPACE</b> 跃升 · <b>S</b> 砸地</div>
+        <div class="key-hint"><b>SHIFT / 右键</b> 超光速过载</div>
+      </section>
+
+      <!-- 中央非遮挡极简弹字（擦身、砸地震碎、空域切换） -->
+      <div class="zone-banner" id="zone-banner" aria-live="polite"></div>
+      <div class="float-feed" id="float-feed" aria-live="polite"></div>
+    </div>
+
+    <!-- 开屏零阻塞悬浮机库（上方精炼标题 + 底部 3 涂装选机胶囊，不遮挡中央落日与梭艇） -->
+    <div class="hangar-layer" id="hangar-layer">
+      <header class="hangar-hero">
+        <div class="hangar-eyebrow">ORBITAL MAGLEV · V2 NEXT-GEN</div>
+        <h1 class="hangar-title">NEON ORBIT</h1>
+      </header>
+
+      <footer class="hangar-dock" id="hangar-dock">
+        <div class="craft-selector" role="radiogroup" aria-label="选择出击梭艇">
+          <button class="craft-card active" type="button" data-craft="interceptor" aria-checked="true">
+            <span class="craft-dot dot-cyan"></span>
+            <span class="craft-meta">
+              <strong>冰刃 · INTERCEPTOR</strong>
+              <small>切道阻尼最敏 · 零延迟压弯</small>
+            </span>
+          </button>
+          <button class="craft-card" type="button" data-craft="striker" aria-checked="false">
+            <span class="craft-dot dot-crimson"></span>
+            <span class="craft-meta">
+              <strong>赤隼 · STRIKER</strong>
+              <small>过载充能 +15% · 高频曲速爆发</small>
+            </span>
+          </button>
+          <button class="craft-card" type="button" data-craft="phantom" aria-checked="false">
+            <span class="craft-dot dot-violet"></span>
+            <span class="craft-meta">
+              <strong>幻影 · PHANTOM</strong>
+              <small>擦身判定放宽 · 高回报电弧收割</small>
+            </span>
+          </button>
+        </div>
+
+        <button class="launch-btn" id="btn-launch" type="button">
+          <span>▶ 开始冲刺</span>
+          <kbd>SPACE</kbd>
+        </button>
+      </footer>
+    </div>
+
+    <!-- 暂停轻标（仅轻提示，不黑屏，便于暂停态换主题与检视画面） -->
+    <div class="pause-pill" id="pause-pill" hidden>
+      <span>PAUSED · 已暂停（可切换主题 / 检视画面）</span>
+      <button type="button" id="btn-resume">继续</button>
+    </div>
+
+    <!-- 撞毁结算对比浮卡 -->
+    <div class="summary-backdrop" id="summary-layer" hidden>
+      <div class="summary-card" role="dialog" aria-label="本局航程结算">
+        <div class="summary-top">
+          <span class="summary-eyebrow">SIGNAL LOST · RUN COMPLETE</span>
+          <span class="record-badge" id="sum-record" hidden>★ NEW RECORD</span>
+        </div>
+        <h2 class="summary-score" id="sum-score">0</h2>
+        <div class="summary-grid">
+          <div class="sum-cell"><span>最远里程</span><strong id="sum-dist">0 m</strong></div>
+          <div class="sum-cell"><span>最高连击</span><strong id="sum-combo">x1</strong></div>
+          <div class="sum-cell"><span>贴身擦越</span><strong id="sum-nearmiss">0</strong></div>
+          <div class="sum-cell"><span>撞碎障碍</span><strong id="sum-smashed">0</strong></div>
+        </div>
+        <div class="summary-actions">
+          <button class="launch-btn" id="btn-retry" type="button">↺ 再冲一局 <kbd>R</kbd></button>
+          <button class="ghost-btn" id="btn-hangar" type="button">返回机库换机</button>
+        </div>
       </div>
     </div>
 
-    <div class="overlay" id="overlay">
-      <div class="panel">
-        <div class="badge">THREE.JS 3D · 霓虹光轨</div>
-        <h1 id="overlay-title">霓虹轨道冲刺</h1>
-        <p id="overlay-desc">← / → 切道躲避红色光柱，Space 跃过琥珀矮栅，收集晶石叠加 5 倍连击。</p>
-        <div class="summary" id="overlay-summary" style="display:none"></div>
-        <button id="start-btn" type="button">▶ 开始冲刺 (Space)</button>
-      </div>
+    <!-- 窄屏 412x844 专属底部轻透触控操纵带 -->
+    <div class="touch-strip" id="touch-strip" aria-label="触控操纵带">
+      <button class="touch-btn" id="touch-left" type="button">◀</button>
+      <button class="touch-btn" id="touch-jump" type="button">▲ 跃</button>
+      <button class="touch-btn" id="touch-slam" type="button">▼ 砸</button>
+      <button class="touch-btn touch-od" id="touch-od" type="button">⚡ 过载</button>
+      <button class="touch-btn" id="touch-right" type="button">▶</button>
     </div>
 
     <script type="module" src="./game.js"></script>
