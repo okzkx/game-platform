@@ -1,7 +1,8 @@
 /**
- * L2 玩家防晕眩街机飞行物理与过载追尾镜头控制器
+ * L2 玩家防晕眩街机飞行物理与动态过载追尾镜头控制器
  * 职责边界：YXZ 无万向锁姿态、闭式临界阻尼自动水平回正、涡轮加力（FOV 60°→74°）、空气减速板、
- * 0.6s 无敌五次平滑 360° 桶滚、12 座海蚀拱门穿飞门禁、礁石/海面温和切向弹回，以及保证战机占画幅宽 14%–18% 的弹簧镜头。
+ * 0.6s 无敌五次平滑 360° 桶滚、12 座海蚀拱门穿飞门禁、礁石/海面温和切向弹回；
+ * 窄竖屏锁定水平视场角确保战机占画幅宽 14%–18%，镜头具备 0.14s 弹性滞后与 38% 压坡跟随动势。
  */
 import * as THREE from 'three';
 import { clamp, expDamp, quinticSmooth, stepCriticalDamp, wrapAngle } from './skyMath.js';
@@ -11,6 +12,8 @@ const BARREL_DURATION = 0.6;
 const BASE_FOV = 60;
 const BOOST_FOV = 74;
 const BRAKE_FOV = 56;
+// 16:9 下 60° 垂直 FOV 对应的基准水平半角正切，用于竖屏锁定水平 FOV 保住 16% 战机占比
+const REF_HALF_HFOV_TAN = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * (16 / 9);
 
 export function createFlightController() {
   const state = {
@@ -21,7 +24,6 @@ export function createFlightController() {
     right: new THREE.Vector3(1, 0, 0),
     up: new THREE.Vector3(0, 1, 0),
     quat: new THREE.Quaternion(),
-    // 姿态角（YXZ 无万向锁）
     yaw: 0,
     pitch: 0,
     pitchVel: 0,
@@ -33,17 +35,14 @@ export function createFlightController() {
     boostBlend: 0,
     isBoosting: false,
     isBraking: false,
-    // 战术桶滚
     barrelTimer: 0,
     barrelDir: 1,
     barrelAngle: 0,
     rollCooldownTimer: 0,
     invulnTimer: 0,
     bumpCooldown: 0,
-    // 机体结构生命值
     hp: 100,
     maxHp: 100,
-    // 过载镜头平滑态
     camPos: new THREE.Vector3(0, 26, 78),
     camLook: new THREE.Vector3(0, 23, 46),
     camRoll: 0,
@@ -80,7 +79,6 @@ export function createFlightController() {
     if (spawnPos) {
       state.pos.copy(spawnPos);
     } else {
-      // 对准正前方第 0 号主海蚀石拱门，开战即享极速穿门视角
       state.pos.set(0, 20, -12);
     }
     state.prevPos.copy(state.pos);
@@ -113,9 +111,9 @@ export function createFlightController() {
     _euler.set(state.pitch * 0.55, state.yaw, 0, 'YXZ');
     _tmpForward.set(0, 0, -1).applyEuler(_euler);
     _tmpUp.set(0, 1, 0);
-    state.camPos.copy(state.pos).addScaledVector(_tmpForward, -12.2).addScaledVector(_tmpUp, 2.85);
+    state.camPos.copy(state.pos).addScaledVector(_tmpForward, -12.4).addScaledVector(_tmpUp, 2.75);
     state.camLook.copy(state.pos).addScaledVector(_tmpForward, 18.0).addScaledVector(_tmpUp, 0.95);
-    state.camRoll = state.roll * 0.26;
+    state.camRoll = state.roll * 0.38;
     state.camFov = BASE_FOV;
   }
 
@@ -153,7 +151,6 @@ export function createFlightController() {
     if (state.bumpCooldown > 0) state.bumpCooldown = Math.max(0, state.bumpCooldown - dt);
     state.shakeTrauma *= Math.exp(-6.5 * dt);
 
-    // 速度与涡轮加力/空气减速板
     const wantBoost = Boolean(input.boost) && state.boostEnergy > 0.04;
     const wantBrake = Boolean(input.brake) && !wantBoost;
     state.isBoosting = wantBoost;
@@ -183,7 +180,6 @@ export function createFlightController() {
     state.lastRollInput = rollIn;
     state.lastPitchInput = pitchIn;
 
-    // 闭式临界阻尼滚转控制与松手防晕眩自动回平（ζ=1.0 零超调）
     const maxRoll = THREE.MathUtils.degToRad(66);
     const targetRoll = Math.abs(rollIn) > 0.02 ? -rollIn * maxRoll : 0;
     const rollOmega = Math.abs(rollIn) > 0.02 ? 7.2 * planeConfig.turnRate : 5.6;
@@ -191,7 +187,6 @@ export function createFlightController() {
     state.roll = clamp(_dampOut.x, -maxRoll, maxRoll);
     state.rollVel = _dampOut.v;
 
-    // 俯仰角控制与松手柔和回正地平线
     const maxPitch = THREE.MathUtils.degToRad(56);
     const turnMul = planeConfig.turnRate * (wantBrake ? 1.36 : wantBoost ? 0.88 : 1.0);
     if (Math.abs(pitchIn) > 0.02) {
@@ -203,11 +198,9 @@ export function createFlightController() {
       state.pitchVel = _dampOut.v;
     }
 
-    // 压坡协调偏航（滚转自然带出丝滑水平转弯）
     const yawRate = (-0.72 * rollIn + 0.88 * Math.sin(state.roll)) * 1.25 * turnMul;
     state.yaw = wrapAngle(state.yaw + yawRate * dt);
 
-    // 0.6s 战术桶滚（五次平滑 360° 翻转 + 侧向横移闪避）
     let barrelSideKick = 0;
     if (state.barrelTimer > 0) {
       state.barrelTimer = Math.max(0, state.barrelTimer - dt);
@@ -220,14 +213,12 @@ export function createFlightController() {
 
     syncBasis();
 
-    // 位置积分（沿航向推进 + 桶滚侧滑冲量）
     _euler.set(state.pitch, state.yaw, 0, 'YXZ');
     _tmpForward.set(0, 0, -1).applyEuler(_euler);
     _tmpRight.set(1, 0, 0).applyEuler(_euler);
     state.vel.copy(_tmpForward).multiplyScalar(state.speed).addScaledVector(_tmpRight, barrelSideKick);
     state.pos.addScaledVector(state.vel, dt);
 
-    // 海面低空护栏（温和拉起不坠毁卡死）与高空软上限
     if (state.pos.y < 3.4) {
       state.pos.y = 3.4;
       if (state.pitch < 0.08) state.pitch = expDamp(state.pitch, 0.16, 12.0, dt);
@@ -236,7 +227,6 @@ export function createFlightController() {
       if (state.pitch > -0.05) state.pitch = expDamp(state.pitch, -0.1, 8.0, dt);
     }
 
-    // 海湾外缘柔和回航导向（防止飞出空域迷失）
     const horizDist = Math.hypot(state.pos.x, state.pos.z);
     if (horizDist > ARENA_RADIUS) {
       const toCenterYaw = Math.atan2(-state.pos.x, -state.pos.z);
@@ -247,12 +237,10 @@ export function createFlightController() {
       state.pos.z *= pull;
     }
 
-    // 礁石/海蚀拱门石柱与可选飞艇舰体温和防撞弹回
     let hit = world ? world.testObstacleCollision(state.pos, 1.9, _hitOut) : false;
     if (!hit && extraColliders) {
       for (let i = 0; i < extraColliders.length; i++) {
-        const ec = extraColliders[i];
-        if (ec.test(state.pos, 1.9, _hitOut)) {
+        if (extraColliders[i].test(state.pos, 1.9, _hitOut)) {
           hit = true;
           break;
         }
@@ -273,7 +261,6 @@ export function createFlightController() {
       }
     }
 
-    // 12 座海蚀石拱门穿飞穿越检测
     if (world) {
       const archId = world.checkArchPassThrough(state.prevPos, state.pos);
       if (archId >= 0) {
@@ -285,7 +272,7 @@ export function createFlightController() {
     syncBasis();
   }
 
-  /** 更新过载追尾镜头（保证战机占画幅宽 14%–18%，桶滚隔离不眩晕，窄竖屏自动拉远防裁切） */
+  /** 更新动态过载追尾镜头：竖屏按水平视场角反算 FOV 锁稳 16% 战机占比，带 0.14s 弹性滞后与 38% 压坡跟倾 */
   function syncCamera(camera, dt, elapsed, immediate = false) {
     _euler.set(state.pitch * 0.55, state.yaw, 0, 'YXZ');
     _tmpForward.set(0, 0, -1).applyEuler(_euler);
@@ -293,10 +280,18 @@ export function createFlightController() {
     _tmpUp.set(0, 1, 0);
 
     const aspect = camera.aspect || 1.777;
-    const narrowComp = aspect < 1.0 ? clamp(1.38 / Math.max(0.48, aspect), 1.0, 2.25) : 1.0;
-    const followDist = (12.2 + state.boostBlend * 1.45 - (state.isBraking ? 0.9 : 0)) * narrowComp;
-    const camHeight = 2.85 * (0.85 + narrowComp * 0.15);
-    const sideShift = -Math.sin(state.roll) * 1.35;
+    const baseFov = state.isBoosting ? BOOST_FOV : state.isBraking ? BRAKE_FOV : BASE_FOV;
+    // 窄竖屏（aspect < 1）锁定水平视场角，使战机宽度精准落在 15%–17% 区间且视野开阔
+    let targetFov = baseFov;
+    let followDist = 12.4 + state.boostBlend * 1.45 - (state.isBraking ? 0.85 : 0);
+    if (aspect < 1.0) {
+      const hTan = REF_HALF_HFOV_TAN * (baseFov / BASE_FOV);
+      targetFov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(hTan / Math.max(0.45, aspect))), 68, 102);
+      followDist *= 1.38;
+    }
+
+    const camHeight = aspect < 1.0 ? 4.1 : 3.15;
+    const sideShift = -Math.sin(state.roll) * 1.9;
 
     _desiredCamPos
       .copy(state.pos)
@@ -308,10 +303,9 @@ export function createFlightController() {
     _desiredLook
       .copy(state.pos)
       .addScaledVector(_tmpForward, 18.0)
-      .addScaledVector(_tmpUp, 0.95);
+      .addScaledVector(_tmpUp, 1.05);
 
-    const targetFov = state.isBoosting ? BOOST_FOV : state.isBraking ? BRAKE_FOV : BASE_FOV;
-    const targetRoll = state.roll * 0.26;
+    const targetRoll = state.roll * 0.38;
 
     if (immediate) {
       state.camPos.copy(_desiredCamPos);
@@ -319,14 +313,14 @@ export function createFlightController() {
       state.camRoll = targetRoll;
       state.camFov = targetFov;
     } else {
-      const posRate = 11.0;
+      const posRate = 7.8;
       state.camPos.x = expDamp(state.camPos.x, _desiredCamPos.x, posRate, dt);
       state.camPos.y = expDamp(state.camPos.y, _desiredCamPos.y, posRate, dt);
       state.camPos.z = expDamp(state.camPos.z, _desiredCamPos.z, posRate, dt);
-      state.camLook.x = expDamp(state.camLook.x, _desiredLook.x, 14.0, dt);
-      state.camLook.y = expDamp(state.camLook.y, _desiredLook.y, 14.0, dt);
-      state.camLook.z = expDamp(state.camLook.z, _desiredLook.z, 14.0, dt);
-      state.camRoll = expDamp(state.camRoll, targetRoll, 8.0, dt);
+      state.camLook.x = expDamp(state.camLook.x, _desiredLook.x, 12.0, dt);
+      state.camLook.y = expDamp(state.camLook.y, _desiredLook.y, 12.0, dt);
+      state.camLook.z = expDamp(state.camLook.z, _desiredLook.z, 12.0, dt);
+      state.camRoll = expDamp(state.camRoll, targetRoll, 7.2, dt);
       state.camFov = expDamp(state.camFov, targetFov, 6.0, dt);
     }
 
@@ -336,7 +330,6 @@ export function createFlightController() {
 
     camera.position.set(state.camPos.x + sx, state.camPos.y + sy, state.camPos.z);
     camera.lookAt(state.camLook);
-    // 施加温和压坡侧倾（完全隔离桶滚角）
     _camEuler.setFromQuaternion(camera.quaternion, 'YXZ');
     _camEuler.z = state.camRoll;
     _camQuat.setFromEuler(_camEuler);

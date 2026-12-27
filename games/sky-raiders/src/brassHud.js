@@ -1,7 +1,7 @@
 /**
  * L3 3D 机库选机台、复古黄铜航空仪表 HUD 与窄屏触控交互层
- * 职责边界：缓存全部 DOM 节点实现零每帧 innerHTML 重建；严格通过 [data-hud-interactive] 与 3D 旋镜互斥；
- * 实时投影准星锁定框与边缘敌机红箭头，自动适配 light/dark/warm_beige 三主题与 412×844 窄屏布局。
+ * 职责边界：缓存全部 DOM 节点零每帧重建；通过 [data-hud-interactive] 与 3D 旋镜严格互斥；
+ * 边缘敌机红箭头自动避让四角 HUD 安全禁区，提示条自动避让锁定目标与爆炸焦点。
  */
 import * as THREE from 'three';
 import { clamp } from './skyMath.js';
@@ -29,7 +29,6 @@ export function createBrassHud(mountEl, callbacks) {
     boost: false,
   };
 
-  // 构建完整一次性 DOM 骨架（全部交互元素标 data-hud-interactive="1" 与画布旋镜互斥）
   mountEl.innerHTML = `
     <div id="sr-hangar-ui" class="sr-hangar-ui">
       <div class="sr-hangar-top">
@@ -112,7 +111,7 @@ export function createBrassHud(mountEl, callbacks) {
           <div class="sr-bar-track"><div id="sr-boost-fill" class="sr-bar-boost" style="width:100%"></div></div>
         </div>
         <div class="sr-missile-row">
-          <span class="sr-label">红外飞弹 [K/右键]</span>
+          <span class="sr-label">红外飞弹<span class="sr-key-hint"> [K/右键]</span></span>
           <div id="sr-missile-pips" class="sr-missile-pips"></div>
         </div>
       </div>
@@ -150,7 +149,6 @@ export function createBrassHud(mountEl, callbacks) {
     <div id="sr-pause-pill" class="sr-brass-panel sr-pause-pill sr-hidden">已暂停 · 可切换主题或预览机库</div>
   `;
 
-  // 缓存全部 DOM 引用（热循环零 querySelector）
   const hangarUi = mountEl.querySelector('#sr-hangar-ui');
   const flightUi = mountEl.querySelector('#sr-flight-ui');
   const debriefModal = mountEl.querySelector('#sr-debrief-modal');
@@ -193,7 +191,6 @@ export function createBrassHud(mountEl, callbacks) {
   const dKills = mountEl.querySelector('#sr-d-kills');
   const dCombo = mountEl.querySelector('#sr-d-combo');
 
-  // 生成 3 架战机机库选机卡片
   const planeCardMap = new Map();
   const planeDotColors = { kestrel: '#d9382e', anvil: '#56743a', swallow: '#8fb4d2' };
   for (let i = 0; i < PLANE_CONFIGS.length; i++) {
@@ -219,7 +216,6 @@ export function createBrassHud(mountEl, callbacks) {
     planeCardMap.set(cfg.id, btn);
   }
 
-  // 预创建边缘敌机指示红箭头池
   const edgeArrowNodes = [];
   for (let i = 0; i < MAX_EDGE_ARROWS; i++) {
     const el = document.createElement('div');
@@ -228,7 +224,6 @@ export function createBrassHud(mountEl, callbacks) {
     edgeArrowNodes.push(el);
   }
 
-  // 预创建飞弹装填格池（上限 8）
   const pipNodes = [];
   for (let i = 0; i < 8; i++) {
     const pip = document.createElement('div');
@@ -247,7 +242,6 @@ export function createBrassHud(mountEl, callbacks) {
   btnMuteF.addEventListener('click', () => onToggleMute());
   btnPauseF.addEventListener('click', () => onTogglePause());
 
-  // 窄屏虚拟摇杆与动作按钮绑定
   const touchPad = mountEl.querySelector('#sr-touch-pad');
   const touchKnob = mountEl.querySelector('#sr-touch-knob');
   let padPointerId = -1;
@@ -274,7 +268,7 @@ export function createBrassHud(mountEl, callbacks) {
     const rect = touchPad.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
-    const maxR = rect.width * 0.36;
+    const maxR = rect.width * 0.32;
     const dx = clamp((e.clientX - cx) / maxR, -1, 1);
     const dy = clamp((e.clientY - cy) / maxR, -1, 1);
     touchState.roll = dx;
@@ -297,6 +291,15 @@ export function createBrassHud(mountEl, callbacks) {
   let bannerTimer = 0;
   let scorePopTimer = 0;
   const _proj = new THREE.Vector3();
+
+  function resetTouchInput() {
+    padPointerId = -1;
+    touchState.roll = 0;
+    touchState.pitch = 0;
+    touchState.fire = false;
+    touchState.boost = false;
+    touchKnob.style.transform = 'translate(0px, 0px)';
+  }
 
   function setMode(mode) {
     hangarUi.classList.toggle('sr-hidden', mode !== 'hangar');
@@ -347,6 +350,20 @@ export function createBrassHud(mountEl, callbacks) {
     scorePopTimer = duration;
   }
 
+  function clearTransientOverlays() {
+    bannerTimer = 0;
+    scorePopTimer = 0;
+    bannerEl.classList.remove('show');
+    bannerEl.textContent = '';
+    scorePopEl.classList.remove('show');
+    scorePopEl.textContent = '';
+    missileAlertEl.classList.add('sr-hidden');
+    lockBox.classList.add('sr-hidden');
+    for (let i = 0; i < MAX_EDGE_ARROWS; i++) {
+      edgeArrowNodes[i].classList.add('sr-hidden');
+    }
+  }
+
   function showDebrief(isVictory, stats) {
     debriefTitle.textContent = isVictory ? '海湾凯旋 · VICTORY' : '战机受损 · MISSION FAILED';
     debriefSub.textContent = isVictory
@@ -359,7 +376,6 @@ export function createBrassHud(mountEl, callbacks) {
     setMode(isVictory ? 'victory' : 'defeat');
   }
 
-  /** 每帧刷新局内黄铜仪表读数、Boss 血条、红外锁定框与边缘敌机红箭头 */
   function updateFlightHud(dt, data) {
     if (bannerTimer > 0) {
       bannerTimer -= dt;
@@ -376,7 +392,6 @@ export function createBrassHud(mountEl, callbacks) {
     comboBadge.classList.toggle('sr-hidden', combatState.combo <= 1);
     comboBadge.textContent = `×${combatState.combo}`;
 
-    // Boss 专属大血条与 6 部位计数
     bossBar.classList.toggle('sr-hidden', !bossStatus.active);
     if (bossStatus.active) {
       bossName.textContent = bossStatus.name;
@@ -388,14 +403,12 @@ export function createBrassHud(mountEl, callbacks) {
 
     missileAlertEl.classList.toggle('sr-hidden', !incomingMissile);
 
-    // 左下空速 / 高度 / 机体血量
     spdVal.textContent = `${Math.round(flightState.speed * 4.8)} kt`;
     altVal.textContent = `${Math.round(flightState.pos.y * 8.5)} m`;
     const hpPct = clamp(flightState.hp / Math.max(1, flightState.maxHp), 0, 1);
     hpText.textContent = `${Math.ceil(flightState.hp)} / ${flightState.maxHp}`;
     hpFill.style.width = `${Math.round(hpPct * 100)}%`;
 
-    // 右下机炮热量 / 加力能量 / 飞弹装填格
     const heatPct = Math.round(clamp(gunState.heat, 0, 1) * 100);
     heatText.textContent = gunState.overheated ? '过热!' : `${heatPct}%`;
     heatFill.style.width = `${heatPct}%`;
@@ -409,18 +422,20 @@ export function createBrassHud(mountEl, callbacks) {
       pipNodes[i].classList.toggle('ready', i < gunState.missilesLeft);
     }
 
-    // 投影红外锁定框
+    // 投影红外锁定框，并与波次横幅/加分提示做屏幕碰撞避让
+    let lockScreenY = -1;
     const lt = combatState.lockTarget;
-    if (lt && camera) {
+    if (lt && camera && combatState.lockSuppressTimer <= 0) {
       _proj.copy(lt.pos).project(camera);
       if (_proj.z < 1.0) {
         const sx = (_proj.x * 0.5 + 0.5) * viewW;
         const sy = (-_proj.y * 0.5 + 0.5) * viewH;
+        lockScreenY = sy;
         lockBox.classList.remove('sr-hidden');
         lockBox.classList.toggle('locked', combatState.locked);
-        lockBox.style.left = `${clamp(sx, 28, viewW - 28).toFixed(1)}px`;
-        lockBox.style.top = `${clamp(sy, 28, viewH - 28).toFixed(1)}px`;
-        const boxSz = Math.round(74 - combatState.lockProgress * 20);
+        lockBox.style.left = `${clamp(sx, 36, viewW - 36).toFixed(1)}px`;
+        lockBox.style.top = `${clamp(sy, 90, viewH - 90).toFixed(1)}px`;
+        const boxSz = Math.round(72 - combatState.lockProgress * 18);
         lockBox.style.width = `${boxSz}px`;
         lockBox.style.height = `${boxSz}px`;
         lockBox.style.marginLeft = `${-boxSz * 0.5}px`;
@@ -433,17 +448,27 @@ export function createBrassHud(mountEl, callbacks) {
       lockBox.classList.add('sr-hidden');
     }
 
-    // 屏幕边缘醒目红箭头敌机方位指示
+    // 加分飘字固定置于顶栏正下方宽松空域，避开中屏目标与敌机剪影
+    if (lockScreenY > 0 && Math.abs(lockScreenY - viewH * 0.15) < 62) {
+      scorePopEl.style.top = '10.5%';
+    } else {
+      scorePopEl.style.top = '15%';
+    }
+
+    // 屏幕边缘醒目红箭头：内缩 68px 并避开四角与顶部 HUD 按钮禁区
     let arrowUsed = 0;
     if (targets && camera) {
-      const margin = viewW <= 560 ? 22 : 44;
+      const padX = viewW <= 680 ? 34 : 68;
+      const topSafe = viewW <= 680 ? 148 : 112;
+      const botSafe = viewW <= 680 ? 210 : 170;
       const cx = viewW * 0.5;
       const cy = viewH * 0.5;
+
       for (let i = 0; i < targets.length && arrowUsed < MAX_EDGE_ARROWS; i++) {
         const t = targets[i];
         _proj.copy(t.pos).project(camera);
         const behind = _proj.z > 1.0;
-        const offScreen = behind || Math.abs(_proj.x) > 0.92 || Math.abs(_proj.y) > 0.92;
+        const offScreen = behind || Math.abs(_proj.x) > 0.9 || Math.abs(_proj.y) > 0.9;
         if (!offScreen) continue;
         let dx = _proj.x;
         let dy = -_proj.y;
@@ -454,11 +479,11 @@ export function createBrassHud(mountEl, callbacks) {
         const len = Math.hypot(dx, dy) || 1;
         dx /= len;
         dy /= len;
-        const rx = cx - margin;
-        const ry = cy - margin;
-        const scale = Math.min(rx / Math.max(0.05, Math.abs(dx)), ry / Math.max(0.05, Math.abs(dy)));
-        const ex = cx + dx * scale;
-        const ey = cy + dy * scale;
+        const rx = cx - padX;
+        const ry = Math.min(cy - topSafe, viewH - botSafe - cy);
+        const scale = Math.min(rx / Math.max(0.05, Math.abs(dx)), Math.max(40, ry) / Math.max(0.05, Math.abs(dy)));
+        const ex = clamp(cx + dx * scale, padX, viewW - padX);
+        const ey = clamp(cy + dy * scale, topSafe, viewH - botSafe);
         const angleRad = Math.atan2(dy, dx) + Math.PI * 0.5;
 
         const el = edgeArrowNodes[arrowUsed++];
@@ -475,6 +500,7 @@ export function createBrassHud(mountEl, callbacks) {
 
   return {
     touchState,
+    resetTouchInput,
     setMode,
     setSelectedPlane,
     setAtmosphereLabel,
@@ -484,6 +510,7 @@ export function createBrassHud(mountEl, callbacks) {
     setPureOverlayHidden,
     showBanner,
     showScorePop,
+    clearTransientOverlays,
     showDebrief,
     updateFlightHud,
   };
