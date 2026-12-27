@@ -4,14 +4,14 @@ kind: segment
 id: "17.3"
 step: 17
 title: 星际光学 HUD、晶体声景、PSO 与 SDK 闭环
-status: planned
-status_label: 待开工
+status: completed
+status_label: 收官
 summary: 打造开屏零阻塞光学精密 HUD（含 Boss 血条、多道具倒计时、暂停态刷新与窄屏滑控）、五声音阶晶体木琴声景、启动 PSO 预热、响应式 cover.svg、2.0.0 元数据与 SDK 全闭环
 ---
 
 # 17.3 星际光学 HUD、晶体声景、PSO 与 SDK 闭环
 
-> 状态：**⬜ 待开工**（2026-12-27 已立案）｜ 上级：[步骤 17：星际棱镜弹球次世代重制（Prism Breaker 3D V2）](../README.md)
+> 状态：**✅ 收官**（2026-12-27）｜ 上级：[步骤 17：星际棱镜弹球次世代重制（Prism Breaker 3D V2）](../README.md)
 
 ## 计划
 
@@ -28,14 +28,14 @@ summary: 打造开屏零阻塞光学精密 HUD（含 Boss 血条、多道具倒�
 
 ## 结果
 
-尚未开工（2026-12-27 已立案）。
+本段全部 2 个小步均已落地并通过语法、架构零耦合与 Rust 内置游戏同步单测：已完整交付开屏零阻塞四角精密光学 HUD、Boss 四段护盾+核心双层血条、窄屏 `412×844` 触控滑动槽、五声音阶玻璃木琴并发限幅声景、启动 PSO 预热主循环、`window.__PB_DEBUG__` 八视角调试挂钩、响应式 `viewBox="0 0 800 500"` `cover.svg`、`game.json`（`v2.0.0` 保留原 ID）与 `GP_GAME_SDK v1` 全闭环。
 
 ## 任务与记录
 
 | 编号 | 打算做什么 | 结果 |
 |---|---|---|
-| 17.3.1 | 实现开屏零阻塞光学 HUD、Boss 双层血条、多道具倒计时、暂停态刷新、战报结算与 `412×844` 窄屏触控零溢出 | 尚未开工 |
-| 17.3.2 | 合成五声音阶晶体声景与并发限幅链路，补齐启动 PSO 预热、`pagehide` 全释放、响应式 `cover.svg`、`game.json`（`2.0.0`）/`README.md` 与 SDK 全闭环 | 尚未开工 |
+| 17.3.1 | 实现开屏零阻塞光学 HUD、Boss 双层血条、多道具倒计时、暂停态刷新、战报结算与 `412×844` 窄屏触控零溢出 | ✅ 完成（`f9715fc`）：完成 `index.html`、`style.css` 与 `src/hudController.js`（DOM 脏值缓存、按钮/滑槽防误触隔离、三主题适配与窄屏触控栏） |
+| 17.3.2 | 合成五声音阶晶体声景与并发限幅链路，补齐启动 PSO 预热、`pagehide` 全释放、响应式 `cover.svg`、`game.json`（`2.0.0`）/`README.md` 与 SDK 全闭环 | ✅ 完成（`6e8892d`）：完成 `audioEngine.js`、`debugHook.js`、`game.js`、9 层光学 `cover.svg`、`game.json v2.0.0` 与 `README.md`，通过 `node --check`、`check:arch` 与 `cargo test --lib builtin_sync`（2/2） |
 
 ## 详细材料
 
